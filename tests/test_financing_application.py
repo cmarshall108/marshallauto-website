@@ -379,9 +379,10 @@ class FinancingApplicationTests(unittest.TestCase):
             [application.id for application in applications],
         )
 
-        login = self.client.post('/admin/login', data={
-            'username': 'finance-admin', 'password': 'finance-test-password',
-        }, base_url='https://localhost')
+        with patch('app.admin.rate_limit_exceeded', return_value=False):
+            login = self.client.post('/admin/login', data={
+                'username': 'finance-admin', 'password': 'finance-test-password',
+            }, base_url='https://localhost')
         self.assertEqual(login.status_code, 302)
         dashboard = self.client.get('/admin/dashboard', base_url='https://localhost')
         self.assertEqual(dashboard.status_code, 200)
