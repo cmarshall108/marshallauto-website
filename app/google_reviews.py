@@ -16,6 +16,7 @@ import logging
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException
 
 from flask import current_app
 
@@ -26,6 +27,15 @@ logger = logging.getLogger(__name__)
 
 GOOGLE_SOURCE = 'Google'
 DEFAULT_BUSINESS_URL = 'https://share.google/jRec671UblSEwqZTa'
+LIVE_PLACES_FIELDS = ','.join((
+    'rating', 'userRatingCount', 'googleMapsUri', 'reviews.rating', 'reviews.text',
+    'reviews.relativePublishTimeDescription', 'reviews.authorAttribution',
+    'reviews.googleMapsUri', 'attributions',
+))
+
+
+class LiveGoogleReviewsError(RuntimeError):
+    pass
 
 
 def google_business_url() -> str:
@@ -45,6 +55,14 @@ def google_place_id() -> str:
 
 def places_api_key() -> str:
     return (current_app.config.get('GOOGLE_PLACES_API_KEY') or '').strip()
+
+
+def google_live_api_key() -> str:
+    return (current_app.config.get('GOOGLE_PLACES_LIVE_API_KEY') or '').strip()
+
+
+def live_google_reviews_enabled() -> bool:
+    return bool(google_live_api_key() and google_place_id())
 
 
 def stored_google_rating():
@@ -95,10 +113,11 @@ def approved_dealership_reviews(limit=6, prefer_google=True):
 
 
 def google_reviews_summary(limit=6):
-    """Public summary for templates: rating, count, profile URL, display reviews."""
+    """Return the stored review summary and availability of the live display."""
     reviews = approved_dealership_reviews(limit=limit, prefer_google=True)
     rating = stored_google_rating()
     count = stored_google_review_count()
+    place_id = google_place_id()
     google_only = [r for r in reviews if (r.source or '') == GOOGLE_SOURCE]
     if google_only and rating is None:
         rating = round(sum(r.rating for r in google_only) / len(google_only), 1)
@@ -107,9 +126,101 @@ def google_reviews_summary(limit=6):
         'rating': rating,
         'count': count,
         'reviews': reviews,
-        'place_id': google_place_id(),
-        'can_sync': bool(places_api_key() and google_place_id()),
+        'place_id': place_id,
+        'can_sync': bool(places_api_key() and place_id),
+        'live_enabled': bool(google_live_api_key() and place_id),
         'has_google_reviews': bool(google_only),
+    }
+
+
+def _review_text(value):
+    return value.strip() if isinstance(value, str) else ''
+
+
+def _review_url(value):
+    url = _review_text(value)
+    if not url or '\\' in url or any(char.isspace() or ord(char) < 32 for char in url):
+        return None
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError:
+        return None
+    if parsed.scheme == 'https' and parsed.hostname and parsed.username is None:
+        return url
+    return None
+
+
+def _review_rating(value):
+    return value if type(value) in (int, float) and 1 <= value <= 5 else None
+
+
+def _live_reviews(items):
+    if not isinstance(items, list):
+        return []
+    reviews = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        attribution = item.get('authorAttribution')
+        if not isinstance(attribution, dict):
+            continue
+        author = _review_text(attribution.get('displayName'))
+        url = _review_url(item.get('googleMapsUri'))
+        if not author or not url:
+            continue
+        text = item.get('text')
+        reviews.append({
+            'author': author,
+            'author_url': _review_url(attribution.get('uri')),
+            'author_photo_url': _review_url(attribution.get('photoUri')),
+            'text': _review_text(text.get('text')) if isinstance(text, dict) else '',
+            'rating': _review_rating(item.get('rating')),
+            'url': url,
+            'relative_time': _review_text(item.get('relativePublishTimeDescription')),
+        })
+    return reviews
+
+
+def _live_attributions(items):
+    if not isinstance(items, list):
+        return []
+    return [
+        {'name': item['provider'].strip(), 'url': _review_url(item.get('providerUri'))}
+        for item in items
+        if isinstance(item, dict) and _review_text(item.get('provider'))
+    ]
+
+
+def fetch_live_google_reviews():
+    """Fetch Google Places review content from the provider for this response only."""
+    key = google_live_api_key()
+    place_id = google_place_id()
+    if not key or not place_id:
+        raise LiveGoogleReviewsError('Live Google reviews are unavailable.')
+
+    url = f'https://places.googleapis.com/v1/places/{urllib.parse.quote(place_id, safe="")}'
+    request = urllib.request.Request(url, headers={
+        'Accept': 'application/json',
+        'X-Goog-FieldMask': LIVE_PLACES_FIELDS,
+    })
+    request.add_unredirected_header('X-Goog-Api-Key', key)
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            result = json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        raise LiveGoogleReviewsError(f'Google Places returned HTTP {exc.code}.') from None
+    except (HTTPException, OSError, ValueError):
+        raise LiveGoogleReviewsError('Google Places request failed.') from None
+    if not isinstance(result, dict) or 'error' in result:
+        raise LiveGoogleReviewsError('Google Places returned an invalid response.')
+
+    count = result.get('userRatingCount')
+    return {
+        'rating': _review_rating(result.get('rating')),
+        'count': count if type(count) is int and count >= 0 else None,
+        'url': _review_url(result.get('googleMapsUri')) or _review_url(google_business_url()),
+        'reviews': _live_reviews(result.get('reviews')),
+        'attributions': _live_attributions(result.get('attributions')),
     }
 
 

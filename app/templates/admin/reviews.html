@@ -21,13 +21,16 @@
         <div>
             <strong>Google Business Profile</strong>
             <div class="small text-muted mb-1">
-                {% if google_reviews.rating %}{{ google_reviews.rating }}/5{% else %}Rating not set{% endif %}
+                {% if google_reviews.rating %}Saved rating {{ google_reviews.rating }}/5{% else %}Saved rating unavailable{% endif %}
                 {% if google_reviews.count is not none %} · {{ google_reviews.count }} Google review{{ 's' if google_reviews.count != 1 else '' }}{% endif %}
             </div>
             <a href="{{ google_reviews.url }}" target="_blank" rel="noopener noreferrer" class="small">{{ google_reviews.url }}</a>
             <div class="form-text mt-2 mb-0">
-                Paste real Google reviews with Source = <code>Google</code>, or sync via Places API
-                (env <code>GOOGLE_PLACES_API_KEY</code> + Place ID in Settings).
+                {% if google_reviews.live_enabled %}
+                Live Google reviews are configured for the home and vehicle pages.
+                {% else %}
+                Set <code>GOOGLE_PLACES_LIVE_API_KEY</code> and the Google Place ID to enable live reviews on the site.
+                {% endif %}
             </div>
         </div>
         <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.settings') }}">Edit Google settings</a>

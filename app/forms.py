@@ -489,17 +489,17 @@ class SiteSettingForm(FlaskForm):
     google_place_id = StringField(
         'Google Place ID',
         validators=[Optional(), Length(max=128)],
-        description='Optional. Required with GOOGLE_PLACES_API_KEY to sync live reviews.',
+        description='Required with GOOGLE_PLACES_LIVE_API_KEY to display live Google reviews.',
     )
     google_rating = StringField(
         'Google rating (1–5)',
         validators=[Optional(), Length(max=8)],
-        description='Shown on the site (e.g. 4.9). Updated automatically when Places sync runs.',
+        description='Fallback rating for the website (e.g. 4.9).',
     )
     google_review_count = StringField(
         'Google review count',
         validators=[Optional(), Length(max=16)],
-        description='Total Google reviews for the badge (e.g. 47).',
+        description='Fallback Google review count for the website (e.g. 47).',
     )
     business_latitude = StringField('Business Latitude', validators=[Optional(), Length(max=32)])
     business_longitude = StringField('Business Longitude', validators=[Optional(), Length(max=32)])

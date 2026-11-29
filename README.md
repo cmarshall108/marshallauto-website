@@ -678,8 +678,9 @@ time for worker exits, out-of-memory kills, disk exhaustion, and connection rese
 | `GOOGLE_TAG_ID` | Google Tag Manager container ID (optional; preferred over bare GA4) |
 | `GOOGLE_ANALYTICS_ID` | GA4 measurement ID used only when GTM is not set (optional) |
 | `GOOGLE_BUSINESS_URL` | Public Google Business / share link for reviews (default Marshall Auto share URL; also in Admin → Settings) |
-| `GOOGLE_PLACE_ID` | Google Place ID for Places Details review sync (optional; also in Admin → Settings) |
-| `GOOGLE_PLACES_API_KEY` | Places API key used by `flask sync-google-reviews` and Admin → Reviews → Sync (optional) |
+| `GOOGLE_PLACE_ID` | Google Place ID for the dealership (optional; also in Admin → Settings) |
+| `GOOGLE_PLACES_LIVE_API_KEY` | Server-side key for Places API (New) used by live website reviews (optional) |
+| `GOOGLE_PLACES_API_KEY` | Legacy Places API key used by `flask sync-google-reviews` and Admin → Reviews → Sync (optional) |
 | `FACEBOOK_PAGE_ID` | Facebook Page ID for Graph API vehicle posts (optional; also in Admin → Settings) |
 | `FACEBOOK_PAGE_ACCESS_TOKEN` | Long-lived **Page** access token (optional env fallback; preferred in Admin → Settings) |
 | `FACEBOOK_AUTO_POST_VEHICLES` | Env fallback to enable Page posting (`true`/`false`) |
@@ -959,11 +960,15 @@ existing database model. Sitemap responses may be cached for up to one hour.
   Check search impressions and clicks for VIN queries and Sanford-area searches.
 6. Keep the Google Business Profile address, phone, hours, inventory website link,
   photos, and genuine reviews accurate. Verify the website's mobile tap-to-call
-  and Google Maps directions links use the same address. Add featured quotes on
-  the website via Admin → Reviews (Source = Google), or set `GOOGLE_PLACE_ID` +
-  `GOOGLE_PLACES_API_KEY` and run `flask sync-google-reviews` (Places returns up
-  to five review texts). Add useful, original Sanford-area buying guides and
-  detailed vehicle descriptions rather than duplicating city pages.
+  and Google Maps directions links use the same address. To show current Google
+  reviews, set the Place ID in Admin → Settings or `GOOGLE_PLACE_ID`, enable
+  Places API (New) for a restricted server key, and put the key in the production
+  environment as `GOOGLE_PLACES_LIVE_API_KEY`. Restart the website after changing
+  the environment. The home and vehicle pages fetch live reviews when visitors
+  reach the review section and link to the full Google listing. Places returns
+  up to five reviews sorted by relevance. Approved site reviews provide a fallback
+  when live reviews are unavailable. Add useful, original Sanford-area buying
+  guides and detailed vehicle descriptions for each city page.
 
 These changes make pages discoverable and eligible for indexing; they cannot
 force Google or Bing to index every VIN or guarantee rankings, rich results, or

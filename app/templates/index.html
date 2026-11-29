@@ -189,13 +189,13 @@
 
 <!-- Reviews -->
 {% set gr = google_reviews or {} %}
-{% if approved_reviews or gr.url %}
-<section id="customer-reviews" class="section-padding">
+{% if approved_reviews or gr.url or gr.live_enabled %}
+<section id="customer-reviews" class="section-padding"{% if gr.live_enabled %} data-google-reviews-url="{{ url_for('main.google_reviews_live') }}" data-google-review-limit="5"{% endif %}>
     <div class="container">
         <div class="text-center mb-4">
             <p class="section-eyebrow mb-2">Google reviews</p>
             <h2 class="section-title">What Our Customers Say</h2>
-            <p class="section-subtitle mx-auto mb-3">
+            <p class="section-subtitle mx-auto mb-3" data-google-review-summary>
                 {% if gr.rating and gr.count is not none %}
                 <strong>{{ gr.rating }}</strong> out of 5 on Google · {{ gr.count }} review{{ 's' if gr.count != 1 else '' }}
                 {% elif aggregate %}
@@ -215,8 +215,16 @@
             </div>
             {% endif %}
         </div>
-        {% if approved_reviews %}
-        <div class="row g-4">
+        {% if gr.live_enabled %}
+        <p class="google-review-credit text-center mb-3" data-google-review-credit hidden>
+            <img class="google-review-mark" src="{{ asset_url('images/google-maps-attribution.png') }}" width="98" height="18" alt="Google Maps" translate="no" loading="lazy">
+            <span data-google-review-order hidden>Sorted by relevance · </span>
+            <a href="https://www.google.com/intl/en_us/help/terms_maps.html" target="_blank" rel="noopener noreferrer">Maps terms</a> ·
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google privacy</a><span data-google-review-attributions></span>
+        </p>
+        {% endif %}
+        {% if approved_reviews or gr.live_enabled %}
+        <div class="row g-4" data-google-review-list>
             {% for review in approved_reviews %}
             <div class="col-md-4">
                 <div class="card h-100 border-0 shadow-sm p-4 review-card">
@@ -238,6 +246,24 @@
             </div>
             {% endfor %}
         </div>
+        {% endif %}
+        {% if gr.live_enabled %}
+        <template data-google-review-template>
+            <div class="col-md-4">
+                <article class="card h-100 border-0 shadow-sm p-4 review-card">
+                    <div class="text-warning mb-2" data-google-review-rating data-google-review-stars></div>
+                    <p class="text-muted flex-grow-1" data-google-review-text></p>
+                    <footer class="small">
+                        <p class="mb-1">
+                            <img class="google-review-avatar rounded-circle me-1" width="24" height="24" alt="" referrerpolicy="no-referrer" data-google-review-photo hidden>
+                            <strong data-google-review-author></strong>
+                            <span class="text-muted" data-google-review-time></span>
+                        </p>
+                        <a href="#" target="_blank" rel="noopener noreferrer" data-google-review-source>Read on Google Maps</a>
+                    </footer>
+                </article>
+            </div>
+        </template>
         {% endif %}
     </div>
 </section>
@@ -428,4 +454,10 @@
     </div>
 </section>
 {% include "_buyer_guides.html" %}
+{% endblock %}
+
+{% block extra_js %}
+{% if google_reviews and google_reviews.live_enabled %}
+<script src="{{ asset_url('js/google-reviews.js') }}" defer></script>
+{% endif %}
 {% endblock %}

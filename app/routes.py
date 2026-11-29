@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 from flask import (
-    Blueprint, current_app, flash, jsonify, make_response, redirect,
+    Blueprint, after_this_request, current_app, flash, jsonify, make_response, redirect,
     render_template, request, send_from_directory, url_for as flask_url_for, abort
 )
 from sqlalchemy import case, or_
@@ -604,6 +604,29 @@ def inject_globals():
             'analytics_vehicle': None,
             'analytics_inventory': None,
         }
+
+
+@main.get('/api/google-reviews')
+def google_reviews_live():
+    from app.google_reviews import (
+        LiveGoogleReviewsError, fetch_live_google_reviews, live_google_reviews_enabled,
+    )
+
+    @after_this_request
+    def prevent_review_caching(response):
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+        return response
+
+    if not live_google_reviews_enabled():
+        return jsonify(error='Live Google reviews are unavailable.'), 503
+    if rate_limit_exceeded(f'google-reviews:{client_ip()}', limit=20, window_seconds=60):
+        return jsonify(error='Too many review requests. Try again shortly.'), 429
+    try:
+        return jsonify(fetch_live_google_reviews())
+    except LiveGoogleReviewsError as exc:
+        current_app.logger.warning('Live Google reviews unavailable. %s', exc)
+        return jsonify(error='Live Google reviews could not load.'), 502
 
 
 @main.route('/')
