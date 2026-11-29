@@ -1248,15 +1248,13 @@ class FinancingApplication(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     vehicle_id = db.Column(
         db.Integer, db.ForeignKey('vehicles.id', ondelete='SET NULL'),
-        nullable=True,
+        nullable=True, index=True,
     )
     encrypted_pdf_filename = db.Column(db.String(64), unique=True, nullable=False)
     joint_credit = db.Column(db.Boolean, default=False, nullable=False)
     submitted_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
 
-    __table_args__ = (
-        db.Index('uq_financing_applications_vehicle_id', 'vehicle_id', unique=True),
-    )
+    __table_args__ = {'sqlite_autoincrement': True}
 
     vehicle = db.relationship('Vehicle')
 

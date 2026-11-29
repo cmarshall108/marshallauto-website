@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 from pypdf import PdfReader
-from sqlalchemy.exc import IntegrityError
 
 from app import create_app, db
 from app.financing import _send_textbelt_message, _textbelt_phone, is_valid_ssn
@@ -362,30 +361,49 @@ class FinancingApplicationTests(unittest.TestCase):
         self.assertIn('Current mileage: 82,000 miles', supplement)
         self.assertIn('Previous residence: 8 Pine St', supplement)
 
-    def test_only_one_application_can_be_submitted_per_vehicle(self):
-        with patch('app.routes.notify_salespeople_by_textbelt'):
+    def test_multiple_applications_for_the_same_vehicle_are_saved_and_listed(self):
+        with patch('app.routes.notify_salespeople_by_textbelt') as send_text:
             first = self.submit()
-            duplicate = self.submit()
+            second = self.submit(
+                applicant_name='Jordan Example', applicant_signature='Jordan Example',
+                applicant_ssn='235-12-1234', applicant_email='jordan@example.com',
+            )
 
         self.assertEqual(first.status_code, 302)
-        self.assertEqual(duplicate.status_code, 409)
-        self.assertIn(b'already been submitted for this vehicle', duplicate.data)
-        self.assertEqual(FinancingApplication.query.count(), 1)
+        self.assertEqual(second.status_code, 302)
+        applications = FinancingApplication.query.order_by(FinancingApplication.id).all()
+        self.assertEqual([application.vehicle_id for application in applications], [1, 1])
+        self.assertNotEqual(applications[0].encrypted_pdf_filename, applications[1].encrypted_pdf_filename)
+        self.assertEqual(
+            [call.kwargs['application_id'] for call in send_text.call_args_list],
+            [application.id for application in applications],
+        )
 
-    def test_database_rejects_duplicate_vehicle_applications(self):
+        login = self.client.post('/admin/login', data={
+            'username': 'finance-admin', 'password': 'finance-test-password',
+        }, base_url='https://localhost')
+        self.assertEqual(login.status_code, 302)
+        dashboard = self.client.get('/admin/dashboard', base_url='https://localhost')
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b'2 submitted', dashboard.data)
+        listing = self.client.get('/admin/financing-applications', base_url='https://localhost')
+        self.assertEqual(listing.status_code, 200)
+        for application in applications:
+            self.assertIn(f'#{application.id}</td>'.encode(), dashboard.data)
+            self.assertIn(f'#{application.id}</td>'.encode(), listing.data)
+        self.assertNotIn(b'Jordan Example', dashboard.data)
+        self.assertNotIn(b'Jordan Example', listing.data)
+
+    def test_deleting_latest_application_does_not_reuse_its_notification_id(self):
         with patch('app.routes.notify_salespeople_by_textbelt'):
             self.assertEqual(self.submit().status_code, 302)
-
-        db.session.add(FinancingApplication(
-            vehicle_id=1,
-            encrypted_pdf_filename='a' * 32 + '.enc',
-            joint_credit=False,
-            submitted_at=utcnow(),
-        ))
-        with self.assertRaises(IntegrityError):
+            application = FinancingApplication.query.one()
+            deleted_id = application.id
+            db.session.delete(application)
             db.session.commit()
-        db.session.rollback()
-        self.assertEqual(FinancingApplication.query.count(), 1)
+            self.assertEqual(self.submit().status_code, 302)
+
+        self.assertGreater(FinancingApplication.query.one().id, deleted_id)
 
     def test_a_separate_vehicle_can_receive_its_own_application(self):
         second_vehicle = Vehicle(
@@ -405,7 +423,7 @@ class FinancingApplicationTests(unittest.TestCase):
         self.assertEqual(second.status_code, 302)
         self.assertEqual(FinancingApplication.query.count(), 2)
 
-    def test_online_admin_receives_in_panel_alert_instead_of_salesperson_text(self):
+    def test_online_admin_does_not_suppress_salesperson_text(self):
         admin = User.query.filter_by(username='finance-admin').one()
         db.session.add(ChatPresence(
             id='12345678-1234-4234-8234-123456789abc',
@@ -419,9 +437,9 @@ class FinancingApplicationTests(unittest.TestCase):
             response = self.submit()
 
         self.assertEqual(response.status_code, 302)
-        send_text.assert_not_called()
+        send_text.assert_called_once()
 
-    def test_offline_admin_alert_texts_all_salespeople_without_applicant_data(self):
+    def test_alert_texts_all_salespeople_without_applicant_data(self):
         db.session.add_all([
             User(
                 username='finance-sales-1', role=User.ROLE_SALESMAN,

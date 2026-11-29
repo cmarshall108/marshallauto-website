@@ -514,7 +514,11 @@ def profile_setup():
 @admin_bp.route('/dashboard')
 @admin_required
 def dashboard():
-    return render_template('admin/dashboard.html', **_dashboard_context())
+    return render_template(
+        'admin/dashboard.html',
+        recent_financing=_financing_application_page(page=1, per_page=5),
+        **_dashboard_context(),
+    )
 
 
 @admin_bp.get('/sales-priorities')
@@ -854,19 +858,22 @@ def blog_post_delete(id):
 
 # ------------------------------ VEHICLES ------------------------------
 
+def _financing_application_page(page, per_page):
+    return (
+        FinancingApplication.query
+        .options(selectinload(FinancingApplication.vehicle))
+        .order_by(FinancingApplication.submitted_at.desc(), FinancingApplication.id.desc())
+        .paginate(page=page, per_page=per_page, error_out=False)
+    )
+
+
 @admin_bp.get('/financing-applications')
 @admin_required
 def financing_applications():
     page = request.args.get('page', 1, type=int)
-    pagination = (
-        FinancingApplication.query
-        .options(selectinload(FinancingApplication.vehicle))
-        .order_by(FinancingApplication.submitted_at.desc())
-        .paginate(page=page, per_page=25, error_out=False)
-    )
     return render_template(
         'admin/financing_applications.html',
-        pagination=pagination,
+        pagination=_financing_application_page(page=page, per_page=25),
     )
 
 

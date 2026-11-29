@@ -15,7 +15,8 @@
         var alertsFailed = false, presenceFailed = false, financingFailed = false;
         var storageFailed = false, financingStorageFailed = false;
         var cursorKey = 'marshall-admin-chat-cursor-' + root.dataset.userId;
-        var financingCursorKey = 'marshall-admin-financing-cursor-' + root.dataset.userId;
+        // Cursors saved before IDs became monotonic can be above the current maximum.
+        var financingCursorKey = 'marshall-admin-financing-cursor-v2-' + root.dataset.userId;
         var latest = null;
         var latestFinancing = null;
         try {

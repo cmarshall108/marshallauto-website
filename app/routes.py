@@ -8,7 +8,7 @@ from flask import (
     render_template, request, send_from_directory, url_for as flask_url_for, abort
 )
 from sqlalchemy import case, or_
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
 from app import db
@@ -16,11 +16,11 @@ from app.forms import (
     ContactForm, InventoryAlertForm, InventorySearchAlertForm, TestDriveRequestForm,
 )
 from app.models import (
-    AnalyticsEvent, CarfaxReport, FinancingApplication, Lead, Review, SiteSetting, Vehicle,
+    AnalyticsEvent, CarfaxReport, Lead, Review, SiteSetting, Vehicle,
 )
 from app.models import BlogPost
 from app.financing import (
-    FinancingEncryptionUnavailable, admin_is_online, notify_salespeople_by_textbelt,
+    FinancingEncryptionUnavailable, notify_salespeople_by_textbelt,
     financing_spam_detected, online_application_available, save_application,
     validate_application,
 )
@@ -2236,18 +2236,6 @@ def financing_apply():
             },
         )
 
-    existing_application = FinancingApplication.query.filter_by(
-        vehicle_id=vehicle.id,
-    ).first()
-    if existing_application:
-        return _render_financing_application(
-            status=409,
-            form_errors={
-                'form': 'An application has already been submitted for this vehicle. '
-                'Please contact us if you need help.',
-            },
-        )
-
     application, errors, safe_values = validate_application(request.form, vehicle)
     if errors:
         return _render_financing_application(
@@ -2270,44 +2258,22 @@ def financing_apply():
     application['vehicle']['id'] = vehicle.id
     try:
         record = save_application(application)
-    except IntegrityError:
-        existing_application = FinancingApplication.query.filter_by(
-            vehicle_id=vehicle.id,
-        ).first()
-        if not existing_application:
-            raise
-        return _render_financing_application(
-            status=409,
-            form_errors={
-                'form': 'An application has already been submitted for this vehicle. '
-                'Please contact us if you need help.',
-            },
-        )
     except FinancingEncryptionUnavailable:
         current_app.logger.error('Financing application encryption is unavailable.')
         abort(503)
 
-    try:
-        administrator_online = admin_is_online()
-    except Exception:
-        db.session.rollback()
-        current_app.logger.exception(
-            'Could not determine whether an administrator is online for financing application %s.',
-            record.id,
-        )
-        administrator_online = False
-    if not administrator_online:
-        try:
-            notify_salespeople_by_textbelt(vehicle)
-        except Exception:
-            current_app.logger.exception(
-                'Financing application %s was saved, but salesperson notification dispatch failed.',
-                record.id,
-            )
+    application_id = record.id
     current_app.logger.info(
         'Encrypted financing application %s saved for vehicle %s.',
-        record.id, vehicle.id,
+        application_id, vehicle.id,
     )
+    try:
+        notify_salespeople_by_textbelt(vehicle, application_id=application_id)
+    except Exception:
+        current_app.logger.exception(
+            'Financing application %s was saved, but salesperson notification dispatch failed.',
+            application_id,
+        )
     return redirect(url_for('main.financing_received'))
 
 

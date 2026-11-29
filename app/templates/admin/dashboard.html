@@ -11,6 +11,40 @@
     </div>
 </div>
 
+<section class="table-card p-3 p-md-4 mb-4" aria-labelledby="dashboard-financing-heading">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h4 class="fw-bold mb-1" id="dashboard-financing-heading">Financing Applications</h4>
+            <p class="small text-muted mb-0">{{ recent_financing.total }} submitted</p>
+        </div>
+        <a href="{{ url_for('admin.financing_applications') }}" class="btn btn-outline-primary btn-sm">
+            View all applications
+        </a>
+    </div>
+    {% if recent_financing.items %}
+    <div class="table-responsive mt-3">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Application</th>
+                    <th scope="col">Submitted</th>
+                    <th scope="col">Vehicle</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for application in recent_financing.items %}
+                <tr>
+                    <td>#{{ application.id }}</td>
+                    <td>{{ (application.submitted_at | to_dealership_time).strftime('%m/%d/%Y %I:%M %p %Z') }}</td>
+                    <td>{{ application.vehicle.title if application.vehicle else 'Vehicle no longer in inventory' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+
 <div class="row g-4 mb-4">
     <div class="col-md-4 col-lg-3">
         <div class="stat-card">

@@ -4,7 +4,7 @@ import re
 import urllib.error
 import urllib.request
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from pathlib import Path
@@ -19,7 +19,7 @@ from reportlab.pdfgen import canvas
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import db
-from app.models import ChatPresence, FinancingApplication, User, utcnow
+from app.models import FinancingApplication, User, utcnow
 from app.spam_filter import check_lead_spam_for_app
 from app.utils import dealership_today
 
@@ -1157,19 +1157,6 @@ def delete_application_record(record):
     db.session.commit()
 
 
-def admin_is_online():
-    from app.chat import PRESENCE_SECONDS
-
-    return db.session.query(ChatPresence.id).join(
-        User, User.id == ChatPresence.user_id,
-    ).filter(
-        User.role == User.ROLE_ADMIN,
-        User.is_active_user.is_(True),
-        User.auth_version == ChatPresence.auth_version,
-        ChatPresence.last_seen_at > utcnow() - timedelta(seconds=PRESENCE_SECONDS),
-    ).first() is not None
-
-
 def _textbelt_phone(phone):
     raw = (phone or '').strip()
     digits = ''.join(character for character in raw if character.isdigit())
@@ -1208,11 +1195,12 @@ def _send_textbelt_message(phone, message, api_key):
     return True
 
 
-def notify_salespeople_by_textbelt(vehicle):
+def notify_salespeople_by_textbelt(vehicle, *, application_id):
     api_key = current_app.config.get('TEXTBELT_API_KEY')
     if not api_key:
         current_app.logger.error(
-            'Financing application was saved, but TEXTBELT_API_KEY is not configured.',
+            'Financing application %s was saved, but TEXTBELT_API_KEY is not configured.',
+            application_id,
         )
         return
 
@@ -1241,7 +1229,8 @@ def notify_salespeople_by_textbelt(vehicle):
         )
     if not phones:
         current_app.logger.warning(
-            'No active salespeople have a usable phone number for financing alerts.',
+            'Financing application %s has no active salesperson with a usable SMS phone number.',
+            application_id,
         )
         return
 
@@ -1251,11 +1240,11 @@ def notify_salespeople_by_textbelt(vehicle):
     )
     if failed:
         current_app.logger.error(
-            'Textbelt financing alerts failed for %d of %d salesperson number(s).',
-            failed, len(phones),
+            'Textbelt alerts for financing application %s failed for %d of %d salesperson number(s).',
+            application_id, failed, len(phones),
         )
     else:
         current_app.logger.info(
-            'Textbelt financing alert sent to %d salesperson number(s).',
-            len(phones),
+            'Textbelt accepted financing application %s alerts for %d salesperson number(s).',
+            application_id, len(phones),
         )

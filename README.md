@@ -401,12 +401,12 @@ always use two-factor verification. Only administrators can delete records.
 Downloads are plaintext PDFs, so use a trusted device and the lender-approved
 delivery channel, then delete the application when it is no longer needed.
 
-Only one active application can be submitted per inventory vehicle; deleting it
-frees that vehicle for a future application. When an application arrives, signed-in staff
-with an active admin-panel session receive an in-panel alert. If no admin is online,
-the site texts each active salesperson with a usable profile phone through Textbelt.
-Set `TEXTBELT_API_KEY` and keep every salesperson's phone number current for offline
-alerts. The notification includes the vehicle only, never applicant or credit data.
+Inventory vehicles can receive multiple applications. Saved applications appear on
+the admin dashboard and the Financing Applications page. When an application arrives,
+staff with an active admin-panel session receive an in-panel alert and each active
+salesperson with a usable profile phone receives a text through Textbelt. Set
+`TEXTBELT_API_KEY` and keep salesperson profile numbers current. The text includes the
+vehicle only, with no applicant or credit data.
 
 Admins can confirm public test-drive requests under **Test Drives**. Confirmation
 requires `TEXTBELT_API_KEY` and a valid customer phone number; it sends the customer
@@ -441,7 +441,7 @@ reset endpoint. Reset does not change the account password; change it separately
 if compromised.
 
 Deploy the updated Python requirements and run `flask db upgrade` before restarting
-web processes. Set `TEXTBELT_API_KEY` to enable offline salesperson text alerts. Use
+web processes. Set `TEXTBELT_API_KEY` to enable salesperson text alerts. Use
 HTTPS and production mode. The test configuration disables required enrollment for unrelated feature
 fixtures; dedicated two-factor tests explicitly enable the production requirement.
 
@@ -652,7 +652,7 @@ time for worker exits, out-of-memory kills, disk exhaustion, and connection rese
 | `FINANCING_MAX_CONTENT_LENGTH` | Maximum online financing form size in bytes (default 96 KiB) |
 | `FINANCING_RATE_LIMIT` | Financing submissions per client IP per window (default 5) |
 | `FINANCING_RATE_WINDOW` | Financing submission rate-limit window in seconds (default 3600) |
-| `TEXTBELT_API_KEY` | Textbelt API key for test-drive confirmation texts, offline salesperson alerts, and monthly new-car outreach texts |
+| `TEXTBELT_API_KEY` | Textbelt API key for test-drive confirmation texts, financing alerts, and monthly new-car outreach texts |
 | `OUTREACH_ENABLED` | Monthly new-car outreach to lead contacts (`true`/`false`, default true) |
 | `OUTREACH_SEND_SMS` | Send monthly outreach by SMS when Textbelt is configured (default true) |
 | `OUTREACH_SEND_EMAIL` | Send monthly outreach by email when SMTP is configured (default true) |
