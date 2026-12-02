@@ -11,7 +11,7 @@
 </div>
 
 <div class="alert alert-info">
-    Enter the out-the-door sale price. The bill-of-sale price is (OTD − title and plate fees) / 1.03. Sales tax is 3% of that sale price, and those fees stay separate from the sale price. Extra dealer fees below are added on top of the OTD price. Cash Due is the OTD price plus those extra fees, minus the down payment and trade allowance.
+    Enter the out-the-door sale price. The bill-of-sale price is (OTD − title and plate fees) / 1.03. Sales tax is 3% of that sale price, and those fees stay separate from the sale price. Changing the OTD price recalculates title &amp; plate fees, sales tax, and the bill-of-sale price; you can then edit any of those three, and the OTD price updates to their total. Extra dealer fees below are added on top of the OTD price. Cash Due is the OTD price plus those extra fees, minus the down payment and trade allowance.
 </div>
 <div class="alert alert-secondary">
     The printed receipt states that the vehicle is sold as-is, that no liability or collision insurance is included, and that title is guaranteed to the purchaser by the seller.
@@ -47,18 +47,22 @@
             {% for error in form.otd_price.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
         <div class="col-md-3">
-            <label class="form-label" for="receipt-government-fees">Title &amp; Plate Fees</label>
-            <div class="form-control bg-body-secondary" id="receipt-government-fees" aria-live="polite">{{ fees_preview }}</div>
+            {{ form.title_plate_fees.label(class="form-label", for_="receipt-government-fees") }}
+            {{ form.title_plate_fees(class="form-control receipt-split", id="receipt-government-fees", min="0", max="99999999.99", step="0.01") }}
             <div class="form-text">{{ title_fee_preview }} title + {{ plate_fee_preview }} plate. Included in the OTD price, not in the sale price.</div>
+            {% for error in form.title_plate_fees.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
         <div class="col-md-3">
-            <label class="form-label" for="receipt-sales-tax">Sales Tax (3% of sale price)</label>
-            <div class="form-control bg-body-secondary" id="receipt-sales-tax" aria-live="polite">{{ sales_tax_preview }}</div>
+            {{ form.sales_tax_amount.label(class="form-label", for_="receipt-sales-tax") }}
+            {{ form.sales_tax_amount(class="form-control receipt-split", id="receipt-sales-tax", min="0", max="99999999.99", step="0.01") }}
+            <div class="form-text">Defaults to 3% of the sale price.</div>
+            {% for error in form.sales_tax_amount.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
         <div class="col-md-3">
-            <label class="form-label" for="receipt-agreed-price">Bill of Sale Price</label>
-            <div class="form-control bg-body-secondary" id="receipt-agreed-price" aria-live="polite">{{ agreed_price_preview }}</div>
-            <div class="form-text">(OTD − title and plate fees) / 1.03.</div>
+            {{ form.bill_of_sale_price.label(class="form-label", for_="receipt-agreed-price") }}
+            {{ form.bill_of_sale_price(class="form-control receipt-split", id="receipt-agreed-price", min="0", max="99999999.99", step="0.01") }}
+            <div class="form-text">Defaults to (OTD − title and plate fees) / 1.03.</div>
+            {% for error in form.bill_of_sale_price.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
         <div class="col-md-6">
             {{ form.document_fee.label(class="form-label") }}

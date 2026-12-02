@@ -7,9 +7,9 @@
     const chargesField = document.getElementById('other_charges_data');
     const totalDisplay = document.getElementById('receipt-total');
     const otdField = document.getElementById('otd_price');
-    const taxDisplay = document.getElementById('receipt-sales-tax');
-    const agreedDisplay = document.getElementById('receipt-agreed-price');
-    const feesDisplay = document.getElementById('receipt-government-fees');
+    const taxField = document.getElementById('receipt-sales-tax');
+    const agreedField = document.getElementById('receipt-agreed-price');
+    const feesField = document.getElementById('receipt-government-fees');
     if (!form || !chargesRoot || !addChargeButton || !chargesField || !totalDisplay) return;
 
     const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -98,12 +98,27 @@
         return { sale: sale, tax: taxable - sale, fees: flat };
     }
 
+    function centsToValue(cents) {
+        return (cents / 100).toFixed(2);
+    }
+
+    function fillSplitFields(otdCents) {
+        const split = splitOtd(otdCents);
+        if (taxField) taxField.value = centsToValue(split.tax);
+        if (agreedField) agreedField.value = centsToValue(split.sale);
+        if (feesField) feesField.value = centsToValue(split.fees);
+    }
+
+    function syncOtdFromSplitFields() {
+        if (!otdField) return;
+        const total = [agreedField, taxField, feesField].reduce(
+            (sum, field) => sum + Math.max(0, amountInCents(field && field.value)), 0,
+        );
+        otdField.value = centsToValue(total);
+    }
+
     function updateTotal() {
         const otdCents = Math.max(0, amountInCents(otdField && otdField.value));
-        const split = splitOtd(otdCents);
-        if (taxDisplay) taxDisplay.textContent = formatCents(split.tax);
-        if (agreedDisplay) agreedDisplay.textContent = formatCents(split.sale);
-        if (feesDisplay) feesDisplay.textContent = formatCents(split.fees);
         let cents = otdCents;
         form.querySelectorAll('.receipt-amount').forEach((field) => {
             cents += amountInCents(field.value);
@@ -132,8 +147,21 @@
     }
 
     addChargeButton.addEventListener('click', () => addCharge());
-    form.querySelectorAll('.receipt-otd, .receipt-amount, .receipt-credit').forEach((field) => {
+    form.querySelectorAll('.receipt-amount, .receipt-credit').forEach((field) => {
         field.addEventListener('input', updateTotal);
+    });
+    if (otdField) {
+        otdField.addEventListener('input', () => {
+            fillSplitFields(Math.max(0, amountInCents(otdField.value)));
+            updateTotal();
+        });
+    }
+    [agreedField, taxField, feesField].forEach((field) => {
+        if (!field) return;
+        field.addEventListener('input', () => {
+            syncOtdFromSplitFields();
+            updateTotal();
+        });
     });
     form.addEventListener('submit', () => {
         const charges = Array.from(chargesRoot.children).map((row) => ({

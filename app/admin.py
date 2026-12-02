@@ -69,7 +69,7 @@ from app.mvr_forms import (
     overlay_fields, parse_overlay_submission,
 )
 from app import buyers_guide_form
-from app.pricing import government_fees, split_otd_sale_price
+from app.pricing import government_fees, money, split_otd_sale_price
 from app.marketplace_import import (
     MarketplaceError, attach_import, discard_photos, fetch_listing,
     photo_thumbnail, photo_token, preview_token, read_preview, stage_photos,
@@ -1980,13 +1980,41 @@ def _fee_cents(value):
     return int((Decimal(str(value)) * 100).to_integral_value())
 
 
+def _sale_receipt_amounts(form):
+    """Return the receipt's sale price, tax, and fees.
+
+    Manually entered amounts are used when all three are present and add up to
+    the OTD price; otherwise the OTD price is split automatically.
+    """
+    parts = (form.bill_of_sale_price.data, form.sales_tax_amount.data, form.title_plate_fees.data)
+    if all(part is not None for part in parts):
+        sale_price, tax, fees = (money(part) for part in parts)
+        otd_price = money(form.otd_price.data)
+        if sale_price + tax + fees == otd_price:
+            return {
+                'otd_price': otd_price,
+                'bill_of_sale_price': sale_price,
+                'sales_tax': tax,
+                'fees': fees,
+            }
+    return split_otd_sale_price(form.otd_price.data)
+
+
+def _fill_sale_receipt_amount_fields(form, amounts):
+    form.bill_of_sale_price.data = amounts['bill_of_sale_price']
+    form.sales_tax_amount.data = amounts['sales_tax']
+    form.title_plate_fees.data = amounts['fees']
+
+
 def _render_sale_receipt_form(vehicle, form, status=200):
-    split = None
-    if form.otd_price.data is not None:
+    if form.otd_price.data is not None and any(
+        field.data is None
+        for field in (form.bill_of_sale_price, form.sales_tax_amount, form.title_plate_fees)
+    ):
         try:
-            split = split_otd_sale_price(form.otd_price.data)
+            _fill_sale_receipt_amount_fields(form, split_otd_sale_price(form.otd_price.data))
         except (InvalidOperation, TypeError, ValueError):
-            split = None
+            pass
     fees = government_fees()
     return render_template(
         'admin/sale_receipt_form.html',
@@ -1995,9 +2023,6 @@ def _render_sale_receipt_form(vehicle, form, status=200):
         existing_receipt=vehicle.sale_receipt,
         dealer_tags=_dealer_tag_choices(),
         format_currency=format_currency,
-        sales_tax_preview=format_currency(split['sales_tax']) if split else '$0.00',
-        agreed_price_preview=format_currency(split['bill_of_sale_price']) if split else '$0.00',
-        fees_preview=format_currency(split['fees']) if split else '$0.00',
         title_fee_preview=format_currency(fees['title_fee']),
         plate_fee_preview=format_currency(fees['license_plate_fee']),
         title_fee_cents=_fee_cents(fees['title_fee']),
@@ -2022,6 +2047,11 @@ def vehicle_sale_receipt(id):
                 + (receipt.sales_tax or 0)
                 + (receipt.title_registration_fee or 0)
             )
+            _fill_sale_receipt_amount_fields(form, {
+                'bill_of_sale_price': receipt.vehicle_price,
+                'sales_tax': receipt.sales_tax,
+                'fees': receipt.title_registration_fee,
+            })
             form.other_charges_data.data = json.dumps([
                 {'description': charge.description, 'amount': str(charge.amount)}
                 for charge in receipt.charges
@@ -2041,7 +2071,7 @@ def vehicle_sale_receipt(id):
     if form.validate_on_submit():
         try:
             charges = _parse_sale_receipt_charges(form.other_charges_data.data)
-            split = split_otd_sale_price(form.otd_price.data)
+            split = _sale_receipt_amounts(form)
             subtotal = (
                 split['otd_price']
                 + (form.document_fee.data or Decimal('0'))

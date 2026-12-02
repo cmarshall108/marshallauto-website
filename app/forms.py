@@ -266,6 +266,18 @@ class VehicleSaleReceiptForm(FlaskForm):
             '(this amount − title and plate fees) / 1.03. Tax and those fees are separate.'
         ),
     )
+    title_plate_fees = DecimalField(
+        'Title & Plate Fees ($)',
+        validators=[Optional(), NumberRange(min=0, max=99999999.99)],
+    )
+    sales_tax_amount = DecimalField(
+        'Sales Tax ($)',
+        validators=[Optional(), NumberRange(min=0, max=99999999.99)],
+    )
+    bill_of_sale_price = DecimalField(
+        'Bill of Sale Price ($)',
+        validators=[Optional(), NumberRange(min=0, max=99999999.99)],
+    )
     document_fee = DecimalField(
         'Doc Fee ($)',
         validators=[Optional(), NumberRange(min=0, max=99999999.99)],

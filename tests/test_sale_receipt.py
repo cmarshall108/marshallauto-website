@@ -57,9 +57,9 @@ class SaleReceiptTests(unittest.TestCase):
         self.assertEqual(editor.status_code, 200)
         self.assertIn(b'bill-of-sale price', editor.data)
         self.assertIn(b'value="18000.00"', editor.data)
-        self.assertIn(b'$520.98', editor.data)
-        self.assertIn(b'$17,366.02', editor.data)
-        self.assertIn(b'$113.00', editor.data)
+        self.assertIn(b'value="520.98"', editor.data)
+        self.assertIn(b'value="17366.02"', editor.data)
+        self.assertIn(b'value="113.00"', editor.data)
         self.assertIn(b'value="Alex Seller"', editor.data)
 
         response = self.client.post(self.path, data={
@@ -146,6 +146,42 @@ class SaleReceiptTests(unittest.TestCase):
         self.assertEqual(receipt.cash_due, Decimal('16840.00'))
         self.assertEqual(receipt.salesman, 'Pat Sales')
         self.assertEqual([charge.description for charge in receipt.charges], ['Dealer preparation'])
+
+    def test_saves_manually_edited_tax_price_and_fees(self):
+        response = self.client.post(self.path, data={
+            'otd_price': '18100.00',
+            'bill_of_sale_price': '17500.00',
+            'sales_tax_amount': '500.00',
+            'title_plate_fees': '100.00',
+            'other_charges_data': '[]',
+            'payment_method': 'cash',
+        })
+        self.assertEqual(response.status_code, 302)
+        receipt = VehicleSaleReceipt.query.one()
+        self.assertEqual(receipt.vehicle_price, Decimal('17500.00'))
+        self.assertEqual(receipt.sales_tax, Decimal('500.00'))
+        self.assertEqual(receipt.title_registration_fee, Decimal('100.00'))
+        self.assertEqual(receipt.cash_due, Decimal('18100.00'))
+
+        editor = self.client.get(self.path)
+        self.assertIn(b'value="18100.00"', editor.data)
+        self.assertIn(b'value="17500.00"', editor.data)
+        self.assertIn(b'value="500.00"', editor.data)
+        self.assertIn(b'value="100.00"', editor.data)
+
+    def test_recalculates_amounts_that_do_not_match_otd_price(self):
+        response = self.client.post(self.path, data={
+            'otd_price': '18000.00',
+            'bill_of_sale_price': '1.00',
+            'sales_tax_amount': '1.00',
+            'title_plate_fees': '1.00',
+            'other_charges_data': '[]',
+        })
+        self.assertEqual(response.status_code, 302)
+        receipt = VehicleSaleReceipt.query.one()
+        self.assertEqual(receipt.vehicle_price, Decimal('17366.02'))
+        self.assertEqual(receipt.sales_tax, Decimal('520.98'))
+        self.assertEqual(receipt.title_registration_fee, Decimal('113.00'))
 
     def test_rejects_credits_that_exceed_total(self):
         response = self.client.post(self.path, data={
