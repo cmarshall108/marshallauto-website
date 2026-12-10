@@ -616,9 +616,16 @@ class ReviewForm(FlaskForm):
         validators=[Optional(), Length(max=64)],
         description='Use "Google" for reviews copied from Google Business Profile.',
     )
+    source_url = StringField('Original Review URL', validators=[Optional(), Length(max=1024)])
     is_approved = BooleanField('Approved', default=True)
     is_featured = BooleanField('Featured on homepage')
     submit = SubmitField('Save Review')
+
+    def validate_source_url(self, field):
+        from app.google_reviews import _review_url
+
+        if not _review_url(field.data):
+            raise ValidationError('Enter a valid HTTPS link to the original review.')
 
 
 class BlogPostForm(FlaskForm):

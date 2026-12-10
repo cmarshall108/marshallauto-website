@@ -1075,6 +1075,7 @@ class Review(db.Model):
     title = db.Column(db.String(160), nullable=True)
     content = db.Column(db.Text, nullable=False)
     source = db.Column(db.String(64), nullable=True)
+    source_url = db.Column(db.String(1024), nullable=True)
     is_approved = db.Column(db.Boolean, default=False, nullable=False, index=True)
     is_featured = db.Column(db.Boolean, default=False, nullable=False, index=True)
     vehicle_id = db.Column(db.Integer, db.ForeignKey('vehicles.id'), nullable=True)

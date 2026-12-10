@@ -37,12 +37,13 @@ class GoogleReviewsTests(unittest.TestCase):
         self.ctx.pop()
 
     def test_homepage_shows_google_reviews_section(self):
-        upsert_google_review(
+        review, _ = upsert_google_review(
             author_name='Jordan G',
             rating=5,
             content='Great experience buying a used car in Sanford. Honest pricing.',
             featured=True,
         )
+        review.source_url = 'https://maps.google.com/maps/reviews/example'
         db.session.commit()
         html = BeautifulSoup(self.client.get('/').data, 'html.parser')
         section = html.select_one('#customer-reviews')
@@ -51,6 +52,7 @@ class GoogleReviewsTests(unittest.TestCase):
         self.assertIn('Jordan G', text)
         self.assertIn('4.9', text)
         self.assertIsNotNone(section.select_one(f'a[href="{DEFAULT_BUSINESS_URL}"]'))
+        self.assertIsNotNone(section.select_one(f'.review-card a[href="{review.source_url}"]'))
         self.assertIsNotNone(section.select_one('.review-source-google'))
 
     def test_vehicle_page_links_to_google_reviews(self):

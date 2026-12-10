@@ -31,6 +31,11 @@
             <div class="form-text">Use <code>Google</code> for reviews copied from Google Business Profile so they show the Google badge.</div>
         </div>
         <div class="col-12">
+            {{ form.source_url.label(class="form-label") }}
+            {{ form.source_url(class="form-control", type="url") }}
+            {% if form.source_url.errors %}<div class="text-danger small">{{ form.source_url.errors[0] }}</div>{% endif %}
+        </div>
+        <div class="col-12">
             <label class="form-label">Review Body *</label>
             {{ form.body(class="form-control", rows="5") }}
             {% if form.body.errors %}<div class="text-danger small">{{ form.body.errors[0] }}</div>{% endif %}

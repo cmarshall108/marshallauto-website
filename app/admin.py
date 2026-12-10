@@ -725,6 +725,7 @@ def review_new():
             title=(form.title.data or '').strip() or None,
             content=form.body.data.strip(),
             source=(form.source.data or '').strip() or None,
+            source_url=(form.source_url.data or '').strip() or None,
             is_approved=bool(form.is_approved.data),
             is_featured=bool(form.is_featured.data),
         )
@@ -749,6 +750,7 @@ def review_edit(id):
         review.title = (form.title.data or '').strip() or None
         review.content = form.body.data.strip()
         review.source = (form.source.data or '').strip() or None
+        review.source_url = (form.source_url.data or '').strip() or None
         review.is_approved = bool(form.is_approved.data)
         review.is_featured = bool(form.is_featured.data)
         db.session.commit()

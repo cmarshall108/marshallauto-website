@@ -435,6 +435,8 @@ def _ensure_schema_columns(app):
             with db.engine.begin() as conn:
                 _add_column(conn, 'reviews', 'source',
                             'ALTER TABLE reviews ADD COLUMN source VARCHAR(64)')
+                _add_column(conn, 'reviews', 'source_url',
+                            'ALTER TABLE reviews ADD COLUMN source_url VARCHAR(1024)')
                 _add_column(
                     conn, 'reviews', 'is_featured',
                     'ALTER TABLE reviews ADD COLUMN is_featured BOOLEAN DEFAULT 0 NOT NULL',

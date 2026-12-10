@@ -394,7 +394,11 @@ bi-check-circle
                         {% for review in (dealership_reviews or [])[:2] %}
                         <blockquote class="vehicle-trust-quote mb-1">
                             <p class="mb-0 small">“{{ review.content[:160] }}{% if review.content|length > 160 %}…{% endif %}”</p>
-                            <footer class="small text-muted">— {{ review.author_name }}{% if review.rating %} · {{ review.rating }}/5{% endif %}{% if review.source == 'Google' %} · Google{% endif %}</footer>
+                            <footer class="small text-muted">
+                                — {{ review.author_name }}{% if review.rating %} · {{ review.rating }}/5{% endif %}
+                                {% if review.source_url %} · <a href="{{ review.source_url }}" target="_blank" rel="noopener noreferrer">{{ 'Google' if review.source == 'Google' else 'Original review' }}</a>
+                                {% elif review.source == 'Google' %} · Google{% endif %}
+                            </footer>
                         </blockquote>
                         {% endfor %}
                         </div>

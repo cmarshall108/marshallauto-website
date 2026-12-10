@@ -242,6 +242,9 @@
                     {% if review.title %}<h5 class="fw-bold">{{ review.title }}</h5>{% endif %}
                     <p class="text-muted flex-grow-1">"{{ review.content }}"</p>
                     <p class="mb-0"><strong>— {{ review.author_name }}</strong></p>
+                    {% if review.source_url %}
+                    <a class="small mt-2" href="{{ review.source_url }}" target="_blank" rel="noopener noreferrer">Read original{% if review.source == 'Google' %} on Google Maps{% endif %}</a>
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}
