@@ -1881,6 +1881,7 @@ def _build_lead_from_form(form, source='contact'):
         user_agent=request.headers.get('User-Agent', ''),
         referrer=request.headers.get('Referer', ''),
         permalink=request.url,
+        use_reviewed_history=True,
     )
 
     lead = Lead(

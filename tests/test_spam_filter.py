@@ -29,6 +29,22 @@ class RealSpamSamplesTests(unittest.TestCase):
                 result = check('Jamie Wright', 'jamie.wright@gmail.com', '(919) 555-0182', pitch)
                 self.assertTrue(result.is_spam, result.reasons)
 
+    def test_reworded_business_pitches_without_sender_names_or_domains(self):
+        pitches = (
+            "Hey, I work with a group that partners with used car dealers to help them grow "
+            "without taking any equity or changing how you run the company. Who's the right person to talk to?",
+            "Do you guys still sell used cars? My partners and I are interested in backing used car dealers. "
+            "Who's the right person to talk to about it?",
+            'My family office is interested in backing used car dealers and thinks this could be a very '
+            'interesting conversation. Who is the right person to talk to about it?',
+            'Have you ever considered an impactful video to advertise your business? Our videos cost $195 '
+            'and include a full script, voice-over and video. I can show you some previous videos.',
+        )
+        for pitch in pitches:
+            with self.subTest(pitch=pitch):
+                result = check('Jamie Wright', 'jamie.wright@gmail.com', '(919) 555-0182', pitch)
+                self.assertTrue(result.is_spam, result.reasons)
+
     def test_rotated_pitch_format_is_still_quarantined(self):
         pitch = DEALER_FUNDING_PITCH.replace('private group', 'PRIVATE\n GROUP').replace(
             'used car', 'used-car')
@@ -121,6 +137,8 @@ class LegitimateLeadTests(unittest.TestCase):
             'Hey, are you guys still selling used cars? I need a truck for my business.',
             'I am a business broker looking for a valuation on my trade-in. Do you take Hondas?',
             'Will you be open before Thanksgiving? I would like to test drive the Accord.',
+            'Does your dealership partner with a credit union? Who is the right person to talk to about financing a car?',
+            'Could you make a quick video of the truck? I want to see the bed and hear it start.',
         ):
             self._assert_clean(check('Jamie Wright', 'jamie.wright@gmail.com', '', message))
 

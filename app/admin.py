@@ -62,7 +62,7 @@ from app.facebook_publish import (
 from app.indexnow import notify_blog as indexnow_notify_blog
 from app.indexnow import notify_vehicle as indexnow_notify_vehicle
 from app.indexnow import submit_urls as indexnow_submit_urls
-from app.spam_filter import MANUAL_CLEAR_MARKER, rescan_leads
+from app.spam_filter import MANUAL_CLEAR_MARKER, MANUAL_SPAM_MARKER, rescan_leads
 from app.mvr_forms import (
     blank_form_image, build_overlay_pdf,
     default_overlay_values, download_name, normalize_reconstructed,
@@ -3333,8 +3333,8 @@ def lead_toggle_spam(id):
         # Keeps the rescan job from re-flagging a lead a human just restored.
         lead.spam_reasons = MANUAL_CLEAR_MARKER
         lead.spam_score = 0
-    elif lead.spam_reasons == MANUAL_CLEAR_MARKER:
-        lead.spam_reasons = None
+    else:
+        lead.spam_reasons = MANUAL_SPAM_MARKER
     db.session.commit()
     if request.is_json:
         return jsonify(state='updated')

@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ SUSPICIOUS_THRESHOLD = 3
 
 # Written to Lead.spam_reasons when an admin restores a lead; rescans skip these.
 MANUAL_CLEAR_MARKER = 'manually cleared by admin'
+MANUAL_SPAM_MARKER = 'manually marked as spam by staff'
 
 DEFAULT_PHONE_REGIONS = ('US', 'CA')
 DEFAULT_LANGUAGES = ('en', 'es')
@@ -99,10 +101,11 @@ _SPAM_PHRASES = (
 
 _DEALER_SOLICITATION_PATTERNS = (
     ('dealer funding solicitation', (
-        (r'\ba lot of synergy\b', r'\bnew york savings\b'),
-        (r'\bprivate group\b',),
-        (r'\bbacking (?:of |for )?(?:used car dealers|dealerships)\b',
-         r'\bopening up some of their regulations\b'),
+        (r'\b(?:private group|family office|(?:my|our) partners?|(?:i|we) work with a group|our (?:group|firm))\b',),
+        (r'\b(?:back(?:ing)?|partners? with|invest(?:ing)? in|fund(?:ing)?|help) '
+         r'(?:of |for )?(?:independent |local )?(?:(?:used )?car dealers?|dealership)s?\b',),
+        (r'\bright person to (?:talk to|contact|speak to)\b',
+         r'\b(?:a lot of synergy|taking any equity|changing how you run|opening up some of their regulations)\b'),
     )),
     ('business broker solicitation', (
         (r'\bsell(?:ing)? your (?:business|dealership)\b',),
@@ -110,6 +113,11 @@ _DEALER_SOLICITATION_PATTERNS = (
         (r'\bvaluation of your (?:business|dealership)\b',
          r'\bwhat your business value is worth\b',
          r'\bbrief description of your business\b'),
+    )),
+    ('video advertising solicitation', (
+        (r'\b(?:video to advertise your business|video (?:production|marketing) services|promotional videos? for your business)\b',),
+        (r'\b(?:videos? cost|second videos?|voice over|video packages?)\b',),
+        (r'\b(?:previous videos|samples of our (?:previous )?work|examples of our work|our portfolio)\b',),
     )),
 )
 
@@ -119,6 +127,47 @@ def dealer_solicitation_reason(message: str) -> str | None:
     for reason, groups in _DEALER_SOLICITATION_PATTERNS:
         if all(any(re.search(pattern, normalized) for pattern in group) for group in groups):
             return reason
+    return None
+
+
+def _message_trigrams(message):
+    # Numbers, links and email addresses often change between copies of a pitch.
+    message = _EMAIL_IN_TEXT_RE.sub(' ', _URL_RE.sub(' ', message or ''))
+    words = re.findall(r'[^\W\d_]+', message.casefold())
+    if len(words) < 20:
+        return set()
+    return set(zip(words, words[1:], words[2:]))
+
+
+def _reviewed_spam_examples():
+    from app.models import Lead, utcnow
+    from app.utils import normalize_phone_e164
+
+    recent = (
+        Lead.query.with_entities(Lead.name, Lead.phone, Lead.message)
+        .filter(Lead.is_spam.is_(True), Lead.spam_reasons == MANUAL_SPAM_MARKER,
+                Lead.created_at >= utcnow() - timedelta(days=90))
+        .order_by(Lead.created_at.desc(), Lead.id.desc())
+        .limit(100)
+    )
+    return [(_message_trigrams(message), name.casefold(), normalize_phone_e164(phone))
+            for name, phone, message in recent]
+
+
+def _reviewed_spam_reason(trigrams, *, name, phone, examples):
+    from app.utils import normalize_phone_e164
+
+    name = (name or '').strip().casefold()
+    phone = normalize_phone_e164(phone)
+    for example, prior_name, prior_phone in examples:
+        shared = len(trigrams & example)
+        if shared < 15:
+            continue
+        similarity = shared / len(trigrams | example)
+        if similarity >= 0.72:
+            return 'message closely matches spam marked by staff'
+        if similarity >= 0.52 and phone and phone == prior_phone and name != prior_name:
+            return 'message resembles spam marked by staff using the same phone under another name'
     return None
 
 # Non-Latin scripts commonly used by the bot traffic this site receives.
@@ -433,11 +482,21 @@ def akismet_verdict(app_config, *, name='', email='', message='', user_ip='',
 
 
 def check_lead_spam_for_request(app_config, *, name='', email='', phone='', message='',
-                                user_ip='', user_agent='', referrer='', permalink=''):
+                                user_ip='', user_agent='', referrer='', permalink='',
+                                use_reviewed_history=False):
     """Local scoring plus the Akismet verdict when request details are known."""
     result = check_lead_spam_for_app(
         app_config, name=name, email=email, phone=phone, message=message
     )
+    if use_reviewed_history and not result.is_spam:
+        trigrams = _message_trigrams(message)
+        if trigrams:
+            reason = _reviewed_spam_reason(
+                trigrams, name=name, phone=phone, examples=_reviewed_spam_examples(),
+            )
+            if reason:
+                result.add(result.spam_threshold - result.score, reason)
+                result.forced_spam = True
     if result.forced_spam:
         return result
     verdict = akismet_verdict(
@@ -463,8 +522,7 @@ def rescan_leads(app_config, *, delete=False, rescan_all=False, dry_run=False,
                  batch_size=500, campaigns_only=False):
     """Re-score stored leads with the current rules; flag (or delete) the spam.
 
-    Leads an admin manually restored from the spam folder are always skipped so
-    the job can never undo a human decision.
+    Staff decisions take precedence over automated scores.
     """
     from app import db
     from app.models import Lead
@@ -474,10 +532,11 @@ def rescan_leads(app_config, *, delete=False, rescan_all=False, dry_run=False,
     if not rescan_all:
         query = query.filter(Lead.is_spam.is_(False))
     query = query.filter(
-        (Lead.spam_reasons.is_(None)) | (Lead.spam_reasons != MANUAL_CLEAR_MARKER)
+        Lead.spam_reasons.is_(None) | ~Lead.spam_reasons.in_((MANUAL_CLEAR_MARKER, MANUAL_SPAM_MARKER))
     )
 
     stats = {'scanned': 0, 'spam': 0, 'flagged': 0, 'deleted': 0, 'cleared': 0}
+    reviewed_examples = _reviewed_spam_examples()
     # Materialize ids first: the loop commits in batches, which would invalidate a streaming cursor.
     lead_ids = [row[0] for row in query.with_entities(Lead.id).all()]
 
@@ -485,15 +544,23 @@ def rescan_leads(app_config, *, delete=False, rescan_all=False, dry_run=False,
         chunk = lead_ids[start:start + batch_size]
         for lead in Lead.query.filter(Lead.id.in_(chunk)).all():
             stats['scanned'] += 1
-            if campaigns_only and not dealer_solicitation_reason(lead.message):
+            campaign = dealer_solicitation_reason(lead.message)
+            if not campaign and reviewed_examples:
+                campaign = _reviewed_spam_reason(
+                    _message_trigrams(lead.message), name=lead.name, phone=lead.phone,
+                    examples=reviewed_examples,
+                )
+            if campaigns_only and not campaign:
                 continue
-            result = check_lead_spam_for_app(
-                app_config,
-                name=lead.name or '',
-                email=lead.email or '',
-                phone=lead.phone or '',
-                message=lead.message or '',
-            )
+            if campaign:
+                result = SpamCheckResult(
+                    spam_threshold=app_config.get('LEAD_SPAM_THRESHOLD', SPAM_THRESHOLD),
+                    forced_spam=True,
+                )
+                result.add(result.spam_threshold, campaign)
+            else:
+                result = check_lead_spam_for_app(app_config, name=lead.name, email=lead.email,
+                                                phone=lead.phone, message=lead.message)
             if result.is_spam:
                 stats['spam'] += 1
             if dry_run:
