@@ -154,6 +154,11 @@ fi
 
 log "DEPLOYED $(git rev-parse --short HEAD) — healthy"
 
+# Quarantine known dealer solicitations already accepted by earlier releases.
+if ! FLASK_APP=run.py "$PYTHON" -m flask leads-spam-scan --campaigns-only; then
+  log "WARNING: dealer solicitation cleanup failed; rerun flask leads-spam-scan --campaigns-only"
+fi
+
 # Non-fatal and resumable: generate missing reference photos for existing
 # Coming Soon vehicles; uploaded vehicle photos take precedence.
 if ! FLASK_APP=run.py "$PYTHON" -m flask generate-coming-soon-stock-photos; then

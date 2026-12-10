@@ -4,6 +4,16 @@ from unittest import mock
 from app.spam_filter import check_lead_spam, check_lead_spam_for_request
 
 ALLOWED = {'marshallautosanford.com'}
+DEALER_FUNDING_PITCH = (
+    'Hey, are you guys still selling used cars? My partner thought we might have a lot of '
+    'synergy. There is a private group that is opening up some of their regulations to '
+    'help with some backing of used car dealers. Who is the right person to talk to?'
+)
+BUSINESS_BROKER_PITCH = (
+    'Are you interested in Selling your Business? Hi, I am a Business Broker. '
+    'Please respond with a brief description of your business. I can also provide you '
+    'a Valuation of your Business.'
+)
 
 
 def check(name='', email='', phone='', message=''):
@@ -12,6 +22,19 @@ def check(name='', email='', phone='', message=''):
 
 class RealSpamSamplesTests(unittest.TestCase):
     """Samples taken from actual spam submitted through the public contact form."""
+
+    def test_dealer_solicitations_with_valid_contact_details(self):
+        for pitch in (DEALER_FUNDING_PITCH, BUSINESS_BROKER_PITCH):
+            with self.subTest(pitch=pitch):
+                result = check('Jamie Wright', 'jamie.wright@gmail.com', '(919) 555-0182', pitch)
+                self.assertTrue(result.is_spam, result.reasons)
+
+    def test_rotated_pitch_format_is_still_quarantined(self):
+        pitch = DEALER_FUNDING_PITCH.replace('private group', 'PRIVATE\n GROUP').replace(
+            'used car', 'used-car')
+        with mock.patch('app.spam_filter.akismet_verdict', return_value=False):
+            result = check_lead_spam_for_request({'AKISMET_TRUST_HAM': True}, message=pitch)
+        self.assertTrue(result.is_spam, result.reasons)
 
     def test_promo_code_link_blast(self):
         result = check(
@@ -92,6 +115,14 @@ class LegitimateLeadTests(unittest.TestCase):
             phone='(919) 555-0182',
             message="Hi, is the 2015 F-150 still available? I'd like to schedule a test drive this weekend.",
         ))
+
+    def test_shopper_wording_shared_with_solicitations_stays_clean(self):
+        for message in (
+            'Hey, are you guys still selling used cars? I need a truck for my business.',
+            'I am a business broker looking for a valuation on my trade-in. Do you take Hondas?',
+            'Will you be open before Thanksgiving? I would like to test drive the Accord.',
+        ):
+            self._assert_clean(check('Jamie Wright', 'jamie.wright@gmail.com', '', message))
 
     def test_short_message_no_phone(self):
         self._assert_clean(check(

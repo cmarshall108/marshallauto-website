@@ -10,8 +10,8 @@ Python fallbacks so the app still works if an optional dependency is missing:
 * ``tldextract`` — public-suffix aware link/domain extraction
 * Akismet (optional, network) — industry spam service, used as an override
 
-Nothing is a hard block on its own: signals accumulate into a score with two
-thresholds so a real customer is never silently dropped.
+General signals accumulate into a score. Known solicitation campaigns can be
+quarantined directly when several distinctive parts of the pitch match.
 
 * score >= ``spam_threshold``  -> quarantined as spam (no email notification)
 * score >= ``suspicious_threshold`` -> delivered normally, flagged for review
@@ -96,6 +96,30 @@ _SPAM_PHRASES = (
     'make money', 'earn money', 'work from home', 'investment opportunity',
     'click here', 'unsubscribe', 'telegra.ph', 'message-id-',
 )
+
+_DEALER_SOLICITATION_PATTERNS = (
+    ('dealer funding solicitation', (
+        (r'\ba lot of synergy\b', r'\bnew york savings\b'),
+        (r'\bprivate group\b',),
+        (r'\bbacking (?:of |for )?(?:used car dealers|dealerships)\b',
+         r'\bopening up some of their regulations\b'),
+    )),
+    ('business broker solicitation', (
+        (r'\bsell(?:ing)? your (?:business|dealership)\b',),
+        (r'\bbusiness broker\b',),
+        (r'\bvaluation of your (?:business|dealership)\b',
+         r'\bwhat your business value is worth\b',
+         r'\bbrief description of your business\b'),
+    )),
+)
+
+
+def dealer_solicitation_reason(message: str) -> str | None:
+    normalized = ' '.join(re.findall(r'[^\W_]+', (message or '').casefold()))
+    for reason, groups in _DEALER_SOLICITATION_PATTERNS:
+        if all(any(re.search(pattern, normalized) for pattern in group) for group in groups):
+            return reason
+    return None
 
 # Non-Latin scripts commonly used by the bot traffic this site receives.
 _NON_LATIN_RE = re.compile(r'[\u0400-\u04FF\u0370-\u03FF\u0590-\u05FF\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF]')
@@ -282,6 +306,12 @@ def check_lead_spam(
         suspicious_threshold=suspicious_threshold,
     )
 
+    solicitation = dealer_solicitation_reason(message)
+    if solicitation:
+        result.add(spam_threshold, solicitation)
+        result.forced_spam = True
+        return result
+
     if message:
         domains = _external_links(message, allowed_domains)
         if domains:
@@ -408,6 +438,8 @@ def check_lead_spam_for_request(app_config, *, name='', email='', phone='', mess
     result = check_lead_spam_for_app(
         app_config, name=name, email=email, phone=phone, message=message
     )
+    if result.forced_spam:
+        return result
     verdict = akismet_verdict(
         app_config,
         name=name,
@@ -427,7 +459,8 @@ def check_lead_spam_for_request(app_config, *, name='', email='', phone='', mess
     return result
 
 
-def rescan_leads(app_config, *, delete=False, rescan_all=False, dry_run=False, batch_size=500):
+def rescan_leads(app_config, *, delete=False, rescan_all=False, dry_run=False,
+                 batch_size=500, campaigns_only=False):
     """Re-score stored leads with the current rules; flag (or delete) the spam.
 
     Leads an admin manually restored from the spam folder are always skipped so
@@ -435,6 +468,7 @@ def rescan_leads(app_config, *, delete=False, rescan_all=False, dry_run=False, b
     """
     from app import db
     from app.models import Lead
+    from app.outreach import delete_lead_record
 
     query = Lead.query.order_by(Lead.id.asc())
     if not rescan_all:
@@ -450,6 +484,9 @@ def rescan_leads(app_config, *, delete=False, rescan_all=False, dry_run=False, b
     for start in range(0, len(lead_ids), batch_size):
         chunk = lead_ids[start:start + batch_size]
         for lead in Lead.query.filter(Lead.id.in_(chunk)).all():
+            stats['scanned'] += 1
+            if campaigns_only and not dealer_solicitation_reason(lead.message):
+                continue
             result = check_lead_spam_for_app(
                 app_config,
                 name=lead.name or '',
@@ -457,14 +494,14 @@ def rescan_leads(app_config, *, delete=False, rescan_all=False, dry_run=False, b
                 phone=lead.phone or '',
                 message=lead.message or '',
             )
-            stats['scanned'] += 1
             if result.is_spam:
                 stats['spam'] += 1
             if dry_run:
                 continue
 
             if result.is_spam and delete:
-                db.session.delete(lead)
+                lead.is_spam = True
+                delete_lead_record(lead)
                 stats['deleted'] += 1
                 continue
             if result.is_spam and not lead.is_spam:

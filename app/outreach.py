@@ -14,7 +14,8 @@ from flask import current_app, url_for
 from sqlalchemy import or_
 
 from app import db
-from app.models import Lead, OutreachContact, Vehicle, utcnow
+from app.models import InventoryAlert, Lead, OutreachContact, Vehicle, VehicleHoldRequest, utcnow
+from app.spam_filter import MANUAL_CLEAR_MARKER, dealer_solicitation_reason
 from app.utils import format_email_address, format_phone_number, normalize_phone_e164
 
 
@@ -29,6 +30,8 @@ def upsert_outreach_contact_from_lead(lead, *, commit=False):
     Existing opt-outs are preserved: a later lead never silently re-subscribes.
     """
     if lead is None or getattr(lead, 'is_spam', False):
+        return None
+    if lead.spam_reasons != MANUAL_CLEAR_MARKER and dealer_solicitation_reason(lead.message):
         return None
 
     email = format_email_address(lead.email) or None
@@ -63,9 +66,16 @@ def upsert_outreach_contact_from_lead(lead, *, commit=False):
         )
         db.session.add(contact)
     else:
+        if contact.last_lead and contact.last_lead.is_spam:
+            # Reuse the preference record, but drop channels supplied only by the spam lead.
+            if contact.email != email:
+                contact.email = None
+            if contact.phone_e164 != phone_e164:
+                contact.phone = None
+                contact.phone_e164 = None
         contact.name = name or contact.name
         contact.source = source or contact.source
-        contact.last_lead_id = lead.id
+        contact.last_lead = lead
         contact.updated_at = now
         # Refresh contact channels without reviving a prior opt-out.
         if email and (contact.email_opt_in or not contact.email):
@@ -114,7 +124,7 @@ def sync_outreach_contacts_from_leads():
         else:
             updated += 1
     db.session.commit()
-    return {'created': created, 'updated': updated, 'total': OutreachContact.query.count()}
+    return {'created': created, 'updated': updated, 'total': outreach_contacts_query().count()}
 
 
 def opt_out_sms(contact, *, reason='customer_request'):
@@ -137,6 +147,32 @@ def opt_out_all(contact, *, reason='customer_request'):
     opt_out_sms(contact, reason=reason)
     opt_out_email(contact, reason=reason)
     return contact
+
+
+def outreach_contacts_query():
+    """Exclude quarantined lead contacts from the roster and monthly sends."""
+    return OutreachContact.query.filter(~OutreachContact.last_lead.has(Lead.is_spam.is_(True)))
+
+
+def delete_lead_record(lead):
+    """Delete a lead without orphaning references or reactivating spam contacts."""
+    is_spam = lead.is_spam or (
+        lead.spam_reasons != MANUAL_CLEAR_MARKER and dealer_solicitation_reason(lead.message)
+    )
+    for contact in OutreachContact.query.filter_by(last_lead_id=lead.id):
+        if is_spam:
+            if not (contact.sms_opted_out_at or contact.email_opted_out_at):
+                db.session.delete(contact)
+                continue
+            if contact.sms_opt_in:
+                opt_out_sms(contact, reason='spam_lead')
+            if contact.email_opt_in:
+                opt_out_email(contact, reason='spam_lead')
+        contact.last_lead_id = None
+
+    for model in (InventoryAlert, VehicleHoldRequest):
+        model.query.filter_by(lead_id=lead.id).update({'lead_id': None})
+    db.session.delete(lead)
 
 
 def find_contact_by_phone(phone):
@@ -166,7 +202,7 @@ def _inventory_highlights(limit=5):
 def _due_contacts(min_days):
     cutoff = utcnow() - timedelta(days=max(int(min_days), 1))
     return (
-        OutreachContact.query
+        outreach_contacts_query()
         .filter(
             or_(
                 OutreachContact.sms_opt_in.is_(True),

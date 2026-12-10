@@ -7,12 +7,19 @@ from app.models import Lead, OutreachContact, Vehicle, utcnow
 from app.outreach import (
     find_contact_by_phone,
     opt_out_sms,
+    outreach_contacts_query,
     process_monthly_outreach,
     sync_outreach_contacts_from_leads,
     upsert_outreach_contact_from_lead,
 )
+from app.spam_filter import rescan_leads
 from app.utils import format_email_address, normalize_phone_e164
 from config import TestingConfig
+
+BUSINESS_BROKER_PITCH = (
+    'Are you interested in selling your business? I am a business broker and can provide '
+    'a valuation of your business.'
+)
 
 
 class OutreachFormattingTests(unittest.TestCase):
@@ -166,6 +173,54 @@ class OutreachContactTests(unittest.TestCase):
         self.assertIsNotNone(contact)
         self.assertEqual(contact.email, 'Form.Buyer@example.com')
         self.assertEqual(contact.phone, '(919) 555-0166')
+
+    def test_solicitation_is_quarantined_without_notifications_or_outreach(self):
+        with patch('app.routes.notify_new_lead') as notify, patch('app.routes.send_lead_confirmation') as confirm:
+            response = self.client.post('/contact', data={
+                'name': 'Form Buyer',
+                'email': 'form.buyer@gmail.com',
+                'phone': '9195550166',
+                'message': BUSINESS_BROKER_PITCH,
+            })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Lead.query.one().is_spam)
+        self.assertEqual(OutreachContact.query.count(), 0)
+        notify.assert_not_called()
+        confirm.assert_not_called()
+
+    def test_campaign_rescan_suppresses_legacy_outreach_and_delete_removes_it(self):
+        legacy = self._lead(email='broker@gmail.com')
+        upsert_outreach_contact_from_lead(legacy, commit=True)
+        legacy.message = BUSINESS_BROKER_PITCH
+        db.session.commit()
+        legitimate = self._lead(email='buyer@gmail.com', phone='9195550177')
+        upsert_outreach_contact_from_lead(legitimate, commit=True)
+
+        stats = rescan_leads(self.app.config, campaigns_only=True)
+        self.assertEqual(stats['flagged'], 1)
+        self.assertEqual(outreach_contacts_query().one().last_lead_id, legitimate.id)
+        self.app.config['OUTREACH_DRY_RUN'] = True
+        self.assertEqual(process_monthly_outreach(force=True)['contacts'], 1)
+        self.assertIsNone(OutreachContact.query.filter_by(last_lead_id=legacy.id).one().last_outreach_at)
+
+        stats = rescan_leads(self.app.config, campaigns_only=True, delete=True, rescan_all=True)
+        self.assertEqual(stats['deleted'], 1)
+        self.assertEqual(Lead.query.one().id, legitimate.id)
+        self.assertEqual(OutreachContact.query.one().last_lead_id, legitimate.id)
+
+    def test_legitimate_phone_reuse_keeps_opt_out_and_replaces_spam_email(self):
+        legacy = self._lead(email='broker@gmail.com')
+        contact = upsert_outreach_contact_from_lead(legacy, commit=True)
+        opt_out_sms(contact)
+        legacy.is_spam = True
+        db.session.commit()
+
+        legitimate = self._lead(email='buyer@gmail.com')
+        upsert_outreach_contact_from_lead(legitimate, commit=True)
+        restored = outreach_contacts_query().one()
+        self.assertEqual(restored.email, 'buyer@gmail.com')
+        self.assertEqual(restored.last_lead_id, legitimate.id)
+        self.assertFalse(restored.sms_opt_in)
 
     def test_find_contact_by_phone(self):
         lead = self._lead(phone='9195550155')

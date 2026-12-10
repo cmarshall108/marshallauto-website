@@ -81,10 +81,12 @@ def highlight_enqueue_all_cmd():
 @click.option('--delete', is_flag=True, help='Delete matching spam leads instead of moving them to the spam folder.')
 @click.option('--rescan-all', is_flag=True, help='Also re-score leads already in the spam folder.')
 @click.option('--dry-run', is_flag=True, help='Report what would happen without changing anything.')
-def leads_spam_scan(delete, rescan_all, dry_run):
+@click.option('--campaigns-only', is_flag=True, help='Match only known dealer solicitation campaigns.')
+def leads_spam_scan(delete, rescan_all, dry_run, campaigns_only):
     """Re-score existing leads with the current spam rules and clean up the spam."""
     from app.spam_filter import rescan_leads
-    stats = rescan_leads(app.config, delete=delete, rescan_all=rescan_all, dry_run=dry_run)
+    stats = rescan_leads(app.config, delete=delete, rescan_all=rescan_all, dry_run=dry_run,
+                         campaigns_only=campaigns_only)
     print(
         f"{'[dry run] ' if dry_run else ''}"
         f"scanned={stats['scanned']} spam={stats['spam']} "

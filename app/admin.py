@@ -3168,9 +3168,12 @@ def financials():
 @admin_bp.route('/outreach-contacts')
 @login_required
 def outreach_contacts():
+    from app.outreach import outreach_contacts_query
+
     q = (request.args.get('q') or '').strip()
     status = (request.args.get('status') or 'all').strip().lower()
-    query = OutreachContact.query
+    roster = outreach_contacts_query()
+    query = roster
     if q:
         like = f'%{q}%'
         query = query.filter(or_(
@@ -3196,9 +3199,9 @@ def outreach_contacts():
         pagination=pagination,
         q=q,
         status=status,
-        total=OutreachContact.query.count(),
-        sms_active=OutreachContact.query.filter_by(sms_opt_in=True).count(),
-        email_active=OutreachContact.query.filter_by(email_opt_in=True).count(),
+        total=roster.count(),
+        sms_active=roster.filter_by(sms_opt_in=True).count(),
+        email_active=roster.filter_by(email_opt_in=True).count(),
     )
 
 
@@ -3330,6 +3333,8 @@ def lead_toggle_spam(id):
         # Keeps the rescan job from re-flagging a lead a human just restored.
         lead.spam_reasons = MANUAL_CLEAR_MARKER
         lead.spam_score = 0
+    elif lead.spam_reasons == MANUAL_CLEAR_MARKER:
+        lead.spam_reasons = None
     db.session.commit()
     if request.is_json:
         return jsonify(state='updated')
@@ -3340,9 +3345,13 @@ def lead_toggle_spam(id):
 @admin_bp.route('/leads/spam/empty', methods=['POST'])
 @login_required
 def leads_empty_spam():
-    deleted = Lead.query.filter(Lead.is_spam.is_(True)).delete(synchronize_session=False)
+    from app.outreach import delete_lead_record
+
+    spam_leads = Lead.query.filter(Lead.is_spam.is_(True)).all()
+    for lead in spam_leads:
+        delete_lead_record(lead)
     db.session.commit()
-    flash(f'Deleted {deleted} spam lead(s).', 'success')
+    flash(f'Deleted {len(spam_leads)} spam lead(s).', 'success')
     return redirect(url_for('admin.leads', view='spam'))
 
 
@@ -3362,8 +3371,10 @@ def leads_rescan_spam():
 @admin_bp.route('/leads/<int:id>/delete', methods=['POST'])
 @login_required
 def lead_delete(id):
+    from app.outreach import delete_lead_record
+
     lead = db.session.get(Lead, id) or abort(404)
-    db.session.delete(lead)
+    delete_lead_record(lead)
     db.session.commit()
     if request.is_json:
         return jsonify(state='updated')
