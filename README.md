@@ -739,7 +739,7 @@ time for worker exits, out-of-memory kills, disk exhaustion, and connection rese
 | `START_ALERT_WORKER` | Ubuntu launcher starts the inventory alert worker (`1`/`0`, default `1`) |
 | `ALERT_WORKER_INTERVAL_SECONDS` | Seconds between alert checks (default `300`) |
 | `REDIS_URL` | Optional Redis URL for shared rate limits and cache |
-| `PUBLIC_CACHE_ENABLED` | Cache public home/inventory HTML (`true`/`false`; Ubuntu startup defaults to `true`) |
+| `PUBLIC_CACHE_ENABLED` | Cache public home/inventory HTML (`true`/`false`; Ubuntu startup defaults to `true`). Pages rendered with a session, including any with a form token, are never shared |
 | `PUBLIC_CACHE_SECONDS` | Public HTML cache lifetime (default `60`) |
 | `IMAGE_CDN_BASE_URL` | Optional CDN origin for uploaded images |
 | `SENTRY_DSN` | Optional Sentry error-tracking DSN |

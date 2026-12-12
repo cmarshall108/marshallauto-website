@@ -8,7 +8,7 @@ import time
 from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
-from flask import current_app, request
+from flask import current_app, request, session
 
 _memory_buckets = defaultdict(deque)
 _memory_cache = {}
@@ -109,13 +109,20 @@ def cache_set(key, value, ttl):
 
 
 def cached_public_response(ttl=60):
-    """Cache anonymous GET HTML for a short time when caching is enabled."""
+    """Cache GET HTML that is identical for everyone, when caching is enabled.
+
+    A page rendered with a session holds that person's CSRF token, and for staff
+    the chat monitor, so it is never stored or replaced by a stored copy. Checking
+    the response for Set-Cookie is not enough: Flask adds that header later.
+    """
     def decorator(view):
         from functools import wraps
 
         @wraps(view)
         def wrapped(*args, **kwargs):
             if request.method != 'GET' or not current_app.config.get('PUBLIC_CACHE_ENABLED'):
+                return view(*args, **kwargs)
+            if session:
                 return view(*args, **kwargs)
             key = f'{request.path}?{request.query_string.decode()}'
             cached = cache_get(key)
@@ -124,6 +131,7 @@ def cached_public_response(ttl=60):
             response = current_app.make_response(view(*args, **kwargs))
             if (
                 response.status_code == 200
+                and not session
                 and not response.headers.get('Set-Cookie')
                 and 'text/html' in response.mimetype
             ):
