@@ -1,0 +1,126 @@
+{% extends "admin/base.html" %}
+{% from "admin/_dealercenter_delivery.html" import delivery %}
+{% block title %}Financing application {{ application.id }}{% endblock %}
+{% macro when(value) %}{{ (value | to_dealership_time).strftime('%b %d, %Y %I:%M %p') }}{% endmacro %}
+{% macro field(name, label, size, type='text', max=128) %}
+<div class="{{ size }}">
+    <label class="form-label" for="contact-{{ name }}">{{ label }}</label>
+    <input type="{{ type }}" class="form-control" id="contact-{{ name }}" name="{{ name }}" value="{{ typed[name] }}" maxlength="{{ max }}" autocomplete="off"{% if name == 'name' %} required{% endif %}>
+</div>
+{% endmacro %}
+{% set vehicle = application.vehicle %}
+{% block content %}
+<a href="{{ url_for('admin.financing_applications') }}" class="small">All financing applications</a>
+<div class="d-flex flex-wrap align-items-center gap-2 mt-1 mb-4">
+    <h1 class="h2 fw-bold mb-0">Financing application {{ application.id }}</h1>
+    <span class="badge {{ application.status_badge }}">{{ application.status_label }}</span>
+</div>
+<div class="row g-4">
+    <div class="col-lg-7">
+        <section class="table-card p-3 p-md-4 mb-4">
+            <h2 class="h4">Send to DealerCenter</h2>
+            {{ delivery(application) }}
+            {% if contact %}
+            <dl class="row">
+                {% for label, value in (('Name', contact.name), ('Email', contact.email), ('Phone', contact.phone), ('Area', [contact.city, contact.state, contact.zip] | select | join(' '))) %}
+                <dt class="col-sm-3">{{ label }}</dt><dd class="col-sm-9 text-break">{{ value or 'Not given' }}</dd>
+                {% endfor %}
+            </dl>
+            {% endif %}
+            {% if not settings.can_send %}
+            <p class="text-muted">{{ settings.explanation }}{% if current_user.is_admin %} <a href="{{ url_for('admin.dealercenter_settings') }}">DealerCenter settings</a>{% endif %}</p>
+            {% elif application.dealercenter_can_send %}
+            {% if settings.dry_run %}<p>{{ settings.explanation }}</p>{% endif %}
+            <form method="POST" action="{{ url_for('admin.financing_application_send', application_id=application.id) }}" class="mb-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if not contact %}
+                <input type="hidden" name="typed" value="1">
+                <p>{{ 'The saved contact details could not be read.' if unreadable else 'This application has no saved contact details.' }} Type them from the PDF to send them once. They are not stored here.</p>
+                <div class="row g-3 mb-3">
+                    {{ field('name', 'Name', 'col-12') }}
+                    {{ field('email', 'Email', 'col-sm-6', 'email') }}
+                    {{ field('phone', 'Phone', 'col-sm-6', 'tel', 32) }}
+                    {{ field('city', 'City', 'col-sm-6', max=64) }}
+                    {{ field('state', 'State', 'col-6 col-sm-3', max=2) }}
+                    {{ field('zip', 'ZIP', 'col-6 col-sm-3', max=10) }}
+                </div>
+                {% endif %}
+                <button class="btn btn-primary">{{ 'Try again' if application.dealercenter_state else 'Send to DealerCenter' }}</button>
+            </form>
+            {% endif %}
+            <p class="small text-muted mb-0">Sends only these contact details, the vehicle, and that the customer applied on our website. The application, Social Security number, and income stay here.</p>
+        </section>
+
+        <section class="table-card p-3 p-md-4 mb-4">
+            <h2 class="h4">Application</h2>
+            <dl class="row">
+                <dt class="col-sm-3">Vehicle</dt><dd class="col-sm-9">{% if vehicle %}<a href="{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}" target="_blank" rel="noopener">{{ vehicle.title }}</a>{% if vehicle.status != 'available' %} ({{ vehicle.status }}){% endif %}{% else %}No longer in inventory{% endif %}</dd>
+                {% if vehicle %}
+                <dt class="col-sm-3">Stock no.</dt><dd class="col-sm-9">{{ vehicle.stock_number or 'None' }}</dd>
+                <dt class="col-sm-3">VIN</dt><dd class="col-sm-9 text-break">{{ vehicle.vin or 'None' }}</dd>
+                <dt class="col-sm-3">Price</dt><dd class="col-sm-9">{{ vehicle.display_price | format_currency }}</dd>
+                <dt class="col-sm-3">Mileage</dt><dd class="col-sm-9">{{ '{:,}'.format(vehicle.mileage) if vehicle.mileage is not none else 'Not listed' }}</dd>
+                {% endif %}
+                <dt class="col-sm-3">Received</dt><dd class="col-sm-9">{{ when(application.submitted_at) }}</dd>
+                <dt class="col-sm-3">Credit type</dt><dd class="col-sm-9">{{ 'Joint' if application.joint_credit else 'Individual' }}</dd>
+            </dl>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-primary" href="{{ url_for('admin.financing_application_download', application_id=application.id) }}"><i class="bi bi-download me-1" aria-hidden="true"></i>Download PDF</a>
+                {% if current_user.is_admin %}
+                <form method="post" action="{{ url_for('admin.financing_application_delete', application_id=application.id) }}" onsubmit="return confirm('Permanently delete this application, its encrypted PDF, and its history?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-outline-danger" type="submit">Delete</button>
+                </form>
+                {% endif %}
+            </div>
+            <p class="small text-muted mt-2 mb-0">The PDF is the full application, unencrypted once downloaded. Do not email it or leave it on a shared device.</p>
+        </section>
+
+        <section class="table-card p-3 p-md-4">
+            <h2 class="h4">History</h2>
+            {% for entry in application.events %}
+            <div class="border-top py-2">
+                <div class="small text-muted">{{ entry.author_name }}, {{ when(entry.created_at) }}</div>
+                <div class="text-break">{{ entry.body }}</div>
+            </div>
+            {% else %}<p class="text-muted mb-0">No changes yet.</p>{% endfor %}
+        </section>
+    </div>
+
+    <div class="col-lg-5">
+        <section class="table-card p-3 p-md-4 mb-4">
+            <h2 class="h4">Next steps</h2>
+            <div class="alert alert-warning">
+                <strong>The website application does not cover Westlake.</strong> On our form the customer authorized only Lendmark and Marshall Auto to pull credit. Before you submit to Westlake or any other lender, have the customer complete DealerCenter's own credit application or sign a separate authorization for that lender.
+            </div>
+            <ol class="ps-3">
+                <li class="mb-2">Send the customer to DealerCenter.</li>
+                <li class="mb-2">In DealerCenter, send the customer its secure credit application by email or text.</li>
+                <li class="mb-2">When it is complete, submit the deal to Westlake from DealerCenter.</li>
+                <li>Record the decision below. DealerCenter does not report back to this website.</li>
+            </ol>
+            <a class="btn btn-outline-primary" href="{{ dealercenter_url }}" target="_blank" rel="noopener">Open DealerCenter</a>
+        </section>
+        <section class="table-card p-3 p-md-4">
+            <h2 class="h4">Status</h2>
+            {% if application.dealercenter_updated_at %}<p class="small text-muted">Updated by {{ application.dealercenter_updated_by }}, {{ when(application.dealercenter_updated_at) }}</p>{% endif %}
+            <form method="POST" action="{{ url_for('admin.financing_application_status', application_id=application.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-label" for="status">Status</label>
+                <select class="form-select mb-3" id="status" name="status">
+                    {% for value, label in application.STATUSES.items() %}<option value="{{ value }}"{% if update.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+                <label class="form-label" for="lender">Lender</label>
+                <select class="form-select mb-3" id="lender" name="lender">
+                    <option value="">Not chosen</option>
+                    {% for name in application.LENDERS %}<option{% if update.lender == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+                </select>
+                <label class="form-label" for="note">Short note</label>
+                <input class="form-control" id="note" name="note" value="{{ update.note }}" maxlength="{{ max_note }}" autocomplete="off" aria-describedby="note-help">
+                <p class="form-text mb-3" id="note-help">Never enter a Social Security number, birth date, or income here.</p>
+                <button class="btn btn-dark">Save status</button>
+            </form>
+        </section>
+    </div>
+</div>
+{% endblock %}

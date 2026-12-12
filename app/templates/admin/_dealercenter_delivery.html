@@ -1,0 +1,17 @@
+{# Whether a lead's or application's one email to DealerCenter went out. #}
+{% macro delivery(record) %}
+{% set at = (record.dealercenter_at | to_dealership_time).strftime('%b %d, %Y %I:%M %p') if record.dealercenter_at else '' %}
+{% if record.dealercenter_interrupted %}
+<p class="text-danger">Sending was interrupted on {{ at }}. Look for this customer in DealerCenter before trying again.</p>
+{% elif record.dealercenter_state == 'sending' %}
+<p>Sending now. Refresh in a minute to see the result.</p>
+{% elif record.dealercenter_state == 'sent' %}
+<p><span class="badge bg-success">Sent</span> {{ at }}</p>
+{% elif record.dealercenter_state == 'failed' %}
+<p><span class="badge bg-danger">Not sent</span> Last try {{ at }}. {{ record.dealercenter_error }}</p>
+{% elif record.dealercenter_state == 'dry_run' %}
+<p><span class="badge bg-warning">Not sent</span> Dry run on {{ at }}.</p>
+{% else %}
+<p><span class="badge bg-secondary">Not sent</span></p>
+{% endif %}
+{% endmacro %}

@@ -19,6 +19,7 @@ from reportlab.pdfgen import canvas
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import db
+from app.dealercenter import clean_contact
 from app.models import FinancingApplication, User, utcnow
 from app.spam_filter import check_lead_spam_for_app
 from app.utils import dealership_today
@@ -1117,6 +1118,32 @@ def remove_encrypted_pdf(filename):
     path.unlink()
 
 
+def encrypt_contact(applicant):
+    """Encrypted name, email, phone, city, state, and ZIP of the main applicant, for DealerCenter.
+
+    Nothing else from the application is kept. Returns None on any problem,
+    because the application itself must still be saved.
+    """
+    try:
+        contact = clean_contact({
+            'name': applicant['name'], 'email': applicant['email'],
+            'phone': applicant['cell_phone'] or applicant['home_phone'],
+            'city': applicant['residence_city'], 'state': applicant['residence_state'],
+            'zip': _normalize_zip(applicant['residence_zip']),
+        })
+        return _cipher().encrypt(json.dumps(contact).encode('utf-8')).decode('ascii')
+    except Exception as exc:
+        current_app.logger.error('Applicant contact details were not kept (%s).', type(exc).__name__)
+        return None
+
+
+def load_contact(record):
+    """The saved contact details, or None for an application without them."""
+    if not record.encrypted_contact:
+        return None
+    return clean_contact(json.loads(_cipher().decrypt(record.encrypted_contact.encode('ascii'))))
+
+
 def save_application(application):
     pdf_bytes = build_lender_pdf(application)
     filename = store_encrypted_pdf(pdf_bytes)
@@ -1125,6 +1152,7 @@ def save_application(application):
         encrypted_pdf_filename=filename,
         joint_credit=application['joint_credit'],
         submitted_at=application['submitted_at'],
+        encrypted_contact=encrypt_contact(application['applicant']),
     )
     db.session.add(record)
     try:

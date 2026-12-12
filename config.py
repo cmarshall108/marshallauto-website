@@ -253,6 +253,9 @@ class Config:
     MAIL_USE_SSL = os.environ.get('MAIL_USE_SSL', 'false').lower() in ('1', 'true', 'yes')
     MAIL_USERNAME = os.environ.get('MAIL_USERNAME', '')
     MAIL_PASSWORD = os.environ.get('MAIL_PASSWORD', '')
+    # DealerCenter (app/dealercenter.py). Dry run prepares messages without sending them.
+    DEALERCENTER_DRY_RUN = os.environ.get('DEALERCENTER_DRY_RUN', 'false').lower() in ('1', 'true', 'yes')
+    DEALERCENTER_BACKGROUND = True
     MAIL_DEFAULT_SENDER = os.environ.get('MAIL_DEFAULT_SENDER') or os.environ.get('BUSINESS_EMAIL') or ''
 
     # Shopping estimates. Highway-use tax is calculated; these fees vary by county and transaction.
@@ -354,6 +357,7 @@ class TestingConfig(Config):
     OUTREACH_ENABLED = True
     OUTREACH_DRY_RUN = True
     OUTREACH_MIN_DAYS = 28
+    DEALERCENTER_BACKGROUND = False
 
 
 config_by_name = {

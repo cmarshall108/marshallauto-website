@@ -21,6 +21,7 @@ from app.models import (
     AnalyticsEvent, CarfaxReport, Lead, Review, SiteSetting, Vehicle,
 )
 from app.models import BlogPost
+from app.dealercenter import dispatch_new_application, dispatch_new_lead
 from app.financing import (
     FinancingEncryptionUnavailable, notify_salespeople_by_textbelt,
     financing_spam_detected, online_application_available, save_application,
@@ -2098,6 +2099,7 @@ def _notify_lead(lead):
         current_app.logger.exception('Outreach contact sync failed for lead %s', lead.id)
     notify_new_lead(lead)
     send_lead_confirmation(lead)
+    dispatch_new_lead(lead)
 
 
 def _create_lead_from_form(form, source='contact'):
@@ -2475,6 +2477,7 @@ def financing_apply():
             'Financing application %s was saved, but salesperson notification dispatch failed.',
             application_id,
         )
+    dispatch_new_application(application_id)
     return redirect(url_for('main.financing_received'))
 
 

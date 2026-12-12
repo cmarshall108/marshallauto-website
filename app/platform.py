@@ -16,14 +16,19 @@ _memory_cache = {}
 
 def _redact_financing_request(event, hint):
     request_data = event.get('request') if event else None
+    path = urlsplit(str((request_data or {}).get('url') or '')).path
+    # The admin pages can hold an applicant's contact details or a staff note.
     is_financing_submission = (
-        request_data
-        and urlsplit(str(request_data.get('url') or '')).path == '/financing/apply'
+        path == '/financing/apply' or path.startswith('/admin/financing-applications/')
     )
     if is_financing_submission:
         for key in ('data', 'cookies', 'headers'):
             request_data.pop(key, None)
         event.pop('user', None)
+        # Local variables in a traceback can hold the submitted application.
+        for error in (event.get('exception') or {}).get('values') or []:
+            for frame in (error.get('stacktrace') or {}).get('frames') or []:
+                frame.pop('vars', None)
     return event
 
 

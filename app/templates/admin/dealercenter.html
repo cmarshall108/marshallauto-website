@@ -1,0 +1,74 @@
+{% extends "admin/base.html" %}
+{% block title %}DealerCenter{% endblock %}
+{% macro when(value) %}{{ (value | to_dealership_time).strftime('%b %d, %Y %I:%M %p') }}{% endmacro %}
+{% macro switch(name, label, help) %}
+<div class="form-check mb-3">
+    <input class="form-check-input" type="checkbox" value="1" id="{{ name }}" name="{{ name }}"{% if form[name] %} checked{% endif %}>
+    <label class="form-check-label fw-semibold" for="{{ name }}">{{ label }}</label>
+    <div class="form-text mt-0">{{ help }}</div>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h2 fw-bold mb-0">DealerCenter</h1>
+    <a class="btn btn-outline-primary" href="{{ dealercenter_url }}" target="_blank" rel="noopener">Open DealerCenter</a>
+</div>
+<p class="text-muted">Sends customers from this website to your DealerCenter account by email. Nothing comes back, so record lender decisions on each <a href="{{ url_for('admin.financing_applications') }}">financing application</a>.</p>
+{% if settings.enabled and settings.state != 'ready' %}<div class="alert alert-warning">{{ settings.explanation }}</div>{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <section class="table-card p-3 p-md-4 mb-4">
+            <h2 class="h4">Settings</h2>
+            <form method="POST" action="{{ url_for('admin.dealercenter_settings') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-label" for="email">DealerCenter lead email address</label>
+                <input type="email" class="form-control" id="email" name="email" value="{{ form.email }}" maxlength="254" autocomplete="off">
+                <p class="form-text mb-3">Anything sent here becomes a lead in your account. Copy it exactly.</p>
+                {{ switch('enabled', 'Turn on DealerCenter', 'Off means nothing is sent, even with the buttons.') }}
+                {{ switch('send_leads', 'Send new website leads automatically', 'Spam is never sent.') }}
+                {{ switch('send_financing', 'Send new financing applicants automatically', 'Contact details and vehicle only. Never the application itself.') }}
+                <button class="btn btn-primary">Save</button>
+            </form>
+        </section>
+        <section class="table-card p-3 p-md-4">
+            <h2 class="h4">Test</h2>
+            {% if settings.can_send %}
+            <form method="POST" action="{{ url_for('admin.dealercenter_test') }}" class="mb-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-outline-primary">Send a test lead</button>
+                <p class="form-text mb-0">Sends a made-up customer named TEST DoNotContact to {{ settings.email }}.</p>
+            </form>
+            {% else %}<p>{{ settings.explanation }}</p>{% endif %}
+            <dl class="row mb-0">
+                <dt class="col-sm-4">Last success</dt>
+                <dd class="col-sm-8">{% if results.success %}{{ when(results.success.at) }}, {{ results.success.what }}{% else %}None yet{% endif %}</dd>
+                <dt class="col-sm-4">Last failure</dt>
+                <dd class="col-sm-8 mb-0">{% if results.failure %}{{ when(results.failure.at) }}, {{ results.failure.what }}. {{ results.failure.error }}{% else %}None{% endif %}</dd>
+            </dl>
+            <p class="small text-muted mt-2 mb-0">Success means the mail server took the message. Only DealerCenter can show that it arrived.</p>
+        </section>
+    </div>
+    <div class="col-lg-6">
+        <section class="table-card p-3 p-md-4 mb-4">
+            <h2 class="h4">Set it up</h2>
+            <ol class="mb-0 ps-3">
+                <li class="mb-2">In DealerCenter, open Settings and find the Lead Generation section. Your lead email address is there. If you cannot find it, ask DealerCenter support for it.</li>
+                <li class="mb-2">Paste the address here, turn on DealerCenter, and save.</li>
+                <li class="mb-2">Send a test lead. Find it in DealerCenter, then delete it there.</li>
+                <li>Choose what is sent automatically. Staff can also send one customer at a time.</li>
+            </ol>
+        </section>
+        <section class="table-card p-3 p-md-4">
+            <h2 class="h4">What is sent</h2>
+            <p><strong>Leads:</strong> name, email, phone, vehicle, message, and which form they used.</p>
+            <p><strong>Financing applicants:</strong> name, email, phone, city, state, ZIP, vehicle, and that they applied on our website.</p>
+            <p><strong>Never sent:</strong> Social Security number, date of birth, driver's license, income, employer, housing cost, street address, references, co-applicant details, or the application PDF.</p>
+            <details>
+                <summary>See the test message</summary>
+                <pre class="small border rounded p-2 mt-2 mb-0" tabindex="0" aria-label="Test message">{{ sample }}</pre>
+            </details>
+        </section>
+    </div>
+</div>
+{% endblock %}

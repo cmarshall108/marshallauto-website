@@ -70,6 +70,24 @@
                 <button class="btn btn-primary">Save follow-up</button>
             </form>
         </section>
+        <section class="table-card p-3 p-md-4 mb-4" id="dealercenter">
+            <h2 class="h4">DealerCenter</h2>
+            {% from "admin/_dealercenter_delivery.html" import delivery %}
+            {{ delivery(lead) }}
+            {% if lead.is_spam %}
+            <p class="text-muted mb-0">Spam is never sent. Restore this lead to the inbox first.</p>
+            {% elif not dealercenter.can_send %}
+            <p class="text-muted mb-0">{{ dealercenter.explanation }}{% if current_user.is_admin %} <a href="{{ url_for('admin.dealercenter_settings') }}">DealerCenter settings</a>{% endif %}</p>
+            {% elif lead.dealercenter_can_send %}
+            {% if dealercenter.dry_run %}<p>{{ dealercenter.explanation }}</p>{% endif %}
+            <form method="POST" action="{{ url_for('admin.lead_dealercenter_send', id=lead.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-outline-primary">{{ 'Try again' if lead.dealercenter_state else 'Send to DealerCenter' }}</button>
+                <p class="form-text mb-0">Sends the name, email, phone, vehicle, and message. Your notes are not sent.</p>
+            </form>
+            {% endif %}
+            {% if lead.dealercenter_state == 'sent' %}<a href="{{ dealercenter_url }}" target="_blank" rel="noopener">Open DealerCenter</a>{% endif %}
+        </section>
         <section class="table-card p-3 p-md-4">
             <h2 class="h4">Other leads from this customer</h2>
             {% for other in related %}

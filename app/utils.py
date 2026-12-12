@@ -900,6 +900,29 @@ def sanitize_gsc_tag(raw):
     return ''
 
 
+def deliver_email(message):
+    """Send one message through the configured mail server. Raises if it was not accepted."""
+    config = current_app.config
+    server, port = config.get('MAIL_SERVER'), config.get('MAIL_PORT', 587)
+    use_ssl = config.get('MAIL_USE_SSL', False)
+    username = config.get('MAIL_USERNAME') or None
+    password = config.get('MAIL_PASSWORD') or None
+    smtp_cls = smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
+    accepted = False
+    try:
+        with smtp_cls(server, port, timeout=10) as smtp:
+            if not use_ssl and config.get('MAIL_USE_TLS', True):
+                smtp.starttls()
+            if username and password:
+                smtp.login(username, password)
+            smtp.send_message(message)
+            accepted = True
+    except (OSError, smtplib.SMTPException):
+        # A failed goodbye after the server took the message is not a failed send.
+        if not accepted:
+            raise
+
+
 def notify_new_lead(lead):
     """Optionally email staff about a new lead when SMTP is configured."""
     if not current_app.config.get('SEND_LEAD_EMAIL'):
@@ -923,18 +946,7 @@ def notify_new_lead(lead):
             f"{lead.message or ''}\n"
         )
         msg.set_content(body)
-        port = current_app.config.get('MAIL_PORT', 587)
-        use_tls = current_app.config.get('MAIL_USE_TLS', True)
-        use_ssl = current_app.config.get('MAIL_USE_SSL', False)
-        username = current_app.config.get('MAIL_USERNAME') or None
-        password = current_app.config.get('MAIL_PASSWORD') or None
-        smtp_cls = smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
-        with smtp_cls(server, port, timeout=10) as smtp:
-            if not use_ssl and use_tls:
-                smtp.starttls()
-            if username and password:
-                smtp.login(username, password)
-            smtp.send_message(msg)
+        deliver_email(msg)
     except Exception as e:
         current_app.logger.error('Lead email failed: %s', e)
 
@@ -1252,18 +1264,7 @@ def send_lead_confirmation(lead):
             f"— {business_name}\n"
         )
         msg.set_content(body)
-        port = current_app.config.get('MAIL_PORT', 587)
-        use_tls = current_app.config.get('MAIL_USE_TLS', True)
-        use_ssl = current_app.config.get('MAIL_USE_SSL', False)
-        username = current_app.config.get('MAIL_USERNAME') or None
-        password = current_app.config.get('MAIL_PASSWORD') or None
-        smtp_cls = smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
-        with smtp_cls(server, port, timeout=10) as smtp:
-            if not use_ssl and use_tls:
-                smtp.starttls()
-            if username and password:
-                smtp.login(username, password)
-            smtp.send_message(msg)
+        deliver_email(msg)
     except Exception as e:
         current_app.logger.error('Lead confirmation email failed: %s', e)
 

@@ -429,9 +429,11 @@ Keep this key outside the repository and database, back it up separately, and do
 rotate or lose it while encrypted applications remain; without it, saved PDFs cannot
 be decrypted. The form refuses submissions without a valid key or over a non-HTTPS
 connection. It does not load analytics, advertising, or third-party browser scripts
-on the application page. Applicant fields, including SSN and ID numbers, are not
-written to the database; the completed lender PDF is encrypted before it is saved
-outside the public static directory. Signed-in staff with authenticator
+on the application page. The completed lender PDF is encrypted before it is saved
+outside the public static directory. SSN, ID numbers, and other application answers
+are not written to the database. The main applicant's name, email, phone, city,
+state, and ZIP are, encrypted with the same key, so staff can send them to
+[DealerCenter](#dealercenter); they are deleted with the application. Signed-in staff with authenticator
 two-factor verification can list and download application records. Salesmen
 always use two-factor verification. Only administrators can delete records.
 Downloads are plaintext PDFs, so use a trusted device and the lender-approved
@@ -480,6 +482,59 @@ Deploy the updated Python requirements and run `flask db upgrade` before restart
 web processes. Set `TEXTBELT_API_KEY` to enable salesperson text alerts. Use
 HTTPS and production mode. The test configuration disables required enrollment for unrelated feature
 fixtures; dedicated two-factor tests explicitly enable the production requirement.
+
+## DealerCenter
+
+Sends website customers to the dealer's DealerCenter account. DealerCenter accepts
+leads at a lead email address unique to each dealer, and this site emails them there
+in the standard ADF 1.0 XML format. No public DealerCenter or Westlake API was found,
+so nothing comes back: staff record lender decisions by hand.
+
+### Setup
+
+1. Run `flask db upgrade` (migration `w7e8f9a0b1c2`).
+2. Set `MAIL_SERVER` and the other `MAIL_*` settings. `SEND_LEAD_EMAIL` is not needed.
+3. In DealerCenter, find the lead email address under Settings, Lead Generation.
+4. In **Admin → DealerCenter** (administrators only), save the address and turn it on.
+5. Send a test lead, confirm it appears in DealerCenter, and delete it there.
+6. Optionally turn on automatic sending for website leads, financing applicants, or both.
+
+Everything is off by default. With DealerCenter off, the send buttons do nothing either.
+`DEALERCENTER_DRY_RUN=true` prepares messages without sending them, and the admin says so.
+
+### What is sent
+
+- **Leads:** name, email, phone, vehicle, message, and form. Numbers that look like an
+  SSN are removed from the message. Staff notes and ad tracking are not sent.
+- **Financing applicants:** name, email, phone, city, state, ZIP, vehicle, and
+  "Applied for financing on our website."
+- **Never:** SSN, date of birth, driver's license, income, employer, housing cost,
+  street address, references, co-applicant details, or the PDF.
+
+`app/dealercenter.py` copies an allowlist of fields by name, and tests submit a full
+application and check every outgoing byte and log line. ADF requires a street element
+in an address, so it is sent empty. Email is not encrypted end to end.
+
+### When sending fails
+
+The customer's lead or application is saved first and sent from a background thread, so
+a slow or broken mail server does not affect them. The lead or application shows the
+failure and a **Try again** button. There are no automatic retries. Each record is sent
+once; a sent record cannot be sent again. If the server stopped mid-send, the page says
+to check DealerCenter before retrying. "Sent" means the mail server accepted the
+message. Rejections that come later go to the `MAIL_DEFAULT_SENDER` mailbox. Spam is
+never sent, and a lead restored from spam is only sent when staff press the button.
+
+### Financing applications
+
+Each application has a page with its vehicle, status, lender, short note, and history.
+Notes that look like they contain an SSN are refused. Applications from before this
+feature have no saved contact details, so staff type them for a one-time send; they are
+not stored.
+
+The website's credit authorization names only Lendmark and the seller. Before submitting
+to Westlake or any other lender, have the customer complete DealerCenter's own credit
+application or sign a separate authorization for that lender.
 
 ## Quick Start
 
@@ -689,6 +744,7 @@ time for worker exits, out-of-memory kills, disk exhaustion, and connection rese
 | `FINANCING_MAX_CONTENT_LENGTH` | Maximum online financing form size in bytes (default 96 KiB) |
 | `FINANCING_RATE_LIMIT` | Financing submissions per client IP per window (default 5) |
 | `FINANCING_RATE_WINDOW` | Financing submission rate-limit window in seconds (default 3600) |
+| `DEALERCENTER_DRY_RUN` | `true` prepares DealerCenter messages without sending them (default false) |
 | `TEXTBELT_API_KEY` | Textbelt API key for test-drive confirmation texts, financing alerts, and monthly new-car outreach texts |
 | `OUTREACH_ENABLED` | Monthly new-car outreach to lead contacts (`true`/`false`, default true) |
 | `OUTREACH_SEND_SMS` | Send monthly outreach by SMS when Textbelt is configured (default true) |

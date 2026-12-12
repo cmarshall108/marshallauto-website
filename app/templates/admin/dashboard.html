@@ -120,12 +120,13 @@
         {{ panel_head('Financing applications', 0, url_for('admin.financing_applications'), 'View all applications') }}
         <div class="table-responsive">
             <table class="table table-sm align-middle">
-                <thead><tr><th scope="col">No.</th><th scope="col">Vehicle</th><th scope="col">Received</th></tr></thead>
+                <thead><tr><th scope="col">No.</th><th scope="col">Vehicle</th><th scope="col">Status</th><th scope="col">Received</th></tr></thead>
                 <tbody>
                     {% for application in recent_financing.items %}
                     <tr>
                         <td>#{{ application.id }}</td>
-                        <td>{{ application.vehicle.title if application.vehicle else 'Vehicle no longer in inventory' }}</td>
+                        <td><a href="{{ url_for('admin.financing_application_detail', application_id=application.id) }}">{{ application.vehicle.title if application.vehicle else 'Vehicle no longer in inventory' }}</a></td>
+                        <td>{{ application.status_label }}</td>
                         <td>{{ age(application.submitted_at) }} ago</td>
                     </tr>
                     {% endfor %}

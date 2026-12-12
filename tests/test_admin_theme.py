@@ -132,7 +132,7 @@ class AdminThemeTests(unittest.TestCase):
         menus = [html.select(f'{menu} a.nav-link') for menu in ('.admin-sidebar', '.admin-mobile-nav')]
         hrefs = [[link['href'] for link in menu] for menu in menus]
         self.assertEqual(hrefs[0], hrefs[1])
-        admin_only = {'/admin/hours', '/admin/blog', '/admin/settings', '/admin/salesmen'}
+        admin_only = {'/admin/hours', '/admin/blog', '/admin/dealercenter', '/admin/settings', '/admin/salesmen'}
         self.assertEqual(set(hrefs[0]), admin_only | {
             '/admin/dashboard', '/admin/sales-priorities', '/admin/leads', '/admin/live-chat',
             '/admin/test-drives', '/admin/holds', '/admin/financing-applications', '/admin/alerts',

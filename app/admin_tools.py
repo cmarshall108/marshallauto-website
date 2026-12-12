@@ -354,6 +354,7 @@ def _local_text(value):
 
 
 def _lead_page_for(lead, follow_up=None, note='', status=200):
+    from app.dealercenter import DEALERCENTER_URL, load_settings
     from app.outreach import find_contact_by_phone
 
     same = [func.lower(Lead.email) == (lead.email or '').strip().lower()] if lead.email else []
@@ -386,6 +387,7 @@ def _lead_page_for(lead, follow_up=None, note='', status=200):
             'next_follow_up_at': local_follow_up.strftime('%Y-%m-%dT%H:%M') if local_follow_up else '',
         },
         note=note, max_note=MAX_LEAD_NOTE,
+        dealercenter=load_settings(), dealercenter_url=DEALERCENTER_URL,
     ), status
 
 

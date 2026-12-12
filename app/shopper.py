@@ -374,6 +374,7 @@ def _send_alert(alert, vehicle):
 
 
 def _notify(lead):
+    from app.dealercenter import dispatch_new_lead
     from app.utils import notify_new_lead, send_lead_confirmation
     try:
         from app.outreach import upsert_outreach_contact_from_lead
@@ -383,6 +384,7 @@ def _notify(lead):
         current_app.logger.exception('Outreach contact sync failed for lead %s', lead.id)
     notify_new_lead(lead)
     send_lead_confirmation(lead)
+    dispatch_new_lead(lead)
 
 
 def vehicle_interest_message(vehicle, *, business_name=None):

@@ -898,9 +898,12 @@ def blog_post_delete(id):
 
 # ------------------------------ VEHICLES ------------------------------
 
-def _financing_application_page(page, per_page):
+def _financing_application_page(page, per_page, status=''):
+    query = FinancingApplication.query
+    if status:
+        query = query.filter_by(dealercenter_status=status)
     return (
-        FinancingApplication.query
+        query
         .options(selectinload(FinancingApplication.vehicle))
         .order_by(FinancingApplication.submitted_at.desc(), FinancingApplication.id.desc())
         .paginate(page=page, per_page=per_page, error_out=False)
@@ -911,9 +914,13 @@ def _financing_application_page(page, per_page):
 @admin_required
 def financing_applications():
     page = request.args.get('page', 1, type=int)
+    status = request.args.get('status') or ''
+    if status not in FinancingApplication.STATUSES:
+        status = ''
     return render_template(
         'admin/financing_applications.html',
-        pagination=_financing_application_page(page=page, per_page=25),
+        pagination=_financing_application_page(page=page, per_page=25, status=status),
+        status=status, statuses=FinancingApplication.STATUSES,
     )
 
 

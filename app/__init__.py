@@ -176,7 +176,7 @@ def create_app(config_class=None):
         return None
 
     from app.admin import admin_bp
-    from app import admin_tools  # noqa: F401  (adds its routes to admin_bp)
+    from app import admin_tools, dealercenter_admin  # noqa: F401  (add their routes to admin_bp)
     from app.routes import analytics_collect, inject_globals, main
 
     app.register_blueprint(main)

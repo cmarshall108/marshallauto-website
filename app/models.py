@@ -1171,7 +1171,24 @@ class InventoryAlert(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 
-class Lead(db.Model):
+class DealerCenterDelivery:
+    """Whether a record's one email to DealerCenter went out (see app/dealercenter.py)."""
+    dealercenter_state = db.Column(db.String(16), nullable=True)  # sending | sent | failed | dry_run
+    dealercenter_at = db.Column(db.DateTime, nullable=True)  # UTC
+    dealercenter_error = db.Column(db.String(255), nullable=True)
+
+    @property
+    def dealercenter_interrupted(self):
+        return bool(
+            self.dealercenter_state == 'sending' and self.dealercenter_at
+            and self.dealercenter_at < utcnow() - timedelta(minutes=10))
+
+    @property
+    def dealercenter_can_send(self):
+        return self.dealercenter_state not in ('sent', 'sending') or self.dealercenter_interrupted
+
+
+class Lead(DealerCenterDelivery, db.Model):
     __tablename__ = 'leads'
 
     id = db.Column(db.Integer, primary_key=True)
@@ -1285,8 +1302,9 @@ class OutreachContact(db.Model):
         return (self.name or 'there').strip().split(' ', 1)[0] or 'there'
 
 
-class FinancingApplication(db.Model):
-    """Application metadata only; applicant information exists only in an encrypted PDF."""
+class FinancingApplication(DealerCenterDelivery, db.Model):
+    """Application metadata. Applicant information exists only in an encrypted PDF, plus an
+    encrypted copy of the name, email, phone, city, state, and ZIP for DealerCenter."""
     __tablename__ = 'financing_applications'
 
     id = db.Column(db.Integer, primary_key=True)
@@ -1297,10 +1315,57 @@ class FinancingApplication(db.Model):
     encrypted_pdf_filename = db.Column(db.String(64), unique=True, nullable=False)
     joint_credit = db.Column(db.Boolean, default=False, nullable=False)
     submitted_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
+    encrypted_contact = db.Column(db.Text, nullable=True)  # none on applications before DealerCenter
+    # Where the deal stands. Staff record this by hand; DealerCenter does not report back.
+    dealercenter_status = db.Column(
+        db.String(20), default='not_sent', server_default='not_sent', nullable=False, index=True)
+    dealercenter_lender = db.Column(db.String(32), nullable=True)
+    dealercenter_note = db.Column(db.String(500), nullable=True)
+    dealercenter_updated_at = db.Column(db.DateTime, nullable=True)
+    dealercenter_updated_by = db.Column(db.String(128), nullable=True)
 
     __table_args__ = {'sqlite_autoincrement': True}
 
     vehicle = db.relationship('Vehicle')
+    events = db.relationship(
+        'FinancingApplicationEvent', back_populates='application', cascade='all, delete-orphan',
+        order_by='FinancingApplicationEvent.created_at.desc(), FinancingApplicationEvent.id.desc()',
+    )
+
+    STATUSES = {
+        'not_sent': 'Not sent', 'sent': 'Sent to DealerCenter', 'credit_app': 'Credit app requested',
+        'submitted': 'Submitted to lender', 'approved': 'Approved', 'conditional': 'Conditional approval',
+        'declined': 'Declined', 'closed': 'Closed',
+    }
+    LENDER_STATUSES = ('submitted', 'approved', 'conditional', 'declined')  # these name a lender
+    LENDERS = ('Westlake', 'Western Funding', 'Lendmark', 'Other')
+
+    @property
+    def status_label(self):
+        return self.STATUSES.get(self.dealercenter_status, self.dealercenter_status)
+
+    @property
+    def status_badge(self):
+        return {
+            'approved': 'bg-success', 'conditional': 'bg-warning', 'declined': 'bg-danger',
+            'sent': 'bg-info', 'credit_app': 'bg-info', 'submitted': 'bg-info',
+        }.get(self.dealercenter_status, 'bg-secondary')
+
+
+class FinancingApplicationEvent(db.Model):
+    """One change to an application's DealerCenter status. Never holds applicant details."""
+    __tablename__ = 'financing_application_events'
+
+    id = db.Column(db.Integer, primary_key=True)
+    application_id = db.Column(
+        db.Integer, db.ForeignKey('financing_applications.id', ondelete='CASCADE'),
+        nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    author_name = db.Column(db.String(128), nullable=False)
+    body = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    application = db.relationship('FinancingApplication', back_populates='events')
 
 
 class ChatPresence(db.Model):
