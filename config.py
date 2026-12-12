@@ -203,6 +203,23 @@ class Config:
         ('Siler City', 'NC'),
         ('Pittsboro', 'NC'),
     ]
+    # City-centre (latitude, longitude), used only for approximate straight-line distances.
+    SERVICE_AREA_COORDINATES = {
+        'Sanford': (35.480, -79.180),
+        'Chapel Hill': (35.913, -79.056),
+        'Durham': (35.994, -78.899),
+        'Raleigh': (35.780, -78.638),
+        'Cary': (35.792, -78.781),
+        'Apex': (35.733, -78.850),
+        'Fayetteville': (35.053, -78.878),
+        'Greensboro': (36.073, -79.792),
+        'Asheboro': (35.708, -79.814),
+        'Pinehurst': (35.195, -79.470),
+        'Southern Pines': (35.174, -79.392),
+        'Lillington': (35.399, -78.816),
+        'Siler City': (35.723, -79.462),
+        'Pittsboro': (35.720, -79.177),
+    }
 
     # Integrations
     GOOGLE_TAG_ID = os.environ.get('GOOGLE_TAG_ID') or ''

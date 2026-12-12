@@ -1,15 +1,35 @@
 {% extends "base.html" %}
 
+{% block meta_title %}{{ meta_title }}{% endblock %}
+{% block meta_description %}{{ meta_description }}{% endblock %}
 {% block robots %}noindex, follow{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="section-padding text-center">
+<section class="page-head">
     <div class="container">
-        <i class="bi bi-car-front display-1 text-muted"></i>
-        <h1 class="fw-bold mt-4">Page Not Found</h1>
-        <p class="text-muted mb-4">Sorry, we couldn't find the page you're looking for.</p>
-        <a href="{{ url_for('main.index') }}" class="btn btn-primary btn-lg">Go Home</a>
-        <a href="{{ url_for('main.inventory') }}" class="btn btn-outline-primary btn-lg ms-2">Browse Inventory</a>
+        <h1>Page Not Found</h1>
+        <p>The page may have moved, or the vehicle may no longer be listed.</p>
+    </div>
+</section>
+
+<section class="page-body">
+    <div class="container">
+        <h2 class="page-sub">Search the cars we have now</h2>
+        <form class="smart-search" action="{{ url_for('main.inventory') }}" method="get" role="search" data-smart-search="{{ url_for('main.api_search_suggest') }}">
+            <div class="smart-search-field">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" name="q" aria-label="Describe the car you want" placeholder="Try “sedan under $10,000”" autocomplete="off" enterkeyhint="search" maxlength="120">
+                <button class="btn btn-accent" type="submit">Search</button>
+            </div>
+        </form>
+        <div class="page-actions mt-4">
+            <a href="{{ url_for('main.inventory') }}" class="btn btn-primary">Browse Inventory</a>
+            <a href="{{ url_for('main.index') }}" class="btn btn-outline-primary">Go Home</a>
+        </div>
     </div>
 </section>
 {% endblock %}

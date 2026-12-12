@@ -2,300 +2,319 @@
 
 {% block title %}Dashboard{% endblock %}
 
+{% macro age(then) -%}
+{% set minutes = ((now - then).total_seconds() // 60) | int %}
+{%- if minutes < 60 %}{{ [minutes, 0] | max }} min{% elif minutes < 1440 %}{{ minutes // 60 }} hr{% else %}{{ minutes // 1440 }} day{{ '' if minutes // 1440 == 1 else 's' }}{% endif %}
+{%- endmacro %}
+
+{% macro call(phone, name) -%}
+{% if phone %}<a class="btn btn-sm btn-outline-primary" href="tel:{{ phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" aria-label="Call {{ name }} at {{ phone }}">Call</a>{% endif %}
+{%- endmacro %}
+
+{% macro panel_head(title, count, href, link) %}
+<header>
+    <h2>{{ title }}</h2>{% if count %}<span class="task-count">{{ count }}</span>{% endif %}
+    <a href="{{ href }}">{{ link }}</a>
+</header>
+{% endmacro %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Dashboard</h2>
-    <div class="d-flex flex-wrap gap-2">
-        <a href="{{ url_for('admin.sales_priorities') }}" class="btn btn-outline-primary">Sales Priorities</a>
-        <a href="{{ url_for('admin.vehicle_new') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i> Add Vehicle</a>
+<div class="dash-head">
+    <div>
+        <h1>Today</h1>
+        <p class="text-muted">{{ today.strftime('%A, %B ') }}{{ today.day }}</p>
+    </div>
+    <div class="dash-actions">
+        <a href="{{ url_for('admin.sales_priorities') }}" class="btn btn-outline-primary">Sales priorities</a>
+        <a href="{{ url_for('admin.vehicle_new') }}" class="btn btn-primary">Add vehicle</a>
     </div>
 </div>
 
-<section class="table-card p-3 p-md-4 mb-4" aria-labelledby="dashboard-financing-heading">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <h4 class="fw-bold mb-1" id="dashboard-financing-heading">Financing Applications</h4>
-            <p class="small text-muted mb-0">{{ recent_financing.total }} submitted</p>
-        </div>
-        <a href="{{ url_for('admin.financing_applications') }}" class="btn btn-outline-primary btn-sm">
-            View all applications
-        </a>
-    </div>
-    {% if recent_financing.items %}
-    <div class="table-responsive mt-3">
-        <table class="table table-hover align-middle mb-0">
-            <thead>
-                <tr>
-                    <th scope="col">Application</th>
-                    <th scope="col">Submitted</th>
-                    <th scope="col">Vehicle</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for application in recent_financing.items %}
-                <tr>
-                    <td>#{{ application.id }}</td>
-                    <td>{{ (application.submitted_at | to_dealership_time).strftime('%m/%d/%Y %I:%M %p %Z') }}</td>
-                    <td>{{ application.vehicle.title if application.vehicle else 'Vehicle no longer in inventory' }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+{% set clear = [] %}
+{% if not unread_leads %}{% set _ = clear.append('unread leads') %}{% endif %}
+{% if not follow_ups %}{% set _ = clear.append('follow-ups due') %}{% endif %}
+{% if not (appointments or cars_out) %}{% set _ = clear.append('test drives today or tomorrow') %}{% endif %}
+{% if not pending_holds %}{% set _ = clear.append('hold requests') %}{% endif %}
+
+<div class="dash-grid">
+    {% if unread_leads %}
+    <section class="dash-panel" aria-label="Unread leads">
+        {{ panel_head('Unread leads', stats.pending_leads, url_for('admin.leads'), 'All leads') }}
+        <ul class="task-list">
+            {% for lead in unread_leads %}
+            <li>
+                <div>
+                    <a class="fw-semibold" href="{{ url_for('admin.lead_detail', id=lead.id) }}">{{ lead.name }}</a>
+                    <p>{{ lead.vehicle.title if lead.vehicle else 'General inquiry' }} · <span{% if (now - lead.created_at).days >= 1 %} class="task-late"{% endif %}>waiting {{ age(lead.created_at) }}</span></p>
+                </div>
+                {% if lead.phone %}{{ call(lead.phone, lead.name) }}{% elif lead.email %}<a class="btn btn-sm btn-outline-primary" href="mailto:{{ lead.email }}" aria-label="Email {{ lead.name }}">Email</a>{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
     {% endif %}
-</section>
 
-<div class="row g-4 mb-4">
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Available Vehicles</p>
-            <div class="stat-value">{{ stats.available_vehicles }}</div>
+    {% if follow_ups %}
+    <section class="dash-panel" aria-label="Follow-ups due">
+        {{ panel_head('Follow-ups due', '10+' if follow_ups | length == 10 else follow_ups | length, url_for('admin.leads'), 'All leads') }}
+        <ul class="task-list">
+            {% for lead in follow_ups %}
+            {% set due = lead.next_follow_up_at | to_dealership_time %}
+            <li>
+                <div>
+                    <a class="fw-semibold" href="{{ url_for('admin.lead_detail', id=lead.id) }}">{{ lead.name }}</a>
+                    <p><span{% if lead.follow_up_overdue %} class="task-late"{% endif %}>{% if due.date() == today.date() %}Today{% else %}{{ due.strftime('%b') }} {{ due.day }}{% endif %} {{ due.strftime('%I:%M %p').lstrip('0') }}{% if lead.follow_up_overdue %}, overdue{% endif %}</span>{% if lead.vehicle %} · {{ lead.vehicle.title }}{% endif %}{% if lead.assigned_user %} · {{ lead.assigned_user.display_name }}{% endif %}</p>
+                </div>
+                {% if lead.phone %}{{ call(lead.phone, lead.name) }}{% elif lead.email %}<a class="btn btn-sm btn-outline-primary" href="mailto:{{ lead.email }}" aria-label="Email {{ lead.name }}">Email</a>{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
+    {% if appointments or cars_out %}
+    <section class="dash-panel" aria-label="Test drives">
+        {{ panel_head('Test drives', 0, url_for('admin.test_drives'), 'All test drives') }}
+        <ul class="task-list">
+            {% for drive in cars_out %}
+            <li>
+                <div>
+                    <a class="fw-semibold" href="{{ url_for('admin.test_drive_return', id=drive.id) }}">{{ drive.vehicle.title }}</a>
+                    <p><span class="task-late">Out {{ age(drive.started_at) }}</span> with {{ drive.customer_name }}</p>
+                </div>
+                {{ call(drive.customer_phone, drive.customer_name) }}
+            </li>
+            {% endfor %}
+            {% for drive in appointments %}
+            <li>
+                <div>
+                    <a class="fw-semibold" href="{{ url_for('admin.test_drives', status=drive.status) }}">{{ 'Today' if drive.scheduled_at.date() == today.date() else 'Tomorrow' }} {{ drive.scheduled_at.strftime('%I:%M %p').lstrip('0') }}, {{ drive.customer_name }}</a>
+                    <p>{{ drive.vehicle.title }}{% if drive.status == 'requested' %} · <span class="task-late">needs confirming</span>{% endif %}</p>
+                </div>
+                {{ call(drive.customer_phone, drive.customer_name) }}
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
+    {% if pending_holds %}
+    <section class="dash-panel" aria-label="Hold requests">
+        {{ panel_head('Hold requests', pending_hold_count, url_for('admin.hold_requests'), 'All holds') }}
+        <ul class="task-list">
+            {% for hold in pending_holds %}
+            <li>
+                <div>
+                    <a class="fw-semibold" href="{{ url_for('admin.hold_requests', status='requested') }}">{{ hold.customer_name }}</a>
+                    <p>{{ hold.vehicle.title }} · {{ hold.deposit_amount | format_currency }} deposit · asked {{ age(hold.created_at) }} ago</p>
+                </div>
+                {{ call(hold.customer_phone, hold.customer_name) }}
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
+    {% if recent_financing.items %}
+    <section class="dash-panel" aria-label="Financing applications">
+        {{ panel_head('Financing applications', 0, url_for('admin.financing_applications'), 'View all applications') }}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th scope="col">No.</th><th scope="col">Vehicle</th><th scope="col">Received</th></tr></thead>
+                <tbody>
+                    {% for application in recent_financing.items %}
+                    <tr>
+                        <td>#{{ application.id }}</td>
+                        <td>{{ application.vehicle.title if application.vehicle else 'Vehicle no longer in inventory' }}</td>
+                        <td>{{ age(application.submitted_at) }} ago</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Total Vehicles</p>
-            <div class="stat-value">{{ stats.total_vehicles }}</div>
-        </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Sold Vehicles</p>
-            <div class="stat-value">{{ stats.sold_vehicles }}</div>
-        </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Pending Leads</p>
-            <div class="stat-value">{{ stats.pending_leads }}</div>
-        </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Total Leads</p>
-            <div class="stat-value">{{ stats.total_leads }}</div>
-        </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Service Records</p>
-            <div class="stat-value">{{ stats.service_records }}</div>
-        </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">CarFax Reports</p>
-            <div class="stat-value">{{ stats.carfax_reports }}</div>
-        </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Test Drives Out</p>
-            <div class="stat-value">{{ stats.active_test_drives }}</div>
-            {% if stats.active_test_drives %}
-            <a href="{{ url_for('admin.test_drives', status='out') }}" class="small">View active →</a>
+        <p class="small text-muted px-3 py-2 mb-0 border-top">{{ recent_financing.total }} submitted</p>
+    </section>
+    {% endif %}
+
+    {% set settings_to_check = search_health.site_issues - (1 if holidays else 0) %}
+    {% if search_health.listings_with_issues or settings_to_check > 0 or holidays %}
+    <section class="dash-panel" aria-label="Website upkeep">
+        {{ panel_head('Website upkeep', 0, url_for('admin.search_health'), 'Search health') }}
+        <ul class="task-list">
+            {% for holiday in holidays %}
+            <li>
+                <div>
+                    <span class="fw-semibold">{{ holiday.name }}, {{ holiday.date.strftime('%b') }} {{ holiday.date.day }}</span>
+                    <p><span{% if holiday.days_away <= 14 %} class="task-late"{% endif %}>{{ 'Today' if holiday.days_away == 0 else 'Tomorrow' if holiday.days_away == 1 else 'In %d days' % holiday.days_away }}</span>, open or closed not decided</p>
+                </div>
+                {% if current_user.is_admin %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.business_hours') }}" aria-label="Set hours for {{ holiday.name }}">Set hours</a>{% endif %}
+            </li>
+            {% endfor %}
+            {% if search_health.listings_with_issues %}
+            <li>
+                <div>
+                    <a class="fw-semibold" href="{{ url_for('admin.search_health') }}">{{ search_health.listings_with_issues }} of {{ search_health.listings }} listings need fixes</a>
+                    <p>{{ search_health.listing_issues }} thing{{ '' if search_health.listing_issues == 1 else 's' }} to add or correct, such as photos or descriptions</p>
+                </div>
+            </li>
             {% endif %}
-        </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Avg Rating</p>
-            <div class="stat-value">{{ stats.avg_rating if stats.avg_rating else '—' }}</div>
-        </div>
-    </div>
-    <div class="col-md-4 col-lg-3">
-        <div class="stat-card">
-            <p class="text-muted small mb-1">Approved Reviews</p>
-            <div class="stat-value">{{ stats.review_count }}</div>
-        </div>
-    </div>
+            {% if settings_to_check > 0 %}
+            <li>
+                <div>
+                    <a class="fw-semibold" href="{{ url_for('admin.search_health') }}">{{ settings_to_check }} website setting{{ '' if settings_to_check == 1 else 's' }} to check</a>
+                </div>
+            </li>
+            {% endif %}
+        </ul>
+    </section>
+    {% endif %}
 </div>
-
-{% if financials %}
-<div class="table-card p-3 p-md-4 mb-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-        <div>
-            <h4 class="fw-bold mb-1">Monthly profit and expenses</h4>
-            <p class="text-muted small mb-0">
-                {{ financials.period_label }} · profit is booked when a car sells, after title, plate, and 3% highway-use tax.
-                Expense bars use rebuild-cost receipt dates.
-            </p>
-        </div>
-        <a href="{{ url_for('admin.financials') }}" class="btn btn-outline-primary btn-sm">
-            <i class="bi bi-bar-chart-line me-1"></i> Full financials
-        </a>
-    </div>
-    <div class="row g-3 mb-3">
-        <div class="col-6 col-md-3">
-            <p class="text-muted small mb-1">Gross profit</p>
-            <div class="h4 fw-bold mb-0 {{ 'text-danger' if financials.kpis.gross_profit < 0 else '' }}">{{ financials.kpis.gross_profit | format_currency }}</div>
-        </div>
-        <div class="col-6 col-md-3">
-            <p class="text-muted small mb-1">Revenue kept</p>
-            <div class="h4 fw-bold mb-0">{{ financials.kpis.revenue | format_currency }}</div>
-        </div>
-        <div class="col-6 col-md-3">
-            <p class="text-muted small mb-1">Cash expenses</p>
-            <div class="h4 fw-bold mb-0">{{ financials.kpis.expense_spend | format_currency }}</div>
-        </div>
-        <div class="col-6 col-md-3">
-            <p class="text-muted small mb-1">{{ financials.current.label if financials.current else 'This month' }}</p>
-            <div class="h4 fw-bold mb-0">{{ financials.current.gross_profit | format_currency if financials.current else '$0.00' }}</div>
-        </div>
-    </div>
-    <div class="analytics-chart-wrap">
-        <canvas id="chartDashboardProfit" height="120" aria-label="Monthly profit and expenses chart"></canvas>
-    </div>
-</div>
+{% if clear %}
+<p class="dash-clear">Nothing waiting: {{ clear | join(', ') }}.</p>
 {% endif %}
 
-<div class="table-card p-4">
-    <h4 class="fw-bold mb-3">Recent Leads</h4>
-    {% if recent_leads %}
-    <div class="table-responsive">
-        <table class="table table-hover align-middle">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Phone</th>
-                    <th>Vehicle</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for lead in recent_leads %}
-                <tr class="{% if not lead.is_read %}table-primary{% endif %}">
-                    <td>{{ (lead.created_at | to_dealership_time).strftime('%m/%d/%Y %I:%M %p %Z') }}</td>
-                    <td>{{ lead.name }}</td>
-                    <td><a href="mailto:{{ lead.email }}">{{ lead.email }}</a></td>
-                    <td>{{ lead.phone or 'N/A' }}</td>
-                    <td>
-                        {% if lead.vehicle %}
-                        <a href="{{ url_for('main.vehicle_detail', slug=lead.vehicle.slug) }}" target="_blank">{{ lead.vehicle.title }}</a>
-                        {% else %}
-                        General Inquiry
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if lead.is_read %}
-                        <span class="badge bg-secondary">Read</span>
-                        {% else %}
-                        <span class="badge bg-primary">New</span>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<dl class="dash-stats">
+    <div>
+        <dt>Available to sell</dt>
+        <dd class="value">{{ stats.available_vehicles }}</dd>
+        <dd><a href="{{ url_for('admin.vehicles', status='available') }}">See vehicles</a></dd>
     </div>
-    <a href="{{ url_for('admin.leads') }}" class="btn btn-outline-primary">View All Leads</a>
-    {% else %}
-    <p class="text-muted mb-0">No leads yet.</p>
-    {% endif %}
-</div>
+    <div>
+        <dt>Sold this month</dt>
+        <dd class="value">{{ stats.sold_this_month }}</dd>
+        <dd><a href="{{ url_for('admin.vehicles', status='sold') }}">See sold</a></dd>
+    </div>
+    <div>
+        <dt>Unread leads</dt>
+        <dd class="value">{{ stats.pending_leads }}</dd>
+        <dd><a href="{{ url_for('admin.leads') }}">Open inbox</a></dd>
+    </div>
+    <div>
+        <dt>Longest on the lot</dt>
+        {% if oldest_vehicle %}
+        <dd class="value">{{ stats.oldest_days_on_lot }} day{{ '' if stats.oldest_days_on_lot == 1 else 's' }}</dd>
+        <dd><a href="{{ url_for('admin.vehicle_edit', id=oldest_vehicle.id) }}">{{ oldest_vehicle.title }}</a></dd>
+        {% else %}
+        <dd class="text-muted">No cars listed</dd>
+        {% endif %}
+    </div>
+</dl>
 
-<div class="row g-4 mt-1">
-    <div class="col-lg-6">
-        <div class="table-card p-4 h-100">
-            <h4 class="fw-bold mb-3">Top Search Terms <small class="text-muted fw-normal">(last 30 days)</small></h4>
+<div class="dash-stack">
+    {% if financials %}
+    <section class="dash-panel" aria-label="Monthly profit and expenses">
+        {{ panel_head('Monthly profit and expenses', 0, url_for('admin.financials'), 'Full financials') }}
+        <div class="dash-body">
+            {% if financials.has_data %}
+            <dl class="dash-money">
+                <div><dt>{{ financials.current.label if financials.current else 'This month' }} profit</dt><dd class="{{ 'text-danger' if financials.current and financials.current.gross_profit < 0 else '' }}">{{ financials.current.gross_profit | format_currency if financials.current else '$0.00' }}</dd></div>
+                <div><dt>12-month profit</dt><dd class="{{ 'text-danger' if financials.kpis.gross_profit < 0 else '' }}">{{ financials.kpis.gross_profit | format_currency }}</dd></div>
+                <div><dt>12-month revenue kept</dt><dd>{{ financials.kpis.revenue | format_currency }}</dd></div>
+                <div><dt>12-month cash expenses</dt><dd>{{ financials.kpis.expense_spend | format_currency }}</dd></div>
+            </dl>
+            <div class="analytics-chart-wrap">
+                <canvas id="chartDashboardProfit" height="120" role="img" aria-label="Monthly revenue kept, cash expenses and gross profit. The same figures are in a table on the Financials page."></canvas>
+            </div>
+            <p class="small text-muted mt-2 mb-0">{{ financials.period_label }}. Profit is booked when a car sells, after title, plate, and 3% highway-use tax. Expenses use rebuild receipt dates.</p>
+            {% else %}
+            <p class="text-muted mb-0">No sales or rebuild costs in the last 12 months. The chart starts once a car is marked sold with its price.</p>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="dash-panel" aria-label="Recent leads">
+        {{ panel_head('Recent leads', 0, url_for('admin.leads'), 'View all leads') }}
+        {% if recent_leads %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead><tr><th>Name</th><th>Vehicle</th><th>Phone</th><th>Email</th><th>Received</th></tr></thead>
+                <tbody>
+                    {% for lead in recent_leads %}
+                    <tr{% if not lead.is_read %} class="table-primary"{% endif %}>
+                        <td><a class="fw-semibold" href="{{ url_for('admin.lead_detail', id=lead.id) }}">{{ lead.name }}</a>{% if not lead.is_read %} <span class="badge bg-primary">New</span>{% endif %}</td>
+                        <td>{% if lead.vehicle %}<a href="{{ url_for('main.vehicle_detail', slug=lead.vehicle.slug) }}" target="_blank">{{ lead.vehicle.title }}</a>{% else %}General inquiry{% endif %}</td>
+                        <td class="text-nowrap">{{ lead.phone or 'Not given' }}</td>
+                        <td><a href="mailto:{{ lead.email }}">{{ lead.email }}</a></td>
+                        <td class="text-nowrap">{{ (lead.created_at | to_dealership_time).strftime('%b %d, %I:%M %p') }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="dash-body"><p class="text-muted mb-0">No leads yet. Messages from the website land here.</p></div>
+        {% endif %}
+    </section>
+
+    <div class="dash-grid">
+        <section class="dash-panel" aria-label="Top searches">
+            {{ panel_head('Top searches, last 30 days', 0, url_for('admin.shopper_demand'), 'Shopper demand') }}
             {% if top_searches %}
-            <ol class="list-group list-group-numbered">
+            <ol class="list-group list-group-flush">
                 {% for label, cnt in top_searches %}
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    {{ label }}
-                    <span class="badge bg-primary rounded-pill">{{ cnt }}</span>
-                </li>
+                <li class="list-group-item d-flex justify-content-between gap-3"><span class="text-break">{{ label }}</span><strong>{{ cnt }}</strong></li>
                 {% endfor %}
             </ol>
             {% else %}
-            <p class="text-muted mb-0">No search activity recorded yet.</p>
+            <div class="dash-body"><p class="text-muted mb-0">No searches recorded in the last 30 days.</p></div>
             {% endif %}
-        </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="table-card p-4 h-100">
-            <h4 class="fw-bold mb-3">Most Viewed Vehicles <small class="text-muted fw-normal">(last 30 days)</small></h4>
+        </section>
+        <section class="dash-panel" aria-label="Most viewed vehicles">
+            {{ panel_head('Most viewed, last 30 days', 0, url_for('admin.analytics'), 'Analytics') }}
             {% if most_viewed_vehicles %}
-            <ol class="list-group list-group-numbered">
+            <ol class="list-group list-group-flush">
                 {% for row in most_viewed_vehicles %}
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{{ url_for('main.vehicle_detail', slug=row.vehicle.slug) }}" target="_blank">{{ row.vehicle.title }}</a>
-                    <span class="badge bg-primary rounded-pill">{{ row.views }} views</span>
-                </li>
+                <li class="list-group-item d-flex justify-content-between gap-3"><a href="{{ url_for('main.vehicle_detail', slug=row.vehicle.slug) }}" target="_blank">{{ row.vehicle.title }}</a><span class="text-nowrap"><strong>{{ row.views }}</strong> view{{ '' if row.views == 1 else 's' }}</span></li>
                 {% endfor %}
             </ol>
             {% else %}
-            <p class="text-muted mb-0">No vehicle views recorded yet.</p>
+            <div class="dash-body"><p class="text-muted mb-0">No vehicle views recorded in the last 30 days.</p></div>
             {% endif %}
-        </div>
+        </section>
     </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-{% if financials %}
+{% if financials and financials.has_data %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
 <script>
 (function () {
     const charts = {{ financials.charts | tojson }};
     const canvas = document.getElementById('chartDashboardProfit');
     if (!canvas || typeof Chart === 'undefined') return;
-    const money = (value) => Number(value || 0).toLocaleString('en-US', {
-        style: 'currency', currency: 'USD', maximumFractionDigits: 0,
+    const money = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', {
+        style: 'currency', currency: 'USD', maximumFractionDigits: digits,
     });
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.font.size = 14;
+    Chart.defaults.color = '#566377';
     new Chart(canvas, {
         data: {
             labels: charts.labels || [],
             datasets: [
+                { type: 'bar', label: 'Revenue kept', data: charts.revenue || [], backgroundColor: '#2f5f9e', maxBarThickness: 22, order: 2 },
+                { type: 'bar', label: 'Cash expenses', data: charts.expense_spend || [], backgroundColor: '#d95f02', maxBarThickness: 22, order: 3 },
                 {
-                    type: 'bar',
-                    label: 'Revenue kept',
-                    data: charts.revenue || [],
-                    backgroundColor: 'rgba(13,110,253,0.7)',
-                    borderRadius: 3,
-                    order: 2,
-                },
-                {
-                    type: 'bar',
-                    label: 'Cash expenses',
-                    data: charts.expense_spend || [],
-                    backgroundColor: 'rgba(253,126,20,0.8)',
-                    borderRadius: 3,
-                    order: 3,
-                },
-                {
-                    type: 'line',
-                    label: 'Gross profit',
-                    data: charts.profit || [],
-                    borderColor: '#198754',
-                    backgroundColor: 'transparent',
-                    tension: 0.25,
-                    pointRadius: 2,
-                    order: 1,
+                    type: 'line', label: 'Gross profit', data: charts.profit || [],
+                    borderColor: '#1c8a5a', backgroundColor: '#1c8a5a', borderWidth: 2,
+                    pointRadius: 4, pointBorderColor: '#fff', pointBorderWidth: 2, order: 1,
                 },
             ],
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
-                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
-                tooltip: {
-                    callbacks: {
-                        label(context) {
-                            return context.dataset.label + ': ' + Number(context.parsed.y || 0).toLocaleString('en-US', {
-                                style: 'currency', currency: 'USD',
-                            });
-                        },
-                    },
-                },
+                legend: { position: 'top', align: 'start', labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 16, color: '#27344a' } },
+                tooltip: { callbacks: { label: (context) => context.dataset.label + ': ' + money(context.parsed.y, 2) } },
             },
             scales: {
                 x: { grid: { display: false } },
-                y: { grid: { color: 'rgba(0,0,0,0.06)' }, ticks: { callback: money } },
+                y: { grid: { color: '#e6ebf1' }, border: { display: false }, ticks: { callback: (value) => money(value), maxTicksLimit: 6 } },
             },
         },
     });

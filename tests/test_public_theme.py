@@ -91,7 +91,7 @@ class PublicThemeTests(unittest.TestCase):
         self.assertIn('background-color: var(--accent);', css)
         self.assertIn('color: #142238 !important;', css)
         self.assertIn('.public-site .navbar .btn-primary:hover,', css)
-        self.assertIn('background-color: #ffd27e;', css)
+        self.assertIn('background-color: #ff8a33;', css)
 
     def test_contact_page_shows_caleb_and_tyler_phone_numbers(self):
         self.app.config.update(
@@ -205,7 +205,7 @@ class PublicThemeTests(unittest.TestCase):
         vehicle_cards = inventory.select('.vehicle-card')
         self.assertTrue(vehicle_cards)
         for card in vehicle_cards:
-            self.assertIn('Lendmark Financial Services', card.get_text(' ', strip=True))
+            self.assertIn('determined by the lender', card.get_text(' ', strip=True))
             self.assertIsNone(card.select_one('a[href="https://www.penfed.org/auto"]'))
         low_mileage_banner = inventory.select_one(
             '.vehicle-card .card-img-wrapper .badge-low-miles',
@@ -228,7 +228,7 @@ class PublicThemeTests(unittest.TestCase):
                 html = self.page(path)
                 alert = html.select_one('#inventory-search-alert')
                 self.assertIsNotNone(alert)
-                results = alert.find_parent(class_='col-lg-9')
+                results = alert.find_parent(id='inventory-results')
                 self.assertIsNotNone(results)
                 self.assertIsNone(alert.select_one('.inventory-grid'))
                 if 'unmatched' not in path:
@@ -236,14 +236,15 @@ class PublicThemeTests(unittest.TestCase):
                 else:
                     self.assertIn('No vehicles', results.get_text(' ', strip=True))
 
-    def test_vehicle_detail_offers_in_person_lendmark_financing(self):
+    def test_vehicle_detail_explains_financing_without_promising_approval(self):
         detail = self.page('/inventory/theme-car')
-        sidebar = detail.select_one('.sticky-lg-top')
-        sidebar_text = sidebar.get_text(' ', strip=True)
-        self.assertIn('Lendmark Financial Services', sidebar_text)
-        self.assertIn('Visit us to complete', sidebar_text)
-        self.assertIn('eligibility, approval, and terms', sidebar_text)
-        self.assertIsNone(sidebar.select_one('a[href="https://www.penfed.org/auto"]'))
+        text = detail.select_one('#main-content').get_text(' ', strip=True)
+        self.assertIn('Lendmark Financial Services', text)
+        self.assertIn('eligibility, approval, and terms', text)
+        self.assertIsNotNone(detail.select_one('a[href^="/financing?vehicle_id="]'))
+        # No interest rate is assumed for the shopper.
+        self.assertIsNone(detail.select_one('[data-payment-estimator] [name="apr"]').get('value'))
+        self.assertIsNone(detail.select_one('a[href="https://www.penfed.org/auto"]'))
 
     def test_home_and_inventory_vehicle_cards_offer_lendmark_financing(self):
         for path in ('/', '/inventory'):
@@ -252,7 +253,8 @@ class PublicThemeTests(unittest.TestCase):
                 cards = html.select('.inventory-grid .vehicle-card')
                 self.assertTrue(cards)
                 for card in cards:
-                    self.assertIn('Lendmark Financial Services', card.get_text(' ', strip=True))
+                    self.assertIsNotNone(card.select_one('.card-finance a[href^="/financing"]'))
+                    self.assertIn('determined by the lender', card.get_text(' ', strip=True))
                     self.assertIsNone(card.select_one('a[href="https://www.penfed.org/auto"]'))
 
     def test_related_inventory_cards_show_actual_low_mileage(self):
@@ -276,7 +278,7 @@ class PublicThemeTests(unittest.TestCase):
             'Low Mileage',
         )
         self.assertIn(
-            'Lendmark Financial Services',
+            'determined by the lender',
             detail.select_one('.inventory-grid .vehicle-card').get_text(' ', strip=True),
         )
 
@@ -354,7 +356,6 @@ class PublicThemeTests(unittest.TestCase):
         self.assertIn('.navbar-collapse.show', public_css)
         self.assertIn('overflow-y: auto;', public_css)
         self.assertIn('max-height: calc(100dvh - 13.5rem);', public_css)
-        self.assertIn('.search-box form .row > .col-12:nth-child(-n+2)', public_css)
         self.assertIn('body.has-mobile-cta.has-compare-bar .cookie-consent-banner', shared_css)
         self.assertIn('bottom: calc(6rem + env(safe-area-inset-bottom));', shared_css)
         self.assertIn('bottom: calc(12rem + env(safe-area-inset-bottom));', shared_css)
@@ -488,12 +489,8 @@ class PublicThemeTests(unittest.TestCase):
         css = (Path(self.app.static_folder) / 'css' / 'public.css').read_text()
         self.assertIn('@media (prefers-reduced-motion: reduce)', css)
         self.assertIn(':focus-visible', css)
-        self.assertIn('@keyframes low-mileage-pop', css)
-        self.assertIn('@keyframes low-mileage-inline-pop', css)
-        self.assertIn('@keyframes low-mileage-shine', css)
-        self.assertIn('@keyframes site-motion-enter', css)
-        self.assertIn('translate3d(590%, 0, 0)', css)
-        self.assertNotIn('@keyframes low-mileage-colors', css)
+        # Badges and prices stay still; nothing on the storefront loops forever.
+        self.assertNotIn('infinite', css)
         self.assertIn("prefers-reduced-motion: reduce", css)
         html = self.page('/inventory/theme-car')
         self.assertIsNotNone(html.select_one('.js-favorite-btn[data-slug="theme-car"]'))

@@ -131,21 +131,21 @@
         // server-rendered cards; a bare .badge-low-miles is clipped by overflow:hidden.
         var overlayBadges = '<div class="vehicle-card-badges">' + lowMiles + metaBadges + '</div>';
         return (
-            '<div class="vehicle-card">' +
+            '<article class="vehicle-card">' +
                 removeBtn +
-                '<a href="' + v.url + '" class="text-decoration-none text-dark">' +
+                '<a href="' + v.url + '" class="vehicle-card-link">' +
                     '<div class="card-img-wrapper">' +
                         '<img src="' + v.image + '" class="card-img-top" alt="' + escapeHtml(v.image_alt || v.title) + '" width="600" height="400" loading="lazy" decoding="async">' +
                         badge +
                         overlayBadges +
                     '</div>' +
-                    '<div class="card-body p-4">' +
-                        '<h5 class="card-title">' + escapeHtml(v.title) + '</h5>' +
-                        '<p class="quick-specs mb-2"><i class="bi bi-speedometer2 me-1"></i> ' + escapeHtml(v.mileage) + '</p>' +
+                    '<div class="card-body">' +
+                        '<h3 class="card-title">' + escapeHtml(v.title) + '</h3>' +
+                        '<p class="quick-specs">' + escapeHtml(v.mileage) + '</p>' +
                         '<p class="price mb-0">' + escapeHtml(v.price) + '</p>' +
                     '</div>' +
                 '</a>' +
-            '</div>'
+            '</article>'
         );
     }
 
@@ -155,6 +155,7 @@
         if (!grid) return;
         var slugs = opts.slugs || [];
         if (!slugs.length) {
+            grid.innerHTML = '';
             if (empty) empty.classList.remove('d-none');
             return;
         }
@@ -172,7 +173,6 @@
                         e.preventDefault();
                         e.stopPropagation();
                         toggleFavorite(btn.getAttribute('data-slug'));
-                        renderListPage(opts.slugs ? opts : Object.assign({}, opts, { slugs: getFavorites() }));
                         opts.slugs = getFavorites();
                         renderListPage(opts);
                     });
@@ -259,8 +259,10 @@
         document.body.classList.toggle('has-compare-bar', count > 0);
     }
 
+    // Safe to call again after new cards are added: each control binds once.
     function bindCardControls() {
-        document.querySelectorAll('.js-favorite-btn').forEach(function (btn) {
+        document.querySelectorAll('.js-favorite-btn:not([data-bound])').forEach(function (btn) {
+            btn.setAttribute('data-bound', '');
             var slug = btn.getAttribute('data-slug');
             if (isFavorite(slug)) {
                 btn.classList.add('is-active');
@@ -274,7 +276,8 @@
                 btn.querySelector('i').className = active ? 'bi bi-heart-fill' : 'bi bi-heart';
             });
         });
-        document.querySelectorAll('.js-compare-checkbox').forEach(function (input) {
+        document.querySelectorAll('.js-compare-checkbox:not([data-bound])').forEach(function (input) {
+            input.setAttribute('data-bound', '');
             var slug = input.getAttribute('data-slug');
             input.checked = isCompare(slug);
             input.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -355,5 +358,6 @@
         renderListPage: renderListPage,
         renderComparePage: renderComparePage,
         vehicleCardHtml: vehicleCardHtml,
+        bindCardControls: bindCardControls,
     };
 })();

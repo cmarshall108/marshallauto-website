@@ -1,209 +1,107 @@
-{# Rich NHTSA NCAP safety block. Expects `safety_ratings` from present_nhtsa_safety_ratings. #}
+{# NHTSA NCAP safety block. Expects `safety_ratings` from present_nhtsa_safety_ratings.
+   Styled in vehicle.css. #}
 {% if safety_ratings %}
-<section class="nhtsa-safety-panel mb-4" id="nhtsa-safety" aria-labelledby="nhtsa-safety-heading">
-    <div class="nhtsa-safety-hero">
-        <div class="nhtsa-safety-hero-copy">
-            <p class="nhtsa-kicker mb-1">
-                <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
-                Official NHTSA crash-test data
-            </p>
-            <h3 class="h4 fw-bold mb-2" id="nhtsa-safety-heading">NHTSA 5-Star Safety Ratings</h3>
+<section class="nhtsa-report" id="nhtsa-safety" aria-labelledby="nhtsa-safety-heading">
+    <div class="nhtsa-report-head">
+        <div>
+            <h3 id="nhtsa-safety-heading">NHTSA 5-Star Safety Ratings</h3>
             {% if safety_ratings.VehicleDescription %}
-            <p class="mb-2 nhtsa-config">
-                Rated configuration:
-                <strong>{{ safety_ratings.VehicleDescription }}</strong>
-            </p>
+            <p>Rated configuration: <strong>{{ safety_ratings.VehicleDescription }}</strong></p>
             {% endif %}
-            <p class="mb-0 nhtsa-summary">{{ safety_ratings.Summary }}</p>
+            <p>{{ safety_ratings.Summary }}</p>
         </div>
-        <div class="nhtsa-overall-meter" aria-label="Overall NHTSA rating">
+        <p class="nhtsa-overall">
             {% if safety_ratings.OverallStars %}
-            <div class="nhtsa-meter-ring" style="--nhtsa-fill: {{ safety_ratings.OverallStars * 20 }};">
-                <div class="nhtsa-meter-core">
-                    <span class="nhtsa-meter-score">{{ safety_ratings.OverallStars }}</span>
-                    <span class="nhtsa-meter-of">/5</span>
-                </div>
-            </div>
-            <div class="nhtsa-stars nhtsa-stars-lg mt-2" aria-hidden="true">
-                {% for i in range(1, 6) %}
-                <i class="bi bi-star{{ '-fill' if i <= safety_ratings.OverallStars else '' }}"></i>
-                {% endfor %}
-            </div>
-            <div class="small fw-semibold mt-1">Overall crash rating</div>
+            <strong>{{ safety_ratings.OverallStars }}/5</strong>
+            <span>Overall crash rating</span>
             {% elif safety_ratings.OverallRating %}
-            <div class="nhtsa-meter-core nhtsa-meter-core-solo">
-                <span class="nhtsa-meter-score-sm">{{ safety_ratings.OverallRating }}</span>
-            </div>
-            <div class="small fw-semibold mt-2">Overall crash rating</div>
+            <strong>{{ safety_ratings.OverallRating }}</strong>
+            <span>Overall crash rating</span>
             {% else %}
-            <div class="small text-muted">Overall rating not published for this configuration.</div>
+            <span>Overall rating not published for this configuration.</span>
             {% endif %}
-        </div>
+        </p>
     </div>
 
     {% if safety_ratings.CrashTests %}
-    <div class="row g-3 nhtsa-crash-grid mt-1">
+    <div class="nhtsa-tests">
         {% for test in safety_ratings.CrashTests %}
-        <div class="col-md-6 col-xl-3">
-            <article class="nhtsa-crash-card h-100">
-                <figure class="nhtsa-crash-photo mb-0">
-                    {% if test.picture %}
-                    <img src="{{ test.picture }}"
-                         alt="NHTSA {{ test.label | lower }} test photo for {{ safety_ratings.VehicleDescription or vehicle.title }}"
-                         loading="lazy"
-                         decoding="async"
-                         width="640"
-                         height="360">
-                    <figcaption>{{ test.label }} test</figcaption>
-                    {% else %}
-                    <div class="nhtsa-crash-photo-empty" aria-hidden="true">
-                        <i class="bi bi-car-front"></i>
-                        <span>{{ test.label }}</span>
-                    </div>
-                    {% endif %}
-                </figure>
-                <div class="nhtsa-crash-body">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <h4 class="h6 fw-bold mb-1">{{ test.label }}</h4>
-                        {% if test.stars %}
-                        <span class="badge badge-nhtsa-safety">{{ test.stars }}/5</span>
-                        {% elif test.raw %}
-                        <span class="badge text-bg-secondary">{{ test.raw }}</span>
-                        {% endif %}
-                    </div>
-                    {% if test.stars %}
-                    <div class="nhtsa-stars mb-2" aria-label="{{ test.stars }} out of 5 stars">
-                        {% for i in range(1, 6) %}
-                        <i class="bi bi-star{{ '-fill' if i <= test.stars else '' }}" aria-hidden="true"></i>
-                        {% endfor %}
-                    </div>
-                    <div class="nhtsa-bar" role="img" aria-label="{{ test.stars }} of 5 stars">
-                        <span style="width: {{ test.fill_percent }}%;"></span>
-                    </div>
-                    {% elif test.raw %}
-                    <p class="small text-muted mb-2">NHTSA result: {{ test.raw }}</p>
-                    {% endif %}
-
-                    {% if test.seats %}
-                    <ul class="nhtsa-seat-list list-unstyled mb-0 mt-2">
-                        {% for seat in test.seats %}
-                        <li>
-                            <span>{{ seat.label }}</span>
-                            {% if seat.stars %}
-                            <span class="nhtsa-seat-stars" aria-label="{{ seat.stars }} out of 5">
-                                {% for i in range(1, 6) %}
-                                <i class="bi bi-star{{ '-fill' if i <= seat.stars else '' }}" aria-hidden="true"></i>
-                                {% endfor %}
-                            </span>
-                            {% else %}
-                            <span class="text-muted">{{ seat.raw }}</span>
-                            {% endif %}
-                        </li>
-                        {% endfor %}
-                    </ul>
-                    {% endif %}
-
-                    {% if test.key == 'rollover' %}
-                    <div class="nhtsa-rollover-stats mt-2">
-                        {% if safety_ratings.RolloverPercent is not none %}
-                        <div class="d-flex justify-content-between small mb-1">
-                            <span>Estimated rollover risk</span>
-                            <strong>{{ safety_ratings.RolloverPercent }}%</strong>
-                        </div>
-                        <div class="nhtsa-bar nhtsa-bar-risk" role="img" aria-label="{{ safety_ratings.RolloverPercent }} percent rollover risk">
-                            <span style="width: {{ safety_ratings.RolloverPercent if safety_ratings.RolloverPercent < 100 else 100 }}%;"></span>
-                        </div>
-                        {% endif %}
-                        {% if safety_ratings.dynamicTipResult %}
-                        <p class="small mb-0 mt-2">
-                            Dynamic tip result:
-                            <strong>{{ safety_ratings.dynamicTipResult }}</strong>
-                        </p>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-
-                    {% if test.video %}
-                    <a class="small d-inline-block mt-2" href="{{ test.video }}" target="_blank" rel="noopener">
-                        Crash-test video (NHTSA)
-                    </a>
-                    {% endif %}
-                </div>
-            </article>
+        <div class="nhtsa-test">
+            {% if test.picture %}
+            <img src="{{ test.picture }}"
+                 alt="NHTSA {{ test.label | lower }} test photo for {{ safety_ratings.VehicleDescription or vehicle.title }}"
+                 loading="lazy"
+                 decoding="async"
+                 width="640"
+                 height="360">
+            {% endif %}
+            <h4>{{ test.label }}</h4>
+            <dl>
+                {% if test.stars %}
+                <div><dt>Rating</dt><dd>{{ test.stars }} of 5 stars</dd></div>
+                {% elif test.raw %}
+                <div><dt>NHTSA result</dt><dd>{{ test.raw }}</dd></div>
+                {% endif %}
+                {% for seat in test.seats %}
+                <div><dt>{{ seat.label }}</dt><dd>{% if seat.stars %}{{ seat.stars }} of 5 stars{% else %}{{ seat.raw }}{% endif %}</dd></div>
+                {% endfor %}
+                {% if test.key == 'rollover' %}
+                {% if safety_ratings.RolloverPercent is number %}
+                <div><dt>Estimated rollover risk</dt><dd>{{ safety_ratings.RolloverPercent }}%</dd></div>
+                {% endif %}
+                {% if safety_ratings.dynamicTipResult %}
+                <div><dt>Dynamic tip result</dt><dd>{{ safety_ratings.dynamicTipResult }}</dd></div>
+                {% endif %}
+                {% endif %}
+            </dl>
+            {% if test.video %}
+            <a href="{{ test.video }}" target="_blank" rel="noopener">Crash-test video (NHTSA)</a>
+            {% endif %}
         </div>
         {% endfor %}
     </div>
     {% endif %}
 
-    {% if safety_ratings.SafetyTech or safety_ratings.ComplaintsCount is not none or safety_ratings.RecallsCount is not none %}
-    <div class="row g-3 mt-1">
+    {% set activity = [
+        ('Complaints', safety_ratings.ComplaintsCount),
+        ('Recalls', safety_ratings.RecallsCount),
+        ('Investigations', safety_ratings.InvestigationCount)
+    ] %}
+    {% set has_activity = safety_ratings.ComplaintsCount is number or safety_ratings.RecallsCount is number %}
+    {% if safety_ratings.SafetyTech or has_activity %}
+    <div class="vehicle-split">
         {% if safety_ratings.SafetyTech %}
-        <div class="col-lg-7">
-            <div class="nhtsa-subcard h-100">
-                <h4 class="h6 fw-bold mb-3">Crash-avoidance equipment (tested config)</h4>
-                <div class="nhtsa-tech-grid">
-                    {% for tech in safety_ratings.SafetyTech %}
-                    <div class="nhtsa-tech-chip">
-                        <i class="bi {{ tech.icon }}" aria-hidden="true"></i>
-                        <div>
-                            <div class="fw-semibold">{{ tech.label }}</div>
-                            <div class="small text-muted">{{ tech.value }}</div>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
+        <div>
+            <h4>Crash-avoidance equipment (tested config)</h4>
+            <dl class="specs-table">
+                {% for tech in safety_ratings.SafetyTech %}
+                <div><dt>{{ tech.label }}</dt><dd>{{ tech.value }}</dd></div>
+                {% endfor %}
+            </dl>
         </div>
         {% endif %}
-        <div class="col-lg-{{ 5 if safety_ratings.SafetyTech else 12 }}">
-            <div class="nhtsa-subcard h-100">
-                <h4 class="h6 fw-bold mb-3">NHTSA vehicle activity</h4>
-                <div class="row g-2 nhtsa-stat-grid text-center">
-                    <div class="col-4">
-                        <div class="nhtsa-stat">
-                            <div class="nhtsa-stat-value">{{ safety_ratings.ComplaintsCount if safety_ratings.ComplaintsCount is not none else '—' }}</div>
-                            <div class="small text-muted">Complaints</div>
-                        </div>
-                    </div>
-                    <div class="col-4">
-                        <div class="nhtsa-stat">
-                            <div class="nhtsa-stat-value">{{ safety_ratings.RecallsCount if safety_ratings.RecallsCount is not none else '—' }}</div>
-                            <div class="small text-muted">Recalls</div>
-                        </div>
-                    </div>
-                    <div class="col-4">
-                        <div class="nhtsa-stat">
-                            <div class="nhtsa-stat-value">{{ safety_ratings.InvestigationCount if safety_ratings.InvestigationCount is not none else '—' }}</div>
-                            <div class="small text-muted">Investigations</div>
-                        </div>
-                    </div>
-                </div>
-                <p class="small text-muted mb-0 mt-3">
-                    Counts are NHTSA totals for this rated configuration and can change over time.
-                    Always verify open recalls by VIN before purchase.
-                </p>
-            </div>
+        {% if has_activity %}
+        <div>
+            <h4>NHTSA vehicle activity</h4>
+            <dl class="specs-table">
+                {% for label, count in activity if count is number %}
+                <div><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
+                {% endfor %}
+            </dl>
+            <p class="vehicle-fine-print">Counts are NHTSA totals for this rated configuration and can change over time. Always verify open recalls by VIN before purchase.</p>
         </div>
+        {% endif %}
     </div>
     {% endif %}
 
-    <div class="nhtsa-footnote mt-3">
-        <p class="small text-muted mb-2">
-            Source: National Highway Traffic Safety Administration (NHTSA) New Car Assessment Program.
-            Star ratings measure relative crash protection under controlled laboratory tests — not a guarantee for every real-world crash.
-            This listing may differ in options, equipment, or prior history from the exact vehicle NHTSA tested.
-        </p>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-sm btn-outline-primary" href="{{ safety_ratings.NhtsaVehicleUrl }}" target="_blank" rel="noopener">
-                View on NHTSA.gov
-            </a>
-            <a class="btn btn-sm btn-outline-secondary" href="{{ safety_ratings.NhtsaRatingsUrl }}" target="_blank" rel="noopener">
-                How 5-star ratings work
-            </a>
-            <a class="btn btn-sm btn-outline-secondary" href="#safety">
-                Jump to safety equipment
-            </a>
-        </div>
-    </div>
+    <p class="vehicle-fine-print">
+        Source: National Highway Traffic Safety Administration (NHTSA) New Car Assessment Program.
+        Star ratings measure relative crash protection under controlled laboratory tests — not a guarantee for every real-world crash.
+        This listing may differ in options, equipment, or prior history from the exact vehicle NHTSA tested.
+    </p>
+    <p class="nhtsa-links">
+        <a href="{{ safety_ratings.NhtsaVehicleUrl }}" target="_blank" rel="noopener">View on NHTSA.gov</a>
+        <a href="{{ safety_ratings.NhtsaRatingsUrl }}" target="_blank" rel="noopener">How 5-star ratings work</a>
+    </p>
 </section>
 {% endif %}

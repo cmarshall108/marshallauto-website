@@ -26,12 +26,9 @@
     <link rel="alternate" hreflang="x-default" href="{{ _canonical }}">
     {% endif %}
 
-    <!-- Preconnect / Preload -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap">
-    <link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <!-- Open Graph -->
     <meta property="og:locale" content="en_US">
     <meta property="og:title" content="{% block og_title %}{{ self.meta_title() }}{% endblock %}">
@@ -57,12 +54,18 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='images/apple-touch-icon.png') }}">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
 
-    <!-- Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <!-- Bootstrap 5 -->
+    <!-- Bootstrap blocks render because it sets layout. Text face and icons load
+         without blocking so the first car and its price paint sooner. The financing
+         page's strict CSP forbids inline handlers, so it loads them normally. -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    {% for href in ['https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap', 'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css'] %}
+    {% if is_financing_application %}
+    <link rel="stylesheet" href="{{ href }}">
+    {% else %}
+    <link rel="stylesheet" href="{{ href }}" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="{{ href }}"></noscript>
+    {% endif %}
+    {% endfor %}
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="{{ asset_url('css/main.css') }}">
@@ -209,72 +212,73 @@
     <a class="financing-banner" href="{{ url_for('main.financing') }}" aria-label="Apply online for vehicle financing.">
         <span class="financing-banner-kicker">New</span>
         <span class="financing-banner-message">We Now Offer Financing</span>
-        <span class="financing-banner-cta">Apply online <i class="bi bi-arrow-right-circle-fill" aria-hidden="true"></i></span>
+        <span class="financing-banner-cta">Apply online</span>
     </a>
     {% endif %}
 
-    <!-- Top Bar -->
-    <div class="top-bar text-white py-2">
+    {% set phone_digits = business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') %}
+    {% set directions_url = 'https://www.google.com/maps/dir/?api=1&destination=' ~ ((business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode) %}
+    <div class="utility-bar">
         <div class="container">
-            <div class="top-bar-desktop d-none d-lg-flex justify-content-between align-items-center">
-                <div>
-                    <small><i class="bi bi-telephone-fill me-1"></i> <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="text-white text-decoration-none">{{ business_phone }}</a></small>
-                    <small class="ms-3"><i class="bi bi-geo-alt-fill me-1"></i> {{ business_address }}</small>
-                </div>
-                <div>
-                    <small><a href="{{ url_for('main.contact') }}#business-hours" class="text-white text-decoration-none"><i class="bi bi-clock-fill me-1"></i>Hours &amp; Directions</a></small>
-                </div>
-            </div>
-            <div class="top-bar-mobile d-lg-none">
-                <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="text-white text-decoration-none">
-                    <small><i class="bi bi-telephone-fill me-1"></i>{{ business_phone }}</small>
-                </a>
-                <a href="{{ url_for('main.contact') }}#business-hours" class="text-white-50 text-decoration-none">
-                    <small><i class="bi bi-clock-fill me-1"></i>Hours</small>
-                </a>
+            <a href="{{ url_for('main.contact') }}#business-hours"{% if open_status %} class="open-status{% if open_status.is_open %} is-open{% endif %}"{% endif %}>{{ open_status.label if open_status else 'Hours and directions' }}</a>
+            <div class="utility-links">
+                <a class="utility-address" href="{{ directions_url }}" target="_blank" rel="noopener">{{ business_address }}, {{ business_city }}</a>
+                <a href="tel:{{ phone_digits }}">{{ business_phone }}</a>
             </div>
         </div>
     </div>
 
     <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top" aria-label="Main navigation">
+    <nav class="navbar navbar-expand-lg navbar-light bg-white sticky-top" aria-label="Main navigation">
         <div class="container">
-            <a class="navbar-brand fw-bold d-flex align-items-center" href="{{ url_for('main.index') }}">
-                <img src="{{ url_for('static', filename='images/marshall-auto-logo.svg') }}" alt="Marshall Auto, LLC" class="brand-logo">
+            <a class="navbar-brand d-flex align-items-center" href="{{ url_for('main.index') }}">
+                <img src="{{ url_for('static', filename='images/marshall-auto-logo.svg') }}" alt="Marshall Auto, LLC" class="brand-logo" width="208" height="40">
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
+            <div class="nav-tools order-lg-2">
+                <button type="button" class="nav-search" data-open-search aria-haspopup="dialog" hidden>
+                    <i class="bi bi-search" aria-hidden="true"></i><span>Search</span><span class="visually-hidden"> the inventory</span>
+                </button>
+                <a class="nav-link position-relative d-inline-flex align-items-center justify-content-center px-2" style="min-width:44px;min-height:44px" href="{{ url_for('main.saved_vehicles') }}" aria-label="Saved vehicles">
+                    <i class="bi bi-heart" aria-hidden="true"></i>
+                    <span id="favorites-count-badge" class="badge rounded-pill d-none ms-1">0</span>
+                </a>
+                <a href="tel:{{ phone_digits }}" class="btn btn-primary btn-sm ms-2 d-none d-lg-inline-flex">Call Now</a>
+                <button class="navbar-toggler ms-2" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+            </div>
             <div class="collapse navbar-collapse" id="mainNav">
                 <ul class="navbar-nav ms-auto align-items-lg-center">
                     {% for endpoint, label in [
                         ('main.index', 'Home'), ('main.inventory', 'Inventory'),
                         ('main.coming_soon', 'Coming Soon'), ('main.financing', 'Financing'),
-                        ('main.sell_your_car', 'Sell Your Car'), ('main.service_area', 'Service Area'),
+                        ('main.sell_your_car', 'Sell Your Car'),
                         ('main.about', 'About'), ('main.contact', 'Contact')
                     ] %}
                     {% set is_current = request.endpoint == endpoint %}
                     {% set is_inventory = endpoint == 'main.inventory' and request.endpoint in [
                         'main.vehicle_detail', 'main.vehicle_archive', 'main.inventory_by_city',
-                        'main.inventory_by_make_or_body_city', 'main.inventory_rebuilt_by_city'
+                        'main.inventory_by_make_or_body_city', 'main.inventory_rebuilt_by_city',
+                        'main.inventory_by_model', 'main.inventory_cheap_by_city',
+                        'main.inventory_luxury_by_city', 'main.inventory_certified_by_city'
                     ] %}
-                    <li class="nav-item"><a class="nav-link{% if is_current or is_inventory %} active{% endif %}" href="{{ url_for(endpoint) }}"{% if is_current %} aria-current="page"{% endif %}>{{ label }}</a></li>
+                    {# The logo is the desktop home link; phones keep a labelled one. #}
+                    <li class="nav-item{% if endpoint == 'main.index' %} d-lg-none{% endif %}"><a class="nav-link{% if is_current or is_inventory %} active{% endif %}" href="{{ url_for(endpoint) }}"{% if is_current %} aria-current="page"{% endif %}>{{ label }}</a></li>
                     {% endfor %}
-                    <li class="nav-item">
-                        <a class="nav-link position-relative" href="{{ url_for('main.saved_vehicles') }}" aria-label="Saved vehicles">
-                            <i class="bi bi-heart"></i>
-                            <span id="favorites-count-badge" class="badge rounded-pill bg-danger d-none" style="font-size:0.6rem;vertical-align:top;">0</span>
-                        </a>
-                    </li>
-                    <li class="nav-item ms-lg-3">
-                        <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="btn btn-primary btn-sm">
-                            <i class="bi bi-telephone-fill me-1"></i> Call Now
-                        </a>
-                    </li>
                 </ul>
             </div>
         </div>
     </nav>
+
+    <dialog id="site-search" class="search-dialog" aria-label="Search the inventory">
+        <form class="smart-search" action="{{ url_for('main.inventory') }}" method="get" role="search" data-smart-search="{{ url_for('main.api_search_suggest') }}">
+            <div class="smart-search-field">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" name="q" aria-label="Search cars" placeholder="Try “sedan under $10,000”" autocomplete="off" enterkeyhint="search" maxlength="120">
+                <button class="btn btn-accent" type="submit">Search</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- Compare bar (shown when 1+ vehicles are selected for comparison) -->
     <div id="compare-bar" class="compare-bar d-none">
@@ -310,8 +314,8 @@
         <div class="container">
             <div class="row g-4">
                 <div class="col-lg-4 col-md-6">
-                    <h4 class="fw-bold mb-3"><span class="brand-primary">MARSHALL</span> <span class="brand-secondary">AUTO</span></h4>
-                    <p>{{ (site_setting.get('about_text') or '')[:160] }}...</p>
+                    <p class="h4 fw-bold mb-3"><span class="brand-primary">MARSHALL</span> <span class="brand-secondary">AUTO</span></p>
+                    <p>{{ (site_setting.get('about_text') or '') | truncate(160, False) }}</p>
                     {% if social_links %}
                     <div class="d-flex gap-3 fs-5">
                         {% for network, url in social_links %}
@@ -323,7 +327,7 @@
                     {% endif %}
                 </div>
                 <div class="col-lg-2 col-md-6">
-                    <h5 class="fw-semibold mb-3">Quick Links</h5>
+                    <h2 class="mb-3">Quick Links</h2>
                     <ul class="list-unstyled footer-links">
                         <li><a href="{{ url_for('main.inventory') }}">Inventory</a></li>
                         <li><a href="{{ url_for('main.coming_soon') }}">Coming Soon</a></li>
@@ -336,7 +340,7 @@
                     </ul>
                 </div>
                 <div class="col-lg-3 col-md-6">
-                    <h5 class="fw-semibold mb-3">Business Hours</h5>
+                    <h2 class="mb-3">Business Hours</h2>
                     <ul class="list-unstyled">
                         {% for day, hours in business_hours.items() %}
                         <li class="d-flex justify-content-between"><span>{{ day }}</span> <span>{{ hours }}</span></li>
@@ -344,11 +348,11 @@
                     </ul>
                 </div>
                 <div class="col-lg-3 col-md-6">
-                    <h5 class="fw-semibold mb-3">Contact Us</h5>
-                    <p class="mb-1"><i class="bi bi-geo-alt-fill me-2"></i> {{ business_address }}</p>
-                    <p class="mb-1"><i class="bi bi-telephone-fill me-2"></i> Caleb: <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="text-white text-decoration-none">{{ business_phone }}</a></p>
-                    <p class="mb-1"><i class="bi bi-telephone-fill me-2"></i> Tyler: <a href="tel:{{ config.TYLER_PHONE | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="text-white text-decoration-none">{{ config.TYLER_PHONE }}</a></p>
-                    <p class="mb-1"><i class="bi bi-envelope-fill me-2"></i> <a href="mailto:{{ business_email }}" class="text-white text-decoration-none">{{ business_email }}</a></p>
+                    <h2 class="mb-3">Contact Us</h2>
+                    <p class="mb-1">{{ business_address }}<br>{{ business_city }}, {{ business_state }} {{ business_zip }}</p>
+                    <p class="mb-1">Caleb: <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="text-white text-decoration-none">{{ business_phone }}</a></p>
+                    <p class="mb-1">Tyler: <a href="tel:{{ config.TYLER_PHONE | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="text-white text-decoration-none">{{ config.TYLER_PHONE }}</a></p>
+                    <p class="mb-1"><a href="mailto:{{ business_email }}" class="text-white text-decoration-none">{{ business_email }}</a></p>
                 </div>
             </div>
             <hr class="my-4 border-secondary">
@@ -358,9 +362,9 @@
                 </div>
                 <div class="col-md-6 text-center text-md-end">
                     <small>
-                        <a href="{{ url_for('main.outreach_stop_texts') }}" class="text-white-50 text-decoration-none">Stop inventory texts</a>
+                        <a href="{{ url_for('main.outreach_stop_texts') }}" class="text-white text-decoration-none">Stop inventory texts</a>
                         <span class="text-white-50 mx-2">·</span>
-                        <a href="{{ url_for('main.sitemap') }}" class="text-white-50 text-decoration-none">Sitemap</a>
+                        <a href="{{ url_for('main.sitemap') }}" class="text-white text-decoration-none">Sitemap</a>
                     </small>
                 </div>
             </div>
@@ -525,6 +529,10 @@
     <script src="{{ asset_url('js/chat-widget.js') }}" defer></script>
     <script src="{{ asset_url('js/main.js') }}" defer></script>
     <script src="{{ asset_url('js/engagement-nudge.js') }}" defer></script>
+    {% endif %}
+    <script src="{{ asset_url('js/storefront.js') }}" defer></script>
+    {% if not is_financing_application %}
+    <script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/inventory*"},{"not":{"href_matches":"/*/print"}}]},"eagerness":"moderate"}]}</script>
     {% endif %}
     {% block extra_js %}{% endblock %}
 </body>

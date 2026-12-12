@@ -514,8 +514,37 @@ def profile_setup():
 @admin_bp.route('/dashboard')
 @admin_required
 def dashboard():
+    from app.admin_tools import follow_ups_due, search_health_summary, undecided_holidays
+
+    today = dealership_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    unread_leads = (
+        Lead.query.filter_by(is_spam=False, is_read=False)
+        .order_by(Lead.created_at.asc(), Lead.id.asc())
+        .limit(6).all()
+    )
+    appointments = (
+        TestDrive.query.options(selectinload(TestDrive.vehicle))
+        .filter(
+            TestDrive.status.in_(('requested', 'confirmed')),
+            TestDrive.scheduled_at >= today,
+            TestDrive.scheduled_at < today + timedelta(days=2),
+        )
+        .order_by(TestDrive.scheduled_at.asc(), TestDrive.id.asc()).all()
+    )
+    cars_out = (
+        TestDrive.query.options(selectinload(TestDrive.vehicle)).filter_by(status='out')
+        .order_by(TestDrive.started_at.asc(), TestDrive.id.asc()).limit(6).all()
+    )
+    pending_holds = (
+        VehicleHoldRequest.query.filter_by(status='requested')
+        .order_by(VehicleHoldRequest.created_at.asc(), VehicleHoldRequest.id.asc())
+    )
     return render_template(
         'admin/dashboard.html',
+        now=utcnow(), today=today, unread_leads=unread_leads,
+        follow_ups=follow_ups_due(10), holidays=undecided_holidays(), search_health=search_health_summary(),
+        appointments=appointments, cars_out=cars_out,
+        pending_holds=pending_holds.limit(6).all(), pending_hold_count=pending_holds.count(),
         recent_financing=_financing_application_page(page=1, per_page=5),
         **_dashboard_context(),
     )
@@ -645,9 +674,18 @@ def _dashboard_context():
 
     from app.financials import build_financial_summary
     financials = build_financial_summary()
+    # Same count the Financials page shows for the current month.
+    stats['sold_this_month'] = (financials['current'] or {}).get('units', 0)
+    oldest = (
+        Vehicle.query.options(lazyload('*'))
+        .filter_by(status='available', is_coming_soon=False)
+        .order_by(Vehicle.created_at.asc(), Vehicle.id.asc()).first()
+    )
+    stats['oldest_days_on_lot'] = oldest.days_on_lot if oldest else None
 
     return {
         'stats': stats,
+        'oldest_vehicle': oldest,
         'recent_leads': recent_leads,
         'top_searches': top_searches,
         'most_viewed_vehicles': most_viewed_vehicles,
@@ -3267,23 +3305,42 @@ def outreach_contact_toggle_email(id):
 @admin_bp.route('/leads')
 @login_required
 def leads():
-    pagination, view = _lead_page()
+    from app.admin_tools import lead_list_filters, staff_choices
+
+    filters = lead_list_filters(request.args)
+    pagination, view = _lead_page(filters)
+    stage_counts = dict(
+        db.session.query(Lead.stage, func.count(Lead.id))
+        .filter(Lead.is_spam.is_(False)).group_by(Lead.stage).all()
+    )
+    link_args = {key: value for key, value in filters.items() if value}
+    if view == 'spam':
+        link_args['view'] = 'spam'
     return render_template(
         'admin/leads.html',
         pagination=pagination,
         view=view,
+        filters=filters,
+        link_args=link_args,
+        stages=Lead.STAGES,
+        stage_counts=stage_counts,
+        staff=staff_choices(),
         spam_count=Lead.query.filter(Lead.is_spam.is_(True)).count(),
         inbox_count=Lead.query.filter(Lead.is_spam.is_(False)).count(),
     )
 
 
-def _lead_page():
+def _lead_page(filters=None):
+    """One page of leads. ``filters`` (web list only) also puts overdue follow-ups first."""
     page = request.args.get('page', 1, type=int)
     view = 'spam' if request.args.get('view') == 'spam' else 'inbox'
     query = Lead.query.filter(Lead.is_spam.is_(view == 'spam'))
     lead_id = request.args.get('lead_id', type=int)
     if lead_id is not None:
         query = query.filter(Lead.id == lead_id)
+    if filters is not None:
+        from app.admin_tools import apply_lead_filters
+        query = apply_lead_filters(query, filters)
     pagination = query.order_by(Lead.created_at.desc()).paginate(
         page=page, per_page=25, error_out=False)
     return pagination, view
@@ -3308,6 +3365,10 @@ def mobile_leads():
 
 
 def _leads_redirect():
+    # Return to the same filtered list; ``next`` is only followed within the site.
+    next_page = request.form.get('next')
+    if is_safe_redirect(next_page):
+        return redirect(next_page)
     view = request.form.get('view') or request.args.get('view')
     return redirect(url_for('admin.leads', view='spam' if view == 'spam' else None))
 

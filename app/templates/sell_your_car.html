@@ -3,144 +3,109 @@
 {% block meta_title %}{{ meta_title }}{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="bg-light-brand py-5">
+<section class="page-head">
     <div class="container">
-        <h1 class="fw-bold">Sell Your Car</h1>
-        <p class="text-muted mb-0">Get a fair cash offer in minutes. Fast, easy, and hassle-free.</p>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Sell Your Car</li>
+            </ol>
+        </nav>
+        <h1>Sell Your Car</h1>
+        <p>Tell us about your vehicle and we will get back to you about an offer or a trade-in.</p>
     </div>
 </section>
 
-<section class="section-padding">
-    <div class="container">
-        <div class="row g-5 align-items-center">
-            <div class="col-lg-6">
-                <h2 class="section-title">We Buy Cars, Trucks & SUVs</h2>
-                <p class="text-muted">Whether you're trading in for a vehicle on our lot or just need cash for your car, Marshall Auto LLC makes selling simple. We'll appraise your vehicle fairly and handle all the paperwork.</p>
-                <div class="row g-4 mt-2">
-                    <div class="col-md-6">
-                        <div class="d-flex">
-                            <div class="feature-icon me-3" style="margin-bottom: 0;"><i class="bi bi-cash-stack"></i></div>
-                            <div>
-                                <h5 class="fw-bold">Fair Offers</h5>
-                                <p class="text-muted small mb-0">Market-based pricing with no low-ball tactics.</p>
-                            </div>
-                        </div>
+<section class="page-body">
+    <div class="container page-cols page-cols-even">
+        <div>
+            <h2>Request a free appraisal</h2>
+            <form action="{{ url_for('main.contact_submit_ajax') }}" method="POST" data-ajax>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="source" value="sell-your-car">
+                <div class="mb-3">
+                    <label class="form-label" for="sell-name">Your Name *</label>
+                    <input type="text" id="sell-name" name="name" class="form-control" autocomplete="name" required>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="sell-email">Email *</label>
+                        <input type="email" id="sell-email" name="email" class="form-control" autocomplete="email" inputmode="email" required>
                     </div>
-                    <div class="col-md-6">
-                        <div class="d-flex">
-                            <div class="feature-icon me-3" style="margin-bottom: 0;"><i class="bi bi-lightning-charge"></i></div>
-                            <div>
-                                <h5 class="fw-bold">Fast Payment</h5>
-                                <p class="text-muted small mb-0">Get paid quickly once the deal is done.</p>
-                            </div>
-                        </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="sell-phone">Phone</label>
+                        <input type="tel" id="sell-phone" name="phone" class="form-control" autocomplete="tel" inputmode="tel">
                     </div>
-                    <div class="col-md-6">
-                        <div class="d-flex">
-                            <div class="feature-icon me-3" style="margin-bottom: 0;"><i class="bi bi-file-earmark-text"></i></div>
-                            <div>
-                                <h5 class="fw-bold">We Handle Paperwork</h5>
-                                <p class="text-muted small mb-0">Title transfer and documentation made easy.</p>
-                            </div>
-                        </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="sell-year">Vehicle Year</label>
+                        <input type="number" id="sell-year" name="year" class="form-control" inputmode="numeric" min="1900" max="2100">
                     </div>
-                    <div class="col-md-6">
-                        <div class="d-flex">
-                            <div class="feature-icon me-3" style="margin-bottom: 0;"><i class="bi bi-car-front"></i></div>
-                            <div>
-                                <h5 class="fw-bold">Any Condition</h5>
-                                <p class="text-muted small mb-0">We buy running and non-running vehicles.</p>
-                            </div>
-                        </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="sell-model">Make &amp; Model</label>
+                        <input type="text" id="sell-model" name="vehicle_model" class="form-control" autocomplete="off">
                     </div>
                 </div>
-                <div class="mt-4">
-                    <p class="text-muted">Thinking about trading up? <a href="{{ url_for('main.inventory') }}" class="fw-semibold">Browse our current inventory</a> to find your next vehicle.</p>
+                <div class="mb-3">
+                    <label class="form-label" for="sell-message">Mileage &amp; Condition</label>
+                    <textarea id="sell-message" name="message" class="form-control" rows="4" placeholder="Mileage, title status, damage, and anything that needs repair"></textarea>
                 </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="card border-0 shadow p-4">
-                    <h4 class="fw-bold mb-3">Request a Free Appraisal</h4>
-                    <form action="{{ url_for('main.contact_submit_ajax') }}" method="POST" data-ajax>
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="source" value="sell-your-car">
-                        <div class="mb-3">
-                            <label class="form-label">Your Name *</label>
-                            <input type="text" name="name" class="form-control" autocomplete="name" required>
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-6">
-                                <label class="form-label">Email *</label>
-                                <input type="email" name="email" class="form-control" autocomplete="email" inputmode="email" required>
-                            </div>
-                            <div class="col-6">
-                                <label class="form-label">Phone</label>
-                                <input type="tel" name="phone" class="form-control" autocomplete="tel" inputmode="tel">
-                            </div>
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-6">
-                                <label class="form-label">Vehicle Year</label>
-                                <input type="number" name="year" class="form-control" inputmode="numeric" min="1900" max="2100">
-                            </div>
-                            <div class="col-6">
-                                <label class="form-label">Make & Model</label>
-                                <input type="text" name="vehicle_model" class="form-control" autocomplete="off">
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Mileage & Condition</label>
-                            <textarea name="message" class="form-control" rows="3" placeholder="Tell us about your vehicle..."></textarea>
-                        </div>
-                        <button type="submit" class="btn btn-primary w-100">Get My Offer</button>
-                    </form>
-                </div>
-            </div>
+                <button type="submit" class="btn btn-accent btn-lg">Request My Offer</button>
+            </form>
+        </div>
+        <div>
+            <h2>We buy cars, trucks, and SUVs</h2>
+            <ul class="fact-list">
+                <li><h3>Sell it or trade it in</h3><p>You do not have to buy from us. If you are trading up, <a href="{{ url_for('main.inventory') }}">browse our current inventory</a> and put your car's value toward the next one.</p></li>
+                <li><h3>Any condition</h3><p>We buy running and non-running vehicles.</p></li>
+                <li><h3>What you will need</h3><p>The vehicle title, a valid ID, and lien payoff information if there is a loan on it.</p></li>
+                <li><h3>Title transfer</h3><p>We handle the title transfer paperwork with you.</p></li>
+            </ul>
         </div>
     </div>
 </section>
 
-<section class="section-padding bg-light-brand">
+<section class="section-padding bg-light-brand" aria-labelledby="estimate-title">
     <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-lg-8">
-                <div class="card border-0 shadow p-4 p-md-5">
-                    <h2 class="section-title text-center mb-2">Get an Instant Trade-In Estimate</h2>
-                    <p class="text-muted text-center mb-4">A quick ballpark range based on year, mileage, and condition. Not an official offer — submit the form above for a precise, no-obligation quote.</p>
-                    <form id="trade-in-estimator" class="row g-3">
-                        <div class="col-md-4">
-                            <label class="form-label" for="ti-year">Vehicle Year *</label>
-                            <input type="number" id="ti-year" class="form-control" inputmode="numeric" min="1990" max="2100" placeholder="e.g. 2018" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label" for="ti-mileage">Mileage *</label>
-                            <input type="number" id="ti-mileage" class="form-control" inputmode="numeric" min="0" placeholder="e.g. 60000" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label" for="ti-condition">Condition</label>
-                            <select id="ti-condition" class="form-select">
-                                <option value="1.1">Excellent</option>
-                                <option value="1.0" selected>Good</option>
-                                <option value="0.85">Fair</option>
-                                <option value="0.65">Poor / Not Running</option>
-                            </select>
-                        </div>
-                        <div class="col-12">
-                            <button type="submit" class="btn btn-primary w-100">Get Estimate</button>
-                        </div>
-                    </form>
-                    <div id="ti-result" class="mt-4 text-center d-none">
-                        <p class="text-muted mb-1">Estimated Trade-In Range</p>
-                        <p class="display-6 fw-bold text-primary mb-1" id="ti-range"></p>
-                        <p class="small text-muted mb-3">This is a rough self-estimate only, not an official offer. Actual value depends on inspection, market demand, and vehicle history.</p>
-                        <a href="#" id="ti-cta" class="btn btn-outline-primary">Get My Exact Offer</a>
-                    </div>
+        <div class="form-page">
+            <h2 id="estimate-title">Rough trade-in estimate</h2>
+            <p class="prose mb-4">A quick ballpark from year, mileage, and condition only. It does not account for make or model, and it is not an offer. Use the form above for an actual appraisal.</p>
+            <form id="trade-in-estimator" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label" for="ti-year">Vehicle Year *</label>
+                    <input type="number" id="ti-year" class="form-control" inputmode="numeric" min="1990" max="2100" placeholder="e.g. 2018" required>
                 </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="ti-mileage">Mileage *</label>
+                    <input type="number" id="ti-mileage" class="form-control" inputmode="numeric" min="0" placeholder="e.g. 60000" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="ti-condition">Condition</label>
+                    <select id="ti-condition" class="form-select">
+                        <option value="1.1">Excellent</option>
+                        <option value="1.0" selected>Good</option>
+                        <option value="0.85">Fair</option>
+                        <option value="0.65">Poor / Not Running</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">Get Estimate</button>
+                </div>
+            </form>
+            <div id="ti-result" class="mt-4 d-none" role="status">
+                <p class="mb-1">Estimated trade-in range</p>
+                <p class="estimate-range" id="ti-range"></p>
+                <p class="fine-print">This is a rough self-estimate only, not an official offer. Actual value depends on inspection, market demand, and vehicle history.</p>
+                <a href="#" id="ti-cta" class="btn btn-outline-primary">Request an actual offer</a>
             </div>
         </div>
     </div>
 </section>
+{% include "_faqs.html" %}
 {% include "_buyer_guides.html" %}
 {% endblock %}
 

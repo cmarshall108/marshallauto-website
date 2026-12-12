@@ -3,82 +3,89 @@
 {% block meta_title %}{{ meta_title }}{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="bg-light-brand py-5">
+{% set full_address = business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip %}
+{% set phone_digits = business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') %}
+<section class="page-head">
     <div class="container">
-        <h1 class="fw-bold mb-2">Used Car Dealer Serving Central North Carolina</h1>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Service Area</li>
             </ol>
         </nav>
+        <h1>Used Car Dealer Serving Central North Carolina</h1>
+        <p>Our only lot is at {{ full_address }}. Here is roughly how far it is from nearby towns.</p>
     </div>
 </section>
 
+<section class="page-body">
+    <div class="container page-cols page-cols-main">
+        <div>
+            <h2 id="area-distances">Distance and directions</h2>
+            <table class="area-table" aria-labelledby="area-distances">
+                <thead>
+                    <tr><th scope="col">Coming from</th><th scope="col">Straight-line distance</th><th scope="col">Directions</th></tr>
+                </thead>
+                <tbody>
+                    {% for city, state in areas %}
+                    {% set miles = area_distances.get(city) %}
+                    <tr>
+                        <th scope="row"><a href="{{ url_for('main.inventory_by_city', city=city.lower().replace(' ', '-'), state=state.lower()) }}">{{ city }}, {{ state }}</a></th>
+                        <td>{% if miles is not none %}About {{ miles }} miles{% elif city == business_city %}Our lot is here{% else %}Not listed{% endif %}</td>
+                        <td><a href="https://www.google.com/maps/dir/?api=1&amp;origin={{ (city ~ ', ' ~ state) | urlencode }}&amp;destination={{ full_address | urlencode }}" target="_blank" rel="noopener">Directions<span class="visually-hidden"> from {{ city }}</span></a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p class="fine-print mt-3 mb-0">Distances are approximate and measured in a straight line, so the drive is longer. Directions open in Google Maps.</p>
+        </div>
+        <div>
+            <h2>Before you drive over</h2>
+            <p>Call <a href="tel:{{ phone_digits }}">{{ business_phone }}</a> with the stock number or VIN to confirm the vehicle is still available{% if open_status %}. {{ open_status.label }}{% endif %}.</p>
+            <div class="page-actions mb-4">
+                <a href="{{ url_for('main.inventory') }}" class="btn btn-accent">View All Inventory</a>
+                <a href="{{ url_for('main.contact') }}" class="btn btn-outline-primary">Contact us</a>
+            </div>
+            <ul class="fact-list">
+                <li><h3>Out-the-door pricing</h3><p>We do not add dealer, documentation, or other extra fees.</p></li>
+                <li><h3>Title status on every listing</h3><p>We sell clean title and <a href="{{ url_for('main.inventory', title_status='rebuilt') }}">rebuilt title vehicles</a>.</p></li>
+                <li><h3>History reports</h3><p>CarFax reports are available on qualifying vehicles.</p></li>
+                <li><h3>Trade-ins welcome</h3><p><a href="{{ url_for('main.sell_your_car') }}">Tell us about your car</a> before you come.</p></li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+{% if service_faqs %}
+<section class="section-padding bg-light-brand" aria-labelledby="area-faqs">
+    <div class="container">
+        <h2 id="area-faqs" class="mb-4">Questions from out-of-town buyers</h2>
+        <div class="fact-list prose">
+            {% for question, answer in service_faqs %}
+            <div><h3>{{ question }}</h3><p>{{ answer }}</p></div>
+            {% endfor %}
+        </div>
+        <p class="mt-4 mb-0"><a href="{{ url_for('main.financing') }}">Review financing options</a></p>
+    </div>
+</section>
+{% endif %}
+
+{% for city, links in area_inventory_links.items() if links %}
 <section class="section-padding">
     <div class="container">
-        <div class="row g-5">
-            <div class="col-lg-8">
-                <h2 class="section-title">Quality Used Cars Near You</h2>
-                <p class="lead text-muted">{{ business_name }} is located in {{ business_city }}, {{ business_state }} and proudly serves drivers across central North Carolina. We offer clean title and rebuilt title vehicles, financing through Lendmark Financial Services, and trade-ins. Apply securely online for an available vehicle in our inventory.</p>
-                <p class="text-muted">Whether you are shopping for a fuel-efficient commuter, a family SUV, or a rugged truck, our inventory is updated regularly. Browse by city below to find vehicles near you.</p>
-
-                <div class="row g-4 mt-2">
-                    {% for city, state in areas %}
-                    <div class="col-md-4">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body">
-                                <h5 class="card-title fw-bold">{{ city }}, {{ state }}</h5>
-                                <p class="card-text text-muted small">Shopping from {{ city }}? See our inventory at {{ business_address }} in {{ business_city }}.</p>
-                                <a href="{{ url_for('main.inventory_by_city', city=city.lower().replace(' ', '-'), state=state.lower()) }}" class="btn btn-sm btn-primary">Browse Inventory</a>
-                                <p class="small mt-3 mb-0"><a href="https://www.google.com/maps/dir/?api=1&amp;origin={{ (city ~ ', ' ~ state) | urlencode }}&amp;destination={{ (business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode }}" target="_blank" rel="noopener">Directions from {{ city }}</a></p>
-                                {% if area_inventory_links.get(city) %}
-                                <ul class="list-unstyled small mt-3 mb-0">
-                                    {% for link in area_inventory_links[city] %}
-                                    <li class="mb-1"><a href="{{ link.url }}">{{ link.label }}</a></li>
-                                    {% endfor %}
-                                </ul>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-            <div class="col-lg-4">
-                <div class="card border-0 shadow p-4 mb-4">
-                    <h5 class="fw-bold mb-3">Visit Our Dealership</h5>
-                    <p class="mb-1"><i class="bi bi-geo-alt-fill me-2 text-primary"></i> {{ business_address }}, {{ business_city }}, {{ business_state }} {{ business_zip }}</p>
-                    <p class="mb-1"><i class="bi bi-telephone-fill me-2 text-primary"></i> <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a></p>
-                    <p class="mb-3"><i class="bi bi-envelope-fill me-2 text-primary"></i> <a href="mailto:{{ business_email }}">{{ business_email }}</a></p>
-                    <a href="{{ url_for('main.inventory') }}" class="btn btn-primary w-100 mb-2">View All Inventory</a>
-                    <a href="{{ url_for('main.financing') }}" class="btn btn-outline-primary w-100">Review Financing Options</a>
-                </div>
-
-                <div class="card border-0 shadow p-4">
-                    <h5 class="fw-bold mb-3">Why Buy From Us?</h5>
-                    <ul class="list-unstyled mb-0">
-                        <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Huge discounts on rebuilt titles</li>
-                        <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Clean and rebuilt title inventory</li>
-                        <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Financing available through Lendmark Financial Services</li>
-                        <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Trade-ins welcome</li>
-                        <li class="mb-0"><i class="bi bi-check-circle-fill text-success me-2"></i> CarFax reports available</li>
-                    </ul>
-                </div>
-            </div>
-        </div>
+        <h2 class="mb-3">What we have in {{ city }} now</h2>
+        <ul class="link-columns">
+            {% for link in links %}
+            <li><a href="{{ link.url }}">{{ link.label }}</a></li>
+            {% endfor %}
+        </ul>
     </div>
 </section>
-
-<section class="section-padding bg-light-brand">
-    <div class="container">
-        <div class="text-center mb-5">
-            <h2 class="section-title">Rebuilt Title Specialists</h2>
-            <p class="section-subtitle mx-auto">Save thousands on rebuilt title vehicles that have been fully inspected and reconditioned. We serve customers throughout central NC.</p>
-            <a href="{{ url_for('main.inventory', title_status='rebuilt') }}" class="btn btn-primary btn-lg mt-3">Shop Rebuilt Title Inventory</a>
-        </div>
-    </div>
-</section>
+{% endfor %}
 {% include "_buyer_guides.html" %}
 {% endblock %}

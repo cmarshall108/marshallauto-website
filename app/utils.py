@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import math
 import re
 import secrets
 import shutil
@@ -9,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import warnings
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
@@ -64,19 +65,67 @@ def dealership_today() -> date:
     return datetime.now(DEALERSHIP_TIMEZONE).date()
 
 
-def business_hours(now=None):
-    """Return configured Sanford hours with the seasonal closing time applied."""
-    hours = current_app.config.get('BUSINESS_HOURS') or {}
+WEEKDAY_NAMES = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
+HOURS_WEEKLY_KEY = 'business_hours_weekly'
+HOURS_EXCEPTIONS_KEY = 'business_hours_exceptions'
+
+
+def saved_business_hours():
+    """Hours staff saved in Admin, as {'weekly': dict or None, 'exceptions': {iso date: dict}}.
+
+    Read from the database each time, not the SiteSetting process cache: a closure
+    must reach every web worker at once. Nothing saved means config applies.
+    """
+    raw = {}
+    try:
+        from app import db
+        from app.models import SiteSetting
+        with db.session.no_autoflush:
+            raw = dict(
+                db.session.query(SiteSetting.key, SiteSetting.value)
+                .filter(SiteSetting.key.in_((HOURS_WEEKLY_KEY, HOURS_EXCEPTIONS_KEY))).all()
+            )
+    except Exception:  # error pages still need hours when the database is down
+        current_app.logger.debug('Saved hours unavailable; using configured hours.')
+
+    def load(key):
+        try:
+            value = json.loads(raw.get(key) or '{}')
+        except ValueError:
+            current_app.logger.error('Ignoring unreadable setting %s.', key)
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    weekly = load(HOURS_WEEKLY_KEY)
+    return {
+        'weekly': weekly if isinstance(weekly.get('days'), dict) else None,
+        'exceptions': {
+            day: item for day, item in load(HOURS_EXCEPTIONS_KEY).items() if isinstance(item, dict)
+        },
+    }
+
+
+def _dealership_local(now=None):
     local_now = now or datetime.now(DEALERSHIP_TIMEZONE)
     if local_now.tzinfo is None:
-        local_now = local_now.replace(tzinfo=DEALERSHIP_TIMEZONE)
+        return local_now.replace(tzinfo=DEALERSHIP_TIMEZONE)
+    return local_now.astimezone(DEALERSHIP_TIMEZONE)
+
+
+def weekly_hours(now=None, saved=None):
+    """Regular hours by weekday with the seasonal closing time applied, ignoring exceptions."""
+    weekly = (saved or saved_business_hours())['weekly']
+    if weekly:
+        hours = {day: weekly['days'].get(day) or 'Closed' for day in WEEKDAY_NAMES}
+        standard_close = weekly.get('standard_close')
+        daylight_close = weekly.get('daylight_close')
     else:
-        local_now = local_now.astimezone(DEALERSHIP_TIMEZONE)
-    if not local_now.dst():
+        hours = current_app.config.get('BUSINESS_HOURS') or {}
+        standard_close = current_app.config.get('BUSINESS_HOURS_STANDARD_CLOSE', '5:30 PM')
+        daylight_close = current_app.config.get('BUSINESS_HOURS_DAYLIGHT_CLOSE', '6:30 PM')
+    if not _dealership_local(now).dst() or not standard_close or not daylight_close:
         return dict(hours)
 
-    standard_close = current_app.config.get('BUSINESS_HOURS_STANDARD_CLOSE', '5:30 PM')
-    daylight_close = current_app.config.get('BUSINESS_HOURS_DAYLIGHT_CLOSE', '6:30 PM')
     adjusted = {}
     for day, value in hours.items():
         opening, separator, closing = value.rpartition('-') if isinstance(value, str) else ('', '', '')
@@ -85,6 +134,91 @@ def business_hours(now=None):
         else:
             adjusted[day] = value
     return adjusted
+
+
+def hours_for_date(day, saved=None):
+    """Hours text for one calendar date, with any closure or special hours applied."""
+    saved = saved or saved_business_hours()
+    exception = saved['exceptions'].get(day.isoformat()) or {}
+    if exception.get('kind') == 'closed':
+        return 'Closed'
+    if exception.get('kind') == 'special' and exception.get('hours'):
+        return exception['hours']
+    # Noon avoids the DST changeover hour when choosing seasonal hours.
+    noon = datetime(day.year, day.month, day.day, 12, tzinfo=DEALERSHIP_TIMEZONE)
+    return weekly_hours(noon, saved).get(WEEKDAY_NAMES[day.weekday()])
+
+
+def business_hours(now=None):
+    """Sanford hours by weekday for display.
+
+    A closure or special hours within the next seven days replaces that weekday's
+    usual line, with its date so nobody reads it as the regular schedule.
+    """
+    saved = saved_business_hours()
+    hours = weekly_hours(now, saved)
+    if saved['exceptions']:
+        today = _dealership_local(now).date()
+        for offset in range(7):
+            day = today + timedelta(days=offset)
+            exception = saved['exceptions'].get(day.isoformat()) or {}
+            if exception.get('kind') not in ('closed', 'special'):
+                continue
+            note = f" ({exception['note']})" if exception.get('note') else ''
+            hours[WEEKDAY_NAMES[day.weekday()]] = (
+                f"{hours_for_date(day, saved)}, {day.strftime('%b')} {day.day}{note}"
+            )
+    return hours
+
+
+def dealership_open_status(now=None):
+    """{'is_open', 'label'} from the posted hours, or None when they are unclear.
+
+    Anything other than a plain range or "Closed" (for example "By appointment")
+    yields None, so the site never says open without knowing it. Closures and
+    special hours saved in Admin are applied.
+    """
+    local_now = _dealership_local(now)
+    saved = saved_business_hours()
+    # A week finds the next opening unless saved closures push it further out.
+    for offset in range(60 if saved['exceptions'] else 8):
+        day = local_now.date() + timedelta(days=offset)
+        value = hours_for_date(day, saved)
+        if not isinstance(value, str) or not value.strip():
+            return None
+        if value.strip().lower() == 'closed':
+            continue
+        parsed = _parse_hours_range(value)
+        if not parsed or parsed[0] >= parsed[1]:
+            return None
+        opens, closes = (datetime.strptime(part, '%H:%M').time() for part in parsed)
+        if offset == 0:
+            if opens <= local_now.time() < closes:
+                return {'is_open': True, 'label': f'Open until {_clock(closes)}'}
+            if local_now.time() >= closes:
+                continue
+        when = 'today' if offset == 0 else 'tomorrow' if offset == 1 else WEEKDAY_NAMES[day.weekday()]
+        if offset > 7:
+            when = f"{when}, {day.strftime('%B')} {day.day}"
+        return {'is_open': False, 'label': f'Opens {when} at {_clock(opens)}'}
+    return None
+
+
+def _clock(value):
+    return value.strftime('%I:%M %p').lstrip('0')
+
+
+def straight_line_miles(start, end):
+    """Great-circle miles between two (latitude, longitude) pairs, or None."""
+    try:
+        lat1, lon1, lat2, lon2 = (math.radians(float(v)) for v in (*start, *end))
+    except (TypeError, ValueError):
+        return None
+    half = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 3958.8 * 2 * math.asin(math.sqrt(half))
 
 
 def to_dealership_time(value):
@@ -1179,7 +1313,7 @@ def _parse_hours_range(hours_str):
 
 
 def _opening_hours_spec(now=None):
-    hours = business_hours(now)
+    hours = weekly_hours(now)
     specs = []
     for day, value in hours.items():
         parsed = _parse_hours_range(value)
@@ -1191,6 +1325,29 @@ def _opening_hours_spec(now=None):
             "dayOfWeek": day,
             "opens": opens,
             "closes": closes,
+        })
+    return specs
+
+
+def _special_hours_spec(now=None):
+    """Upcoming closures and special hours; schema.org marks a closed day as 00:00 to 00:00."""
+    saved = saved_business_hours()
+    today = _dealership_local(now).date().isoformat()
+    specs = []
+    for day, exception in sorted(saved['exceptions'].items()):
+        if day < today or exception.get('kind') not in ('closed', 'special'):
+            continue
+        opens_closes = ('00:00', '00:00')
+        if exception['kind'] == 'special':
+            opens_closes = _parse_hours_range(exception.get('hours'))
+            if not opens_closes:
+                continue
+        specs.append({
+            "@type": "OpeningHoursSpecification",
+            "validFrom": day,
+            "validThrough": day,
+            "opens": opens_closes[0],
+            "closes": opens_closes[1],
         })
     return specs
 
@@ -1273,6 +1430,9 @@ def structured_data_local_business():
     }
     if google_business_url:
         data["hasMap"] = google_business_url
+    special_hours = _special_hours_spec()
+    if special_hours:
+        data["specialOpeningHoursSpecification"] = special_hours
     return data
 
 
@@ -1340,7 +1500,8 @@ def structured_data_item_list(vehicles, name, list_url=None):
             "position": idx,
             "url": f"{site}/inventory/{vehicle.slug}",
             "item": {
-                "@type": "Car",
+                "@type": ["Product", "Car"],
+                "@id": f"{site}/inventory/{vehicle.slug}#vehicle",
                 "name": vehicle.title,
                 "url": f"{site}/inventory/{vehicle.slug}",
                 "image": image_url,
@@ -1439,128 +1600,84 @@ def structured_data_vehicle(vehicle):
         if image.absolute_url not in images:
             images.append(image.absolute_url)
 
-    condition_map = {
-        'used': 'https://schema.org/UsedCondition',
-        'certified': 'https://schema.org/CertifiedPreOwnedCondition',
-        'rebuilt': 'https://schema.org/DamagedCondition',
-    }
+    site = current_app.config['SITE_URL'].rstrip('/')
+    url = f"{site}/inventory/{vehicle.slug}"
     title_status = (vehicle.title_status or 'clean').lower()
-    if title_status in ('rebuilt', 'salvage'):
-        item_condition = 'https://schema.org/DamagedCondition'
-    else:
-        item_condition = condition_map.get(vehicle.condition, 'https://schema.org/UsedCondition')
-
     offer = {
         "@type": "Offer",
         "priceCurrency": "USD",
         "price": str(vehicle.display_price),
-        "itemCondition": item_condition,
+        "itemCondition": (
+            'https://schema.org/DamagedCondition' if title_status in ('rebuilt', 'salvage')
+            else 'https://schema.org/UsedCondition'
+        ),
         "availability": (
             "https://schema.org/InStock" if vehicle.status == 'available'
             else "https://schema.org/SoldOut" if vehicle.status == 'sold'
             else "https://schema.org/OutOfStock"
         ),
-        "url": f"{current_app.config['SITE_URL']}/inventory/{vehicle.slug}",
+        "url": url,
         "seller": {
             "@type": "AutoDealer",
-            "name": current_app.config['BUSINESS_NAME']
+            "@id": f"{site}/#dealership",
+            "name": current_app.config['BUSINESS_NAME'],
         },
-        "businessFunction": "http://purl.org/goodrelations/v1#Sell"
+        "businessFunction": "http://purl.org/goodrelations/v1#Sell",
     }
+    if vehicle.status == 'sold':
+        # The sold page no longer shows a price, so the markup must not either.
+        del offer['price'], offer['priceCurrency']
 
     data = {
         "@context": "https://schema.org",
-        "@type": "Car",
-        "@id": f"{current_app.config['SITE_URL'].rstrip('/')}/inventory/{vehicle.slug}#vehicle",
+        # Product is only claimed while there is a priced, buyable offer behind it.
+        "@type": ["Product", "Car"] if vehicle.status == 'available' else "Car",
+        "@id": f"{url}#vehicle",
         "name": vehicle.title,
         "image": images[:8],
         "description": vehicle.description or vehicle.seo_description or f"{vehicle.title} {'for sale' if vehicle.status == 'available' else 'archived listing'} at {current_app.config['BUSINESS_NAME']}",
         "sku": vehicle.stock_number or str(vehicle.id),
-        "brand": {
-            "@type": "Brand",
-            "name": vehicle.make
-        },
-        "manufacturer": {
-            "@type": "Organization",
-            "name": vehicle.make
-        },
+        "brand": {"@type": "Brand", "name": vehicle.make},
+        "manufacturer": {"@type": "Organization", "name": vehicle.make},
         "model": vehicle.model,
+        "vehicleConfiguration": vehicle.trim,
         "vehicleModelDate": str(vehicle.year),
+        "vehicleIdentificationNumber": vehicle.vin,
         "mileageFromOdometer": {
             "@type": "QuantitativeValue",
             "value": vehicle.mileage,
-            "unitCode": "SMI"
+            "unitCode": "SMI",
         },
         "offers": offer,
-        "color": vehicle.exterior_color or '',
-        "vehicleInteriorColor": vehicle.interior_color or '',
-        "fuelType": vehicle.fuel_type or '',
-        "vehicleTransmission": vehicle.transmission or '',
-        "driveWheelConfiguration": vehicle.drivetrain or '',
-        "bodyType": vehicle.body_style or '',
-        "url": f"{current_app.config['SITE_URL']}/inventory/{vehicle.slug}",
-        "datePosted": (
-            to_dealership_time(vehicle.created_at).strftime('%Y-%m-%d')
-            if vehicle.created_at else None
-        ),
-        "areaServed": {
-            "@type": "City",
-            "name": current_app.config['BUSINESS_CITY'],
-            "containedInPlace": {
-                "@type": "State",
-                "name": current_app.config['BUSINESS_STATE']
-            }
-        }
+        "color": vehicle.exterior_color,
+        "vehicleInteriorColor": vehicle.interior_color,
+        "fuelType": vehicle.fuel_type,
+        "vehicleTransmission": vehicle.transmission,
+        "driveWheelConfiguration": vehicle.drivetrain,
+        "bodyType": vehicle.body_style,
+        "numberOfDoors": vehicle.doors,
+        "vehicleSeatingCapacity": vehicle.passenger_capacity,
+        "url": url,
     }
-    
-    # Add price tier category for SEO keyword signaling
-    def get_price_tier_for_schema(price):
-        if price < 15000:
-            return "Affordable"
-        elif price < 30000:
-            return "Mid-range"
-        else:
-            return "Premium"
-    
-    data['priceCategory'] = get_price_tier_for_schema(vehicle.display_price)
-    
-    # Add affordability and condition keywords as PropertyValue
-    keyword_props = []
-    price_tier = get_price_tier_for_schema(vehicle.display_price)
-    if price_tier == "Affordable":
-        keyword_props.append({
-            '@type': 'PropertyValue',
-            'name': 'affordability',
-            'value': 'affordable'
-        })
-    elif price_tier == "Premium":
-        keyword_props.append({
-            '@type': 'PropertyValue',
-            'name': 'affordability',
-            'value': 'luxury'
-        })
-    
-    # Add condition keywords
+    if vehicle.mpg_combined:
+        data['fuelEfficiency'] = {
+            "@type": "QuantitativeValue",
+            "name": "Combined",
+            "value": vehicle.mpg_combined,
+            "unitText": "mpg",
+        }
+
+    # Facts with no dedicated schema.org property.
+    properties = [{
+        '@type': 'PropertyValue',
+        'name': 'Title status',
+        'value': title_status.replace('_', ' ').capitalize(),
+    }]
     if vehicle.condition == 'certified':
-        keyword_props.append({
-            '@type': 'PropertyValue',
-            'name': 'certification',
-            'value': 'certified pre-owned'
+        properties.append({
+            '@type': 'PropertyValue', 'name': 'Certification', 'value': 'Certified pre-owned',
         })
-    
-    if vehicle.title_status == 'rebuilt':
-        keyword_props.append({
-            '@type': 'PropertyValue',
-            'name': 'title',
-            'value': 'rebuilt title'
-        })
-    
-    if keyword_props:
-        data['additionalProperty'] = keyword_props
-    
-    if vehicle.vin:
-        data['vehicleIdentificationNumber'] = vehicle.vin
-        data['mpn'] = vehicle.vin
+
     if vehicle.engine:
         data['vehicleEngine'] = {
             "@type": "EngineSpecification",
@@ -1606,7 +1723,6 @@ def structured_data_vehicle(vehicle):
     except Exception:
         ratings = None
     if ratings:
-        props = []
         mapping = (
             ('NHTSA overall safety rating', ratings.get('OverallStars') or ratings.get('OverallRating')),
             ('NHTSA frontal crash rating', ratings.get('FrontStars') or ratings.get('OverallFrontCrashRating')),
@@ -1616,23 +1732,23 @@ def structured_data_vehicle(vehicle):
         for name, value in mapping:
             if value in (None, ''):
                 continue
-            props.append({
+            properties.append({
                 '@type': 'PropertyValue',
                 'name': name,
                 'value': f'{value}/5' if isinstance(value, int) else str(value),
             })
         if ratings.get('VehicleDescription'):
-            props.append({
+            properties.append({
                 '@type': 'PropertyValue',
                 'name': 'NHTSA rated configuration',
                 'value': ratings['VehicleDescription'],
             })
-        if props:
-            data['additionalProperty'] = props
         blurb = nhtsa_safety_seo_blurb(vehicle)
         if blurb and not vehicle.seo_description:
             base = data.get('description') or ''
             data['description'] = f'{base} {blurb}'.strip()
+
+    data['additionalProperty'] = properties
 
     # Drop empty/None values for cleaner JSON-LD
     return {k: v for k, v in data.items() if v not in (None, '', [])}

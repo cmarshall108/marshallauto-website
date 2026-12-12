@@ -1,0 +1,13 @@
+{# Visible text for the FAQ structured data. Expects `faqs`: (question, answer) pairs. #}
+{% if faqs %}
+<section class="section-padding bg-light-brand" aria-labelledby="page-faqs">
+    <div class="container">
+        <h2 id="page-faqs" class="mb-4">Frequently Asked Questions</h2>
+        <div class="fact-list prose">
+            {% for question, answer in faqs %}
+            <div><h3>{{ question }}</h3><p>{{ answer }}</p></div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}

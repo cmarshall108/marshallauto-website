@@ -176,6 +176,7 @@ def create_app(config_class=None):
         return None
 
     from app.admin import admin_bp
+    from app import admin_tools  # noqa: F401  (adds its routes to admin_bp)
     from app.routes import analytics_collect, inject_globals, main
 
     app.register_blueprint(main)
@@ -528,7 +529,7 @@ def _ensure_default_settings():
         'facebook_auto_post_on_create': 'false',
         'facebook_auto_post_on_edit': 'false',
         'about_text': 'Marshall Auto, LLC is a family-owned used car dealership in Sanford, NC committed to transparent pricing, quality vehicles, and exceptional customer service. Every vehicle on our lot is inspected, and CarFax history reports are available on qualifying vehicles.',
-        'home_hero_title': 'Find Your Next Ride at Marshall Auto, LLC',
+        'home_hero_title': 'Used Cars for Sale in Sanford, NC',
         'home_hero_subtitle': 'Browse our hand-picked inventory of quality used cars, trucks, and SUVs in Sanford, NC. Financing is available through Lendmark Financial Services.',
         'google_search_console': '',
         'google_analytics_id': '',

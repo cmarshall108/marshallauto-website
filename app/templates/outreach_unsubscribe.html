@@ -4,14 +4,24 @@
 {% block meta_description %}{{ meta_description }}{% endblock %}
 {% block robots %}noindex, nofollow{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="section-padding">
-    <div class="container" style="max-width: 640px;">
-        <div class="card border-0 shadow p-4 p-md-5">
-            <h1 class="h3 fw-bold mb-3">Inventory message preferences</h1>
+<section class="page-head">
+    <div class="container">
+        <h1>Inventory message preferences</h1>
+        <p>Choose which automated new-car messages to stop.</p>
+    </div>
+</section>
+
+<section class="page-body">
+    <div class="container">
+        <div class="page-narrow">
             {% if done %}
             <p class="mb-2">Your preference has been saved.</p>
-            <p class="text-muted mb-4">
+            <p class="mb-4">
                 You can still reach us anytime at
                 <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a>
                 or <a href="{{ url_for('main.contact') }}">our contact page</a>.
@@ -23,7 +33,7 @@
                 you are on Marshall Auto’s occasional new-car list
                 (about one message per month when we have fresh inventory).
             </p>
-            <p class="text-muted small mb-4">
+            <p class="mb-4">
                 {% if contact.phone %}<span class="d-block">Texts: {{ contact.phone }}
                     {% if not contact.sms_opt_in %}<span class="badge bg-secondary ms-1">already stopped</span>{% endif %}
                 </span>{% endif %}
@@ -43,11 +53,11 @@
                     Stop emails only
                 </button>
                 {% endif %}
-                <button type="submit" name="action" value="all" class="btn btn-primary">
+                <button type="submit" name="action" value="all" class="btn btn-accent">
                     Stop all inventory messages
                 </button>
             </form>
-            <p class="small text-muted mt-4 mb-0">
+            <p class="fine-print mt-4 mb-0">
                 This only stops automated new-car updates. It does not cancel an active conversation
                 with our team about a vehicle you already inquired about.
             </p>

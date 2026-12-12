@@ -3,9 +3,9 @@
 {% block title %}Leads{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <h2 class="fw-bold mb-0">{% if view == 'spam' %}Spam Leads{% else %}Customer Leads{% endif %}</h2>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
         <div class="btn-group">
             <a href="{{ url_for('admin.leads') }}" class="btn btn-sm {% if view != 'spam' %}btn-primary{% else %}btn-outline-primary{% endif %}">Inbox ({{ inbox_count }})</a>
             <a href="{{ url_for('admin.leads', view='spam') }}" class="btn btn-sm {% if view == 'spam' %}btn-primary{% else %}btn-outline-primary{% endif %}">Spam ({{ spam_count }})</a>
@@ -23,94 +23,86 @@
     </div>
 </div>
 
-<div class="table-card p-4">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Name</th>
-                    <th>Contact</th>
-                    <th>Vehicle</th>
-                    <th>Message</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for lead in pagination.items %}
-                <tr class="{% if not lead.is_read %}table-primary{% endif %}">
-                    <td>{{ (lead.created_at | to_dealership_time).strftime('%m/%d/%Y %I:%M %p %Z') }}</td>
-                    <td class="fw-semibold">{{ lead.name }}</td>
-                    <td>
-                        <a href="mailto:{{ lead.email }}">{{ lead.email }}</a><br>
-                        {% if lead.phone %}<small>{{ lead.phone }}</small>{% endif %}
-                    </td>
-                    <td>
-                        {% if lead.vehicle %}
-                        <a href="{{ url_for('main.vehicle_detail', slug=lead.vehicle.slug) }}" target="_blank">{{ lead.vehicle.title }}</a>
-                        {% else %}
-                        General
-                        {% endif %}
-                    </td>
-                    <td><small>{{ lead.message or '—' }}</small></td>
-                    <td>
-                        {% if lead.is_read %}
-                        <span class="badge bg-secondary">Read</span>
-                        {% else %}
-                        <span class="badge bg-primary">New</span>
-                        {% endif %}
-                        {% if lead.spam_score %}
-                        <br>
-                        <span class="badge {% if lead.is_spam %}bg-danger{% else %}bg-warning text-dark{% endif %}"
-                              title="{{ lead.spam_reasons }}">
-                            {% if lead.is_spam %}Spam{% else %}Suspicious{% endif %} {{ lead.spam_score }}
-                        </span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if not lead.is_read %}
-                        <form action="{{ url_for('admin.lead_mark_read', id=lead.id) }}" method="POST" class="d-inline">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <input type="hidden" name="view" value="{{ view }}">
-                            <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i></button>
-                        </form>
-                        {% endif %}
-                        <form action="{{ url_for('admin.lead_toggle_spam', id=lead.id) }}" method="POST" class="d-inline">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <input type="hidden" name="view" value="{{ view }}">
-                            <button type="submit" class="btn btn-sm btn-outline-secondary"
-                                    title="{% if lead.is_spam %}Not spam{% else %}Mark as spam{% endif %}">
-                                <i class="bi {% if lead.is_spam %}bi-inbox{% else %}bi-shield-exclamation{% endif %}"></i>
-                            </button>
-                        </form>
-                        <form action="{{ url_for('admin.lead_delete', id=lead.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this lead?');">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <input type="hidden" name="view" value="{{ view }}">
-                            <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-trash"></i></button>
-                        </form>
-                    </td>
-                </tr>
-                {% else %}
-                <tr>
-                    <td colspan="7" class="text-center text-muted py-4">No leads found.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+{% set here = request.full_path if request.query_string else request.path %}
+<form method="GET" action="{{ url_for('admin.leads') }}" class="table-card p-3 mb-3" role="search">
+    {% if view == 'spam' %}<input type="hidden" name="view" value="spam">{% endif %}
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md"><label class="form-label small mb-1" for="lead-q">Search</label><input type="search" class="form-control" id="lead-q" name="q" value="{{ filters.q }}" placeholder="Name, email, phone, or message"></div>
+        <div class="col-6 col-md-auto"><label class="form-label small mb-1" for="lead-stage">Stage</label>
+            <select class="form-select" id="lead-stage" name="stage">
+                <option value="">All stages</option>
+                {% for value, label in stages.items() %}<option value="{{ value }}"{% if filters.stage == value %} selected{% endif %}>{{ label }}{% if view != 'spam' %} ({{ stage_counts.get(value, 0) }}){% endif %}</option>{% endfor %}
+            </select></div>
+        <div class="col-6 col-md-auto"><label class="form-label small mb-1" for="lead-assigned">Assigned to</label>
+            <select class="form-select" id="lead-assigned" name="assigned">
+                <option value="">Anyone</option>
+                <option value="me"{% if filters.assigned == 'me' %} selected{% endif %}>Me</option>
+                <option value="none"{% if filters.assigned == 'none' %} selected{% endif %}>Nobody</option>
+                {% for user in staff if user.id != current_user.id %}<option value="{{ user.id }}"{% if filters.assigned == user.id | string %} selected{% endif %}>{{ user.display_name }}</option>{% endfor %}
+            </select></div>
+        <div class="col-auto"><button class="btn btn-primary">Filter</button>
+            {% if filters.q or filters.stage or filters.assigned %}<a class="btn btn-link" href="{{ url_for('admin.leads', view='spam' if view == 'spam' else None) }}">Clear</a>{% endif %}</div>
     </div>
+</form>
+
+<div class="table-card p-3 p-md-4">
+    {% for lead in pagination.items %}
+    <div class="row g-2 mx-0 px-1 border-bottom py-3{% if not lead.is_read %} bg-primary-subtle{% endif %}">
+        <div class="col-md-5">
+            <a class="fw-semibold text-break" href="{{ url_for('admin.lead_detail', id=lead.id) }}">{{ lead.name }}</a>
+            <div class="small text-muted">{{ (lead.created_at | to_dealership_time).strftime('%m/%d/%Y %I:%M %p %Z') }}</div>
+            <div class="small text-break">{{ (lead.message or 'No message.') | truncate(300) }}</div>
+        </div>
+        <div class="col-md-3 small">
+            <a class="text-break" href="mailto:{{ lead.email | urlencode }}">{{ lead.email }}</a>
+            {% if lead.phone %}<br><a href="tel:{{ lead.phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ lead.phone }}</a>{% endif %}
+            <br>{% if lead.vehicle %}<a href="{{ url_for('main.vehicle_detail', slug=lead.vehicle.slug) }}" target="_blank" rel="noopener">{{ lead.vehicle.title }}</a>{% else %}General{% endif %}
+        </div>
+        <div class="col-md-2 small">
+            <span class="badge {{ 'bg-secondary' if lead.stage in ('won', 'lost') else 'bg-primary' }}">{{ lead.stage_label }}</span>
+            {% if not lead.is_read %}<span class="badge bg-warning text-dark">Unread</span>{% endif %}
+            {% if lead.spam_score %}
+            <span class="badge {% if lead.is_spam %}bg-danger{% else %}bg-warning text-dark{% endif %}" title="{{ lead.spam_reasons }}">{% if lead.is_spam %}Spam{% else %}Suspicious{% endif %} {{ lead.spam_score }}</span>
+            {% endif %}
+            {% if lead.next_follow_up_at %}<div class="{{ 'text-danger fw-semibold' if lead.follow_up_overdue }}">{{ 'Overdue' if lead.follow_up_overdue else 'Follow up' }}: {{ (lead.next_follow_up_at | to_dealership_time).strftime('%b %d, %I:%M %p') }}</div>{% endif %}
+            {% if lead.assigned_user %}<div>{{ lead.assigned_user.display_name }}</div>{% endif %}
+        </div>
+        <div class="col-md-2 text-md-end text-nowrap">
+            {% if not lead.is_read %}
+            <form action="{{ url_for('admin.lead_mark_read', id=lead.id) }}" method="POST" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="next" value="{{ here }}">
+                <button type="submit" class="btn btn-sm btn-success" title="Mark as read" aria-label="Mark {{ lead.name }} as read"><i class="bi bi-check-lg" aria-hidden="true"></i></button>
+            </form>
+            {% endif %}
+            {% set spam_label = 'Not spam' if lead.is_spam else 'Mark as spam' %}
+            <form action="{{ url_for('admin.lead_toggle_spam', id=lead.id) }}" method="POST" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="next" value="{{ here }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary" title="{{ spam_label }}" aria-label="{{ spam_label }}: {{ lead.name }}"><i class="bi {% if lead.is_spam %}bi-inbox{% else %}bi-shield-exclamation{% endif %}" aria-hidden="true"></i></button>
+            </form>
+            <form action="{{ url_for('admin.lead_delete', id=lead.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this lead and its notes?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="next" value="{{ here }}">
+                <button type="submit" class="btn btn-sm btn-danger" title="Delete" aria-label="Delete {{ lead.name }}"><i class="bi bi-trash" aria-hidden="true"></i></button>
+            </form>
+        </div>
+    </div>
+    {% else %}
+    <p class="text-center text-muted py-4 mb-0">{{ 'No leads match these filters.' if filters.q or filters.stage or filters.assigned else 'No leads found.' }}</p>
+    {% endfor %}
 
     {% if pagination.pages > 1 %}
     <nav>
-        <ul class="pagination justify-content-center mb-0">
-            {% if pagination.has_prev %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.leads', page=pagination.prev_num, view=view if view == 'spam' else None) }}">Previous</a></li>{% endif %}
+        <ul class="pagination justify-content-center flex-wrap mt-3 mb-0">
+            {% if pagination.has_prev %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.leads', page=pagination.prev_num, **link_args) }}">Previous</a></li>{% endif %}
             {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
                 {% if page_num %}
                     {% if page_num == pagination.page %}<li class="page-item active"><span class="page-link">{{ page_num }}</span></li>
-                    {% else %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.leads', page=page_num, view=view if view == 'spam' else None) }}">{{ page_num }}</a></li>{% endif %}
+                    {% else %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.leads', page=page_num, **link_args) }}">{{ page_num }}</a></li>{% endif %}
                 {% else %}<li class="page-item disabled"><span class="page-link">...</span></li>{% endif %}
             {% endfor %}
-            {% if pagination.has_next %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.leads', page=pagination.next_num, view=view if view == 'spam' else None) }}">Next</a></li>{% endif %}
+            {% if pagination.has_next %}<li class="page-item"><a class="page-link" href="{{ url_for('admin.leads', page=pagination.next_num, **link_args) }}">Next</a></li>{% endif %}
         </ul>
     </nav>
     {% endif %}

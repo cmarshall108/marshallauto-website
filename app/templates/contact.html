@@ -3,112 +3,108 @@
 {% block meta_title %}{{ meta_title }}{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="bg-light-brand py-5">
+{% set full_address = business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip %}
+<section class="page-head">
     <div class="container">
-        <h1 class="fw-bold">Contact Us</h1>
-        <p class="text-muted mb-0">We're here to help. Reach out by phone, email, or the form below.</p>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Contact</li>
+            </ol>
+        </nav>
+        <h1>Contact Us</h1>
+        <p>Call, email, or send a message, or stop by the lot in {{ business_city }}.</p>
     </div>
 </section>
 
-<section class="section-padding">
-    <div class="container">
-        <div class="row g-4">
-            <div class="col-lg-4">
-                <div class="contact-info-card">
-                    <h4 class="fw-bold mb-4">Get in Touch</h4>
-                    <div class="d-flex mb-4">
-                        <div class="feature-icon me-3" style="margin-bottom: 0;"><i class="bi bi-telephone-fill"></i></div>
-                        <div>
-                            <h6 class="fw-bold mb-1">Phone</h6>
-                            <p class="mb-1"><strong>Caleb:</strong> <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a></p>
-                            <p class="mb-0"><strong>Tyler:</strong> <a href="tel:{{ config.TYLER_PHONE | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ config.TYLER_PHONE }}</a></p>
-                        </div>
-                    </div>
-                    <div class="d-flex mb-4">
-                        <div class="feature-icon me-3" style="margin-bottom: 0;"><i class="bi bi-envelope-fill"></i></div>
-                        <div>
-                            <h6 class="fw-bold mb-1">Email</h6>
-                            <p class="mb-0"><a href="mailto:{{ business_email }}">{{ business_email }}</a></p>
-                        </div>
-                    </div>
-                    <div class="d-flex mb-4">
-                        <div class="feature-icon me-3" style="margin-bottom: 0;"><i class="bi bi-geo-alt-fill"></i></div>
-                        <div>
-                            <h6 class="fw-bold mb-1">Address</h6>
-                            <p class="mb-0">
-                                {{ business_address }}<br>
-                                {{ business_city }}, {{ business_state }} {{ business_zip }}
-                            </p>
-                            <a class="small" href="https://www.google.com/maps/search/?api=1&amp;query={{ (business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode }}" target="_blank" rel="noopener">Open in Google Maps</a>
-                        </div>
-                    </div>
-                    <div class="d-flex mb-0">
-                        <div class="feature-icon me-3" style="margin-bottom: 0;"><i class="bi bi-clock-fill"></i></div>
-                        <div>
-                            <h6 class="fw-bold mb-1" id="business-hours">Hours</h6>
-                            {% for day, hours in business_hours.items() %}
-                            <p class="mb-0 small">{{ day }}: {{ hours }}</p>
-                            {% endfor %}
-                        </div>
-                    </div>
+<section class="page-body">
+    <div class="container page-cols">
+        <div class="contact-info-card">
+            <h2>Call or visit</h2>
+            <div class="contact-row">
+                <h3>Phone</h3>
+                <dl class="contact-phones">
+                    <div><dt>Caleb</dt><dd><a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a></dd></div>
+                    <div><dt>Tyler</dt><dd><a href="tel:{{ config.TYLER_PHONE | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ config.TYLER_PHONE }}</a></dd></div>
+                </dl>
+            </div>
+            <div class="contact-row">
+                <h3>Email</h3>
+                <a href="mailto:{{ business_email }}">{{ business_email }}</a>
+            </div>
+            <div class="contact-row">
+                <h3>Address</h3>
+                <p>{{ business_address }}<br>{{ business_city }}, {{ business_state }} {{ business_zip }}</p>
+                <div class="page-actions">
+                    <a class="btn btn-outline-primary" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ full_address | urlencode }}" target="_blank" rel="noopener">Get directions</a>
                 </div>
             </div>
-            <div class="col-lg-8">
-                <div class="card border-0 shadow p-4">
-                    <h4 class="fw-bold mb-3">Send Us a Message</h4>
-                    <form action="{{ url_for('main.contact') }}" method="POST">
-                        {{ form.hidden_tag() }}
-                        {{ form.vehicle_id() }}
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label class="form-label" for="name">Name *</label>
-                                {{ form.name(class="form-control", placeholder="Your full name", autocomplete="name") }}
-                                {% if form.name.errors %}
-                                <div class="text-danger small">{{ form.name.errors[0] }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label" for="email">Email *</label>
-                                {{ form.email(class="form-control", placeholder="you@example.com", autocomplete="email") }}
-                                {% if form.email.errors %}
-                                <div class="text-danger small">{{ form.email.errors[0] }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label" for="phone">Phone</label>
-                                {{ form.phone(class="form-control", placeholder="(555) 123-4567", autocomplete="tel") }}
-                            </div>
-                            <div class="col-12">
-                                <label class="form-label" for="message">Message</label>
-                                {{ form.message(class="form-control", rows="5", placeholder="How can we help you?") }}
-                            </div>
-                            <div class="d-none" aria-hidden="true">
-                                <label for="honeypot">Website</label>
-                                {{ form.honeypot(class="form-control", tabindex="-1", autocomplete="off") }}
-                            </div>
-                            <div class="col-12">
-                                <p class="small text-muted mb-3">
-                                    We may occasionally text or email about new vehicles (about once a month).
-                                    Stop anytime via the link in each message or
-                                    <a href="{{ url_for('main.outreach_stop_texts') }}">stop texts here</a>.
-                                </p>
-                                <button type="submit" class="btn btn-primary btn-lg">Send Message</button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
+            <div class="contact-row">
+                <h3 id="business-hours">Hours</h3>
+                {% if open_status %}<p class="mb-1">{{ open_status.label }}</p>{% endif %}
+                <dl class="visit-hours">
+                    {% set today = now.strftime('%A') if now else '' %}
+                    {% for day, hours in business_hours.items() %}
+                    <div{% if day == today %} class="is-today"{% endif %}><dt>{{ day }}{% if day == today %}<span class="visually-hidden"> (today)</span>{% endif %}</dt><dd>{{ hours }}</dd></div>
+                    {% endfor %}
+                </dl>
             </div>
+        </div>
+        <div>
+            <h2>Send a message</h2>
+            <form action="{{ url_for('main.contact') }}" method="POST">
+                {{ form.hidden_tag() }}
+                {{ form.vehicle_id() }}
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="name">Name *</label>
+                        {{ form.name(class="form-control", placeholder="Your full name", autocomplete="name") }}
+                        {% if form.name.errors %}
+                        <div class="text-danger small">{{ form.name.errors[0] }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="email">Email *</label>
+                        {{ form.email(class="form-control", placeholder="you@example.com", autocomplete="email") }}
+                        {% if form.email.errors %}
+                        <div class="text-danger small">{{ form.email.errors[0] }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="phone">Phone</label>
+                        {{ form.phone(class="form-control", placeholder="(555) 123-4567", autocomplete="tel") }}
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="message">Message</label>
+                        {{ form.message(class="form-control", rows="5", placeholder="Which vehicle, or what are you looking for?") }}
+                    </div>
+                    <div class="d-none" aria-hidden="true">
+                        <label for="honeypot">Website</label>
+                        {{ form.honeypot(class="form-control", tabindex="-1", autocomplete="off") }}
+                    </div>
+                    <div class="col-12">
+                        <p class="fine-print mb-3">
+                            We may occasionally text or email about new vehicles (about once a month).
+                            Stop anytime via the link in each message or
+                            <a href="{{ url_for('main.outreach_stop_texts') }}">stop texts here</a>.
+                        </p>
+                        <button type="submit" class="btn btn-accent btn-lg">Send Message</button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 </section>
 
-<section class="section-padding bg-light-brand">
-    <div class="container text-center">
-        <h3 class="fw-bold mb-3">Visit Our Dealership</h3>
-        <p class="text-muted mb-4">Stop by for a test drive or to browse our inventory in person.</p>
-        <div class="rounded-4 overflow-hidden shadow map-embed" style="background: #e9ecef;">
-            {% set map_query = (business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode %}
+<section class="page-body" aria-labelledby="contact-map">
+    <div class="container">
+        <h2 class="page-sub" id="contact-map">Find the lot</h2>
+        <div class="map-embed">
             <iframe
                 width="100%"
                 height="100%"
@@ -116,8 +112,8 @@
                 loading="lazy"
                 allowfullscreen
                 referrerpolicy="no-referrer-when-downgrade"
-                title="Marshall Auto, LLC — 360 Wilson Rd, Sanford, NC 27332"
-                src="https://maps.google.com/maps?q={{ map_query }}&amp;hl=en&amp;z=16&amp;output=embed">
+                title="Map of {{ business_name }}, {{ full_address }}"
+                src="https://maps.google.com/maps?q={{ full_address | urlencode }}&amp;hl=en&amp;z=16&amp;output=embed">
             </iframe>
         </div>
     </div>

@@ -1,0 +1,61 @@
+{# One vehicle card for every grid. Expects `vehicle`; optional flags:
+   card_eager (first visible photo), card_home (homepage click tracking),
+   card_compare (compare checkbox), card_heading ('h2' | 'h3'), card_alt_context. #}
+{% set img = vehicle.primary_image() %}
+{% set heading = card_heading or 'h3' %}
+<article class="vehicle-card">
+    <a href="{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}" class="vehicle-card-link"
+       {% if card_home %}data-homepage-vehicle="{{ vehicle.id }}" data-homepage-vehicle-label="{{ vehicle.title }}"{% endif %}>
+        <div class="card-img-wrapper">
+            <img src="{{ vehicle.primary_image_url() }}"
+                 {% if img and img.srcset %}srcset="{{ img.srcset }}" sizes="(max-width: 575px) calc(100vw - 24px), (max-width: 991px) 50vw, 420px"{% endif %}
+                 class="card-img-top"
+                 alt="{{ vehicle.image_alt(context=card_alt_context or 'listing') }}"
+                 width="{{ img.width if img and img.width else 600 }}"
+                 height="{{ img.height if img and img.height else 400 }}"
+                 loading="{{ 'eager' if card_eager else 'lazy' }}"
+                 {% if card_eager %}fetchpriority="high"{% endif %}
+                 decoding="async">
+            <div class="vehicle-card-badges">
+                <div class="vehicle-card-meta-badges">
+                {% if vehicle.title_status == 'rebuilt' %}
+                <span class="badge badge-title-status bg-warning">Rebuilt Title</span>
+                {% elif vehicle.title_status == 'salvage' %}
+                <span class="badge badge-title-status bg-danger">Salvage Title</span>
+                {% else %}
+                <span class="badge badge-title-status bg-success">Clean Title</span>
+                {% endif %}
+                {% for feature in vehicle.entertainment_feature_list %}
+                {% if 'apple carplay' in feature | lower %}<span class="badge badge-title-status">Apple CarPlay</span>
+                {% elif 'android auto' in feature | lower %}<span class="badge badge-title-status">Android Auto</span>{% endif %}
+                {% endfor %}
+                </div>
+                {% if vehicle.is_low_mileage %}
+                <span class="badge-low-miles" title="Low mileage — {{ vehicle.mileage | format_mileage }}">
+                    <span class="badge-low-miles-label">Low Mileage</span>
+                    <span class="badge-low-miles-value">{{ vehicle.mileage | format_mileage_badge }}</span>
+                </span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="card-body">
+            <{{ heading }} class="card-title">{{ vehicle.title }}</{{ heading }}>
+            <p class="quick-specs">
+                <span>{{ vehicle.mileage | format_mileage }}</span>
+                {% if vehicle.drivetrain %}<span>{{ vehicle.drivetrain }}</span>{% endif %}
+                {% if vehicle.transmission %}<span>{{ vehicle.transmission }}</span>{% elif vehicle.fuel_type %}<span>{{ vehicle.fuel_type }}</span>{% endif %}
+                {% if vehicle.nhtsa_overall_stars %}<span title="NHTSA overall crash-test rating">NHTSA {{ vehicle.nhtsa_overall_stars }}/5 safety</span>{% endif %}
+            </p>
+            {% include "_price_display.html" %}
+        </div>
+    </a>
+    {% if not card_static %}
+    <button type="button" class="favorite-btn js-favorite-btn" data-slug="{{ vehicle.slug }}" aria-label="Save {{ vehicle.title }} to favorites"><i class="bi bi-heart" aria-hidden="true"></i></button>
+    {% endif %}
+    {% if card_compare %}
+    <label class="compare-chip">
+        <input type="checkbox" class="js-compare-checkbox" data-slug="{{ vehicle.slug }}" aria-label="Compare {{ vehicle.title }}"> <span>Compare</span>
+    </label>
+    {% endif %}
+    <p class="card-finance"><a href="{{ url_for('main.financing', vehicle_id=vehicle.id) }}">Apply for financing online</a>. Approval and terms are determined by the lender.</p>
+</article>

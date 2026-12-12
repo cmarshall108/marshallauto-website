@@ -3,30 +3,34 @@
 {% block meta_title %}{{ meta_title }}{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="bg-light-brand py-5">
+<section class="page-head">
     <div class="container">
-        <h1 class="fw-bold mb-2">Coming Soon</h1>
-        <p class="lead text-muted mb-0">Get a first look at vehicles we're preparing for sale. Contact us to get updates when one is ready.</p>
-        <nav aria-label="breadcrumb" class="mt-3">
-            <ol class="breadcrumb mb-0">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Coming Soon</li>
             </ol>
         </nav>
+        <h1>Coming Soon</h1>
+        <p>Vehicles we're preparing for sale. Contact us to get updates when one is ready.</p>
     </div>
 </section>
 
-<section class="section-padding">
+<section class="page-body">
     <div class="container">
         {% if vehicles %}
+        <h2 class="page-sub">{{ vehicles | length }} {{ 'vehicle' if vehicles | length == 1 else 'vehicles' }} on the way</h2>
         {% include "_coming_soon_cards.html" %}
         {% else %}
-        <div class="text-center py-5">
-            <i class="bi bi-car-front fs-1 text-muted" aria-hidden="true"></i>
-            <h2 class="h4 mt-3">Nothing on the way just yet</h2>
-            <p class="text-muted">Check back soon, or browse the vehicles available now.</p>
-            <a href="{{ url_for('main.inventory') }}" class="btn btn-primary">Browse Inventory</a>
+        <div class="empty-state">
+            <h2 class="page-sub">Nothing on the way just yet</h2>
+            <p>Check back soon, or browse the vehicles available now.</p>
+            <a href="{{ url_for('main.inventory') }}" class="btn btn-accent">Browse Inventory</a>
         </div>
         {% endif %}
     </div>

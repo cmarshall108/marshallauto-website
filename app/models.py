@@ -1197,8 +1197,51 @@ class Lead(db.Model):
     fbclid = db.Column(db.String(255), nullable=True)
     landing_path = db.Column(db.String(512), nullable=True)
     referrer = db.Column(db.String(512), nullable=True)
+    # Staff follow-up. Stage is only ever set by a person; is_read is separate.
+    stage = db.Column(db.String(20), default='new', server_default='new', nullable=False, index=True)
+    next_follow_up_at = db.Column(db.DateTime, nullable=True, index=True)  # UTC
+    assigned_user_id = db.Column(
+        db.Integer, db.ForeignKey('user.id', name='fk_leads_assigned_user_id'), nullable=True, index=True)
 
     vehicle = db.relationship('Vehicle', backref=db.backref('leads', lazy='dynamic'))
+    assigned_user = db.relationship('User', foreign_keys=[assigned_user_id])
+    notes = db.relationship(
+        'LeadNote', back_populates='lead', cascade='all, delete-orphan',
+        order_by='LeadNote.created_at.desc(), LeadNote.id.desc()',
+    )
+
+    STAGES = {
+        'new': 'New', 'contacted': 'Contacted', 'appointment': 'Appointment',
+        'won': 'Won', 'lost': 'Lost',
+    }
+    OPEN_STAGES = ('new', 'contacted', 'appointment')
+
+    @property
+    def stage_label(self):
+        return self.STAGES.get(self.stage, self.stage)
+
+    @property
+    def follow_up_overdue(self):
+        return bool(
+            self.next_follow_up_at and self.stage in self.OPEN_STAGES
+            and self.next_follow_up_at <= utcnow()
+        )
+
+
+class LeadNote(db.Model):
+    """One entry in a lead's history: a staff note, or a recorded follow-up change."""
+    __tablename__ = 'lead_notes'
+
+    id = db.Column(db.Integer, primary_key=True)
+    lead_id = db.Column(
+        db.Integer, db.ForeignKey('leads.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    author_name = db.Column(db.String(128), nullable=False)
+    kind = db.Column(db.String(10), default='note', nullable=False)  # note | change
+    body = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    lead = db.relationship('Lead', back_populates='notes')
 
 
 class OutreachContact(db.Model):

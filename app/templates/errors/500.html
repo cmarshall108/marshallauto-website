@@ -1,15 +1,28 @@
 {% extends "base.html" %}
 
+{% block meta_title %}{{ meta_title }}{% endblock %}
+{% block meta_description %}{{ meta_description }}{% endblock %}
 {% block robots %}noindex, follow{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="section-padding text-center">
+<section class="page-head">
     <div class="container">
-        <i class="bi bi-exclamation-triangle display-1 text-muted"></i>
-        <h1 class="fw-bold mt-4">Something Went Wrong</h1>
-        <p class="text-muted mb-4">We're experiencing a temporary issue. Please try again later or contact us.</p>
-        <a href="{{ url_for('main.index') }}" class="btn btn-primary btn-lg">Go Home</a>
-        <a href="{{ url_for('main.contact') }}" class="btn btn-outline-primary btn-lg ms-2">Contact Us</a>
+        <h1>Something Went Wrong</h1>
+        <p>This page did not load because of a problem on our end. Please try again in a few minutes.</p>
+    </div>
+</section>
+
+<section class="page-body">
+    <div class="container">
+        <p>If you need something now, call <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a>.</p>
+        <div class="page-actions">
+            <a href="{{ url_for('main.index') }}" class="btn btn-primary">Go Home</a>
+            <a href="{{ url_for('main.contact') }}" class="btn btn-outline-primary">Contact Us</a>
+        </div>
     </div>
 </section>
 {% endblock %}

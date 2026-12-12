@@ -2,7 +2,7 @@
 {% block title %}Two-Factor Authentication{% endblock %}
 {% block content %}
 {% if mode == 'setup' %}
-<h4>Set Up Two-Factor Authentication</h4>
+<h1 class="h4 mb-3">Set Up Two-Factor Authentication</h1>
 <p>Admin access requires an authenticator app, such as Google Authenticator, Microsoft Authenticator, or 1Password.</p>
 <ol>
     <li>Scan this QR code in your authenticator app.</li>
@@ -18,10 +18,10 @@
     <code class="text-break">{{ secret }}</code>
 </details>
 {% elif mode == 'verify' %}
-<h4>Verify Your Login</h4>
+<h1 class="h4 mb-3">Verify Your Login</h1>
 <p>Enter the current six-digit code from your authenticator app, or one of your unused recovery codes.</p>
 {% else %}
-<h4>Login Unavailable</h4>
+<h1 class="h4 mb-3">Login Unavailable</h1>
 <p>Contact the server owner to recover your two-factor configuration. Password-only access is not permitted.</p>
 {% endif %}
 {% if form %}

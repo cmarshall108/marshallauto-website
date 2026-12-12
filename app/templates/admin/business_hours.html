@@ -1,0 +1,126 @@
+{% extends "admin/base.html" %}
+{% block title %}Hours and Closures{% endblock %}
+{% macro day_text(day) %}{{ day.strftime('%a, %b') }} {{ day.day }}, {{ day.year }}{% endmacro %}
+{% macro decide(day, name, kind, label, style) %}
+<form method="POST" action="{{ url_for('admin.business_hours_exception_save') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="date" value="{{ day.isoformat() }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    {% if kind == 'closed' %}<input type="hidden" name="note" value="{{ name }}">{% endif %}
+    <button class="btn btn-sm {{ style }}" aria-label="{{ label }} on {{ name }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% block content %}
+<h1 class="h2 fw-bold mb-2">Hours and Closures</h1>
+<p class="text-muted">These hours appear on the website and in the details search engines read, and test-drive times are only offered while you are open.
+    {% if open_status %}Right now the site says: <strong>{{ open_status.label }}</strong>.{% endif %}</p>
+
+{% if undecided %}
+<div class="alert alert-warning">
+    <strong>Holiday coming up. Are you open?</strong> Until you decide, the site shows regular hours.
+    {% for holiday in undecided %}
+    <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+        <span class="me-2">{{ holiday.name }}, {{ day_text(holiday.date) }}</span>
+        {{ decide(holiday.date, holiday.name, 'closed', 'Closed', 'btn-dark') }}
+        {{ decide(holiday.date, holiday.name, 'regular', 'Open as usual', 'btn-outline-dark') }}
+        <a class="btn btn-sm btn-outline-dark" href="{{ url_for('admin.business_hours', date=holiday.date.isoformat(), kind='special', note=holiday.name) }}#add-date">Special hours</a>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <section class="table-card p-3 p-md-4 h-100">
+            <h2 class="h4">Weekly hours</h2>
+            {% if not customised %}<p class="small text-muted">These are the site's original hours. Nothing changes until you save.</p>{% endif %}
+            <form method="POST" action="{{ url_for('admin.business_hours') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% for day in weekly.days %}
+                <fieldset class="row g-2 align-items-center mb-3">
+                    <legend class="fs-6 fw-semibold mb-0">{{ day.name }}</legend>
+                    <div class="col-12 col-sm-4 order-sm-last">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" value="1" id="{{ day.name }}-closed" name="{{ day.name }}_closed"{% if day.closed %} checked{% endif %}>
+                            <label class="form-check-label" for="{{ day.name }}-closed">Closed</label>
+                        </div>
+                    </div>
+                    <div class="col-6 col-sm-4"><input type="time" class="form-control" aria-label="{{ day.name }} opens" name="{{ day.name }}_opens" value="{{ day.opens }}"></div>
+                    <div class="col-6 col-sm-4"><input type="time" class="form-control" aria-label="{{ day.name }} closes" name="{{ day.name }}_closes" value="{{ day.closes }}"></div>
+                    {% if day.other %}<p class="small text-muted mb-0">Currently shown as &ldquo;{{ day.other }}&rdquo;.</p>{% endif %}
+                </fieldset>
+                {% endfor %}
+                <div class="border-top pt-3">
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" value="1" id="seasonal" name="seasonal"{% if weekly.seasonal %} checked{% endif %}>
+                        <label class="form-check-label" for="seasonal">Change closing time during daylight saving time (March to November)</label>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6"><label class="form-label small" for="standard-close">Days that close at</label><input type="time" class="form-control" id="standard-close" name="standard_close" value="{{ weekly.standard_close }}"></div>
+                        <div class="col-6"><label class="form-label small" for="daylight-close">close at this time instead</label><input type="time" class="form-control" id="daylight-close" name="daylight_close" value="{{ weekly.daylight_close }}"></div>
+                    </div>
+                </div>
+                <button class="btn btn-primary mt-3">Save weekly hours</button>
+            </form>
+        </section>
+    </div>
+
+    <div class="col-lg-6">
+        <section class="table-card p-3 p-md-4 mb-4">
+            <h2 class="h4">Upcoming closures and special hours</h2>
+            {% for item in exceptions %}
+            <div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-2">
+                <div>
+                    <strong>{{ day_text(item.date) }}</strong>{% if item.note %} <span class="text-muted">{{ item.note }}</span>{% endif %}
+                    <div class="small">{% if item.kind == 'closed' %}Closed{% elif item.kind == 'regular' %}Open as usual ({{ item.hours }}){% else %}{{ item.hours }}{% endif %}</div>
+                </div>
+                <form method="POST" action="{{ url_for('admin.business_hours_exception_delete') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="date" value="{{ item.date.isoformat() }}">
+                    <button class="btn btn-sm btn-outline-danger" aria-label="Remove {{ day_text(item.date) }}">Remove</button>
+                </form>
+            </div>
+            {% else %}<p class="text-muted mb-0">None. The site shows your weekly hours every day.</p>{% endfor %}
+        </section>
+
+        <section class="table-card p-3 p-md-4" id="add-date">
+            <h2 class="h4">Add a date</h2>
+            <form method="POST" action="{{ url_for('admin.business_hours_exception_save') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-3">
+                    <div class="col-sm-6"><label class="form-label" for="ex-date">Date</label><input type="date" class="form-control" id="ex-date" name="date" min="{{ today.isoformat() }}" value="{{ exception.date }}" required></div>
+                    <div class="col-sm-6"><label class="form-label" for="ex-kind">That day we are</label>
+                        <select class="form-select" id="ex-kind" name="kind">
+                            {% for value, label in [('closed', 'Closed'), ('special', 'Open special hours'), ('regular', 'Open as usual')] %}
+                            <option value="{{ value }}"{% if exception.kind == value %} selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select></div>
+                    <div class="col-6"><label class="form-label" for="ex-opens">Opens</label><input type="time" class="form-control" id="ex-opens" name="opens" value="{{ exception.opens }}"></div>
+                    <div class="col-6"><label class="form-label" for="ex-closes">Closes</label><input type="time" class="form-control" id="ex-closes" name="closes" value="{{ exception.closes }}"></div>
+                    <p class="form-text mt-1 mb-0">Times are only used for special hours.</p>
+                    <div class="col-12"><label class="form-label" for="ex-note">Public note (optional)</label><input type="text" class="form-control" id="ex-note" name="note" maxlength="{{ max_note }}" value="{{ exception.note }}"></div>
+                </div>
+                <button class="btn btn-primary mt-3">Save date</button>
+            </form>
+        </section>
+    </div>
+
+    <div class="col-12">
+        <section class="table-card p-3 p-md-4">
+            <h2 class="h4">Holiday suggestions</h2>
+            <p class="small text-muted">Federal holidays, Christmas Eve, and New Year's Eve in the next 12 months. You keep regular hours unless you choose otherwise.</p>
+            {% for holiday in suggestions %}
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2">
+                <div>{{ holiday.name }}<div class="small text-muted">{{ day_text(holiday.date) }}{% if holiday.usually_closed %}, already closed that day of the week{% endif %}</div></div>
+                {% if not holiday.usually_closed %}
+                <div class="d-flex gap-2">
+                    {{ decide(holiday.date, holiday.name, 'closed', 'Closed', 'btn-outline-primary') }}
+                    {{ decide(holiday.date, holiday.name, 'regular', 'Open as usual', 'btn-outline-secondary') }}
+                </div>
+                {% endif %}
+            </div>
+            {% else %}<p class="text-muted mb-0">Every holiday in the next 12 months is decided.</p>{% endfor %}
+        </section>
+    </div>
+</div>
+{% endblock %}

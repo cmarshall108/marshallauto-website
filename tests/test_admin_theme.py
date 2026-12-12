@@ -1,11 +1,12 @@
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 from bs4 import BeautifulSoup
 
 from app import create_app, db
-from app.models import Lead, User, Vehicle
+from app.models import Lead, User, Vehicle, utcnow
 from config import TestingConfig
 
 
@@ -122,12 +123,64 @@ class AdminThemeTests(unittest.TestCase):
         sold = self.page('/admin/vehicles')
         self.assertIn('Sale Details', sold.select_one('.vehicle-actions-primary').get_text())
 
+    def test_both_menus_list_every_section_and_respect_roles(self):
+        with patch('app.admin.rate_limit_exceeded', return_value=False):
+            self.client.post('/admin/login', data={
+                'username': 'theme-agent', 'password': 'theme-test-password',
+            })
+        html = self.page('/admin/leads')
+        menus = [html.select(f'{menu} a.nav-link') for menu in ('.admin-sidebar', '.admin-mobile-nav')]
+        hrefs = [[link['href'] for link in menu] for menu in menus]
+        self.assertEqual(hrefs[0], hrefs[1])
+        admin_only = {'/admin/hours', '/admin/blog', '/admin/settings', '/admin/salesmen'}
+        self.assertEqual(set(hrefs[0]), admin_only | {
+            '/admin/dashboard', '/admin/sales-priorities', '/admin/leads', '/admin/live-chat',
+            '/admin/test-drives', '/admin/holds', '/admin/financing-applications', '/admin/alerts',
+            '/admin/outreach-contacts', '/admin/reviews', '/admin/vehicles', '/admin/service-records',
+            '/admin/carfax-reports', '/admin/shopper-demand', '/admin/search-health',
+            '/admin/analytics', '/admin/financials', '/', '/admin/logout',
+        })
+        for menu in menus:
+            self.assertEqual([link['href'] for link in menu if link.get('aria-current')], ['/admin/leads'])
+
+        with patch.object(User, 'is_admin', False):
+            links = {link['href'] for link in self.page('/admin/dashboard').select('a.nav-link')}
+        self.assertFalse(links & admin_only)
+        self.assertIn('/admin/financials', links)
+
+    def test_dashboard_leads_with_work_waiting(self):
+        with patch('app.admin.rate_limit_exceeded', return_value=False):
+            self.client.post('/admin/login', data={
+                'username': 'theme-agent', 'password': 'theme-test-password',
+            })
+        empty = self.page('/admin/dashboard')
+        self.assertIn('unread leads', empty.select_one('.dash-clear').get_text())
+        self.assertIsNone(empty.select_one('[aria-label="Unread leads"]'))
+        for name, days, phone in (('Newer', 1, None), ('Older', 3, '(919) 555-0142')):
+            db.session.add(Lead(name=name, email=f'{name}@example.com', phone=phone,
+                                created_at=utcnow() - timedelta(days=days)))
+        db.session.add(Lead(name='Junk', email='junk@example.com', is_spam=True))
+        db.session.add(Lead(name='Due Person', email='due@example.com', is_read=True, stage='contacted',
+                            next_follow_up_at=utcnow() - timedelta(hours=1)))
+        db.session.commit()
+        html = self.page('/admin/dashboard')
+        unread = html.select_one('[aria-label="Unread leads"]')
+        self.assertEqual([a.get_text() for a in unread.select('li div a')], ['Older', 'Newer'])
+        self.assertIsNotNone(unread.select_one('a[href="tel:9195550142"]'))
+        self.assertIn('waiting 3 days', unread.get_text())
+        self.assertIn('Due Person', html.select_one('[aria-label="Follow-ups due"]').get_text())
+        stats = self.client.get('/admin/dashboard/data').json['stats']
+        for key in ('total_vehicles', 'available_vehicles', 'sold_vehicles', 'pending_leads', 'total_leads',
+                    'service_records', 'carfax_reports', 'active_test_drives', 'avg_rating', 'review_count',
+                    'sold_this_month', 'oldest_days_on_lot'):
+            self.assertIn(key, stats)
+
     def test_theme_is_scoped_and_matches_public_palette_and_accessibility(self):
         folder = Path(self.app.static_folder) / 'css'
         admin = (folder / 'admin.css').read_text()
         public = (folder / 'public.css').read_text()
-        for token in ('--dark: #142238', '--light: #f4f6f8', '--accent: #f2bc58',
-                      '--surface: #fff', '--primary: #23354a'):
+        for token in ('--ink: #142238', '--orange: #ff6b00', '--orange-text: #b14700', '--mist: #eef2f6',
+                      '--line: #d5dde6', '--surface: #fff', '--radius: 6px'):
             self.assertIn(token, admin)
             self.assertIn(token, public)
         for rule in (':focus-visible', 'prefers-reduced-motion: reduce', 'min-height: 44px',

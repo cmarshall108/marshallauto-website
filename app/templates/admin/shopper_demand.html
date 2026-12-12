@@ -1,0 +1,48 @@
+{% extends "admin/base.html" %}
+{% block title %}Shopper Demand{% endblock %}
+{% macro counts(rows, first, who, empty) %}
+{% if rows %}
+<table class="table align-middle mb-0">
+    <thead><tr><th>{{ first }}</th><th class="text-end">{{ who }}</th><th class="text-end">In stock</th></tr></thead>
+    <tbody>{% for row in rows %}<tr><td class="text-break">{{ row.label }}</td><td class="text-end">{{ row.count }}</td><td class="text-end">{{ row.in_stock or 'None' }}</td></tr>{% endfor %}</tbody>
+</table>
+{% else %}<p class="text-muted mb-0">{{ empty }}</p>{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h2 fw-bold mb-0">Shopper Demand</h1>
+    <div class="btn-group" role="group" aria-label="Period">
+        {% for period in periods %}<a class="btn btn-sm {{ 'btn-primary' if period == report.days else 'btn-outline-primary' }}" {% if period == report.days %}aria-current="page" {% endif %}href="{{ url_for('admin.shopper_demand', days=period) }}">{{ period }} days</a>{% endfor %}
+    </div>
+</div>
+<p class="text-muted">What people searched and filtered for on the website, compared with the {{ report.stock_total }} car{{ '' if report.stock_total == 1 else 's' }} for sale today. Each visit counts once per search, however often it was repeated.</p>
+
+{% if not report.visits %}
+<div class="alert alert-info">No readable searches in the last {{ report.days }} days, so there is nothing to conclude yet.</div>
+{% elif report.little_data %}
+<div class="alert alert-warning">Only {{ report.visits }} visit{{ '' if report.visits == 1 else 's' }} made a search we could read in the last {{ report.days }} days. That is too few to base buying decisions on.</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-12"><section class="table-card p-3 p-md-4">
+        <h2 class="h4">Asked for, not in stock</h2>
+        {% if report.no_match %}
+        <table class="table align-middle mb-0">
+            <thead><tr><th>Search</th><th class="text-end">Visits</th><th class="text-end">Last asked</th></tr></thead>
+            <tbody>{% for row in report.no_match %}<tr><td class="text-break">{{ row.label }}</td><td class="text-end">{{ row.count }}</td><td class="text-end text-nowrap">{{ (row.last | to_dealership_time).strftime('%b %d') }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% else %}<p class="text-muted mb-0">{{ 'Every search we could read has a match in stock today.' if report.visits else 'No searches recorded.' }}</p>{% endif %}
+    </section></div>
+    <div class="col-lg-6"><section class="table-card p-3 p-md-4 h-100"><h2 class="h4">Makes</h2>{{ counts(report.makes, 'Make', 'Visits', 'No searches named a make.') }}</section></div>
+    <div class="col-lg-6"><section class="table-card p-3 p-md-4 h-100"><h2 class="h4">Vehicle types</h2>{{ counts(report.styles, 'Type', 'Visits', 'No searches named a type.') }}</section></div>
+    <div class="col-lg-6"><section class="table-card p-3 p-md-4 h-100"><h2 class="h4">Budgets</h2>
+        <p class="small text-muted">By the highest price the shopper gave. In stock means cars priced in that range.</p>
+        {{ counts(report.budgets, 'Top price', 'Visits', 'No searches gave a top price.') }}</section></div>
+    <div class="col-lg-6"><section class="table-card p-3 p-md-4 h-100"><h2 class="h4">Searches we can fill today</h2>{{ counts(report.matched, 'Search', 'Visits', 'None yet.') }}</section></div>
+    <div class="col-12"><section class="table-card p-3 p-md-4"><h2 class="h4">Active inventory alerts</h2>
+        <p class="small text-muted">People waiting to hear from you, whatever the period above. <a href="{{ url_for('admin.inventory_alerts') }}">Open alerts</a></p>
+        {{ counts(report.alerts.rows, 'Wants', 'People', 'No alerts to show.') }}
+        {% if report.alerts.unread %}<p class="small text-muted mt-2 mb-0">{{ report.alerts.unread }} {{ 'person' if report.alerts.unread == 1 else 'people' }} used only words we could not read.</p>{% endif %}</section></div>
+</div>
+<p class="small text-muted mt-3 mb-0">{% if report.unread %}{{ report.unread }} visit{{ '' if report.unread == 1 else 's' }} used only words we could not read. {% endif %}Unrecognized words can be names or phone numbers, so they are left out unless {{ shared_word_visits }} or more separate visits used them.</p>
+{% endblock %}

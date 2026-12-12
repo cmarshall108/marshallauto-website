@@ -1,0 +1,141 @@
+/* Vehicle detail page only. Tokens, buttons, badges, price and form styles come from public.css. */
+.public-site .vehicle-top { padding-block: 1.25rem clamp(2rem, 4vw, 3.5rem); }
+.public-site .vehicle-top .breadcrumb { margin-bottom: 1rem; }
+.public-site .vehicle-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.public-site .vehicle-page [id] { scroll-margin-top: 1.25rem; }
+
+/* ---------- Gallery ---------- */
+.public-site .vehicle-gallery img#main-gallery-image { height: auto; min-height: 0; max-height: none; aspect-ratio: 4 / 3; }
+.public-site :is(.gallery-nav, .gallery-maximize-btn, .gallery-mode-btn.active, .gallery-spin-badge) { box-shadow: none; }
+.public-site .gallery-maximize-btn { border-radius: var(--radius); }
+.public-site .gallery-spin-badge { background: var(--ink); text-transform: none; letter-spacing: 0; }
+.public-site .gallery-hotspot-pulse { animation: none; }
+.public-site .gallery-hotspot-card-kicker { text-transform: none; letter-spacing: 0; }
+.public-site .vehicle-media .thumbnail-btn { border-radius: 4px; }
+
+/* ---------- Purchase summary ---------- */
+.public-site .vehicle-summary h1 { font-size: clamp(1.6rem, 2.4vw, 2.1rem); margin: 0; }
+.public-site .vehicle-facts { margin: 0.6rem 0 0; color: var(--text-muted); }
+.public-site .vehicle-facts span + span::before { content: "·"; margin-inline: 0.45em; }
+.public-site .vehicle-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.85rem; font-size: 0.95rem; }
+.public-site .vehicle-flags .badge { padding: 0.45rem 0.7rem; font-size: 0.95rem; }
+.public-site .vehicle-gone { margin: 1.25rem 0 0; padding: 0.9rem 1rem; background: var(--mist); border-radius: var(--radius); }
+.public-site .vehicle-price-block { margin-top: 1.5rem; }
+.public-site .vehicle-market-value { margin: 0.6rem 0 0; color: var(--text-muted); font-size: 0.95rem; }
+.public-site .vehicle-primary-ctas { display: grid; gap: 0.6rem; margin-top: 1.5rem; }
+.public-site .vehicle-contact-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+.public-site .vehicle-summary .accordion { margin-top: 1rem; }
+.public-site .vehicle-summary .accordion-header { font-size: 1rem; letter-spacing: 0; }
+.public-site .vehicle-summary .accordion-button { font-size: 1rem; font-stretch: 100%; line-height: 1.4; padding-block: 0.9rem; }
+.public-site .vehicle-tools { display: flex; flex-wrap: wrap; align-items: start; gap: 0 1.5rem; margin-top: 0.5rem; font-size: 0.97rem; }
+.public-site .vehicle-tools > :is(button, label, a), .public-site .vehicle-tools summary { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; text-decoration: none; cursor: pointer; }
+.public-site .vehicle-tools > :is(button, label, a):hover, .public-site .vehicle-tools summary:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.public-site .vehicle-tools summary::after { content: "+"; }
+.public-site .vehicle-tools details[open] > summary::after { content: "−"; }
+.public-site .vehicle-tools details[open] { flex: 1 0 100%; }
+.public-site .vehicle-tools .js-compare-checkbox { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--ink); }
+.public-site .vehicle-tools .js-favorite-btn.is-active .bi { color: #d5301f; }
+
+/* ---------- About ---------- */
+.public-site .vehicle-about h2 { font-size: 1.5rem; }
+.public-site .vehicle-about h3 { margin: 1.75rem 0 0.75rem; }
+.public-site .vehicle-description { max-width: 68ch; overflow-wrap: anywhere; white-space: pre-line; }
+.public-site .vehicle-basic-info-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: 0 1.5rem; margin-top: 1.25rem; }
+.public-site .vehicle-basic-info-item { padding: 0.7rem 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+.public-site .vehicle-basic-info-label { margin: 0; font-size: 0.9rem; font-weight: 500; }
+.public-site .vehicle-basic-info-value { color: var(--ink); font-weight: 650; }
+.public-site .vehicle-key-features { gap: 0.35rem 1.5rem; }
+.public-site .vehicle-key-features .feature-tag { padding: 0; background: none; font-size: 1rem; }
+.public-site .vehicle-video-walkaround { overflow: hidden; border-radius: var(--radius); }
+
+/* ---------- Section links, plus title, price and Ask on desktop ---------- */
+.public-site .vehicle-bar { border-block: 1px solid var(--line); background: #fff; }
+.public-site .vehicle-bar #vehicleTabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.public-site .vehicle-bar .nav-link { display: inline-flex; align-items: center; min-height: 48px; padding: 0 0.7rem; color: var(--ink); font-size: 0.95rem; font-weight: 600; white-space: nowrap; }
+.public-site .vehicle-bar .nav-link:first-child { padding-left: 0; }
+.public-site .vehicle-bar .nav-link:hover { color: var(--orange-text); }
+.public-site .vehicle-bar :is(.vehicle-bar-car, .btn) { display: none; }
+
+/* ---------- Page sections ---------- */
+.public-site .vehicle-section { padding-block: clamp(2.25rem, 4.5vw, 3.75rem); }
+.public-site .vehicle-section + .vehicle-section, .public-site .vehicle-section + #vehicleTabsContent, .public-site #vehicleTabsContent + .vehicle-section { border-top: 1px solid var(--line); }
+.public-site .vehicle-section h2 { font-size: clamp(1.5rem, 2.4vw, 2rem); margin-bottom: 1.25rem; }
+.public-site .vehicle-section h3 { margin-bottom: 0.75rem; }
+.public-site .vehicle-section h4 { font-size: 1.05rem; margin-bottom: 0.6rem; }
+.public-site .vehicle-section .section-head h2 { margin: 0; }
+.public-site .vehicle-split { display: grid; gap: 2.5rem clamp(2rem, 6vw, 6rem); }
+.public-site .vehicle-split > * { min-width: 0; }
+.public-site .vehicle-split p { max-width: 62ch; }
+.public-site .vehicle-fine-print { margin: 1rem 0 0; color: var(--text-muted); font-size: 0.92rem; line-height: 1.5; }
+
+/* ---------- Payment estimator ---------- */
+.public-site .vehicle-estimator { padding: clamp(1.25rem, 2.5vw, 2rem); background: var(--mist); border-radius: var(--radius); }
+.public-site .vehicle-estimator-label { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.public-site .vehicle-estimator output { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.public-site .vehicle-estimator-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 0.75rem; }
+.public-site .vehicle-estimate { margin-top: 1.5rem; }
+.public-site .vehicle-estimate strong { display: block; color: var(--ink); font-size: clamp(1.9rem, 3.2vw, 2.6rem); font-stretch: 118%; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.public-site .vehicle-estimate span { display: block; margin-top: 0.4rem; }
+
+/* ---------- Equipment, specifications, history ---------- */
+.public-site .vehicle-equipment { display: grid; gap: 0.25rem 2rem; padding-block: 1.1rem; border-top: 1px solid var(--line); }
+.public-site .vehicle-equipment h3 { margin: 0; padding-top: 0.3rem; }
+.public-site .vehicle-feature-list { max-width: none; }
+.public-site .specs-table { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0 3rem; margin: 0; }
+.public-site .specs-table > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-bottom: 1px solid var(--line); }
+.public-site .specs-table dt { font-weight: 500; }
+.public-site .specs-table dd { margin: 0; color: var(--ink); font-weight: 650; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.public-site .specs-table + h3 { margin-top: 2rem; }
+.public-site .vehicle-additional-specifications { white-space: normal; }
+.public-site .vehicle-vin-decoded-data { margin-top: 2rem; padding: 0; border: 0; border-block: 1px solid var(--line); border-radius: 0; background: none; }
+.public-site .vehicle-vin-decoded-data > summary { justify-content: flex-start; min-height: 56px; color: var(--ink); list-style: none; }
+.public-site .vehicle-vin-decoded-data > summary::-webkit-details-marker { display: none; }
+.public-site .vehicle-vin-decoded-data > summary::after { content: "+"; margin-left: auto; font-size: 1.4rem; font-weight: 400; }
+.public-site .vehicle-vin-decoded-data[open] > summary::after { content: "−"; }
+.public-site .vehicle-vin-decoded-data[open] { padding-bottom: 1.5rem; }
+.public-site .vehicle-vin-data-group { padding: 0.75rem 0; border: 0; border-radius: 0; }
+.public-site .vehicle-history { margin-top: 2.5rem; }
+.public-site .vehicle-report + .vehicle-report { margin-top: 1.5rem; }
+.public-site .vehicle-report > :is(p, .btn) { margin-top: 1rem; }
+.public-site .vehicle-checklist { padding-left: 1.2rem; }
+.public-site .vehicle-checklist li { margin-bottom: 0.6rem; max-width: 62ch; }
+.public-site .vehicle-page .vehicle-trust-reviews { padding: 0; border: 0; background: none; }
+.public-site .vehicle-page .vehicle-trust-quote { margin: 1rem 0; font-size: 1rem; }
+
+/* ---------- NHTSA ratings ---------- */
+.public-site .nhtsa-report { padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.public-site .nhtsa-report-head { display: grid; gap: 1rem 3rem; }
+.public-site .nhtsa-report-head p { max-width: 68ch; }
+.public-site .nhtsa-overall { margin: 0; color: var(--ink); }
+.public-site .nhtsa-overall strong { display: block; font-size: 2.6rem; font-stretch: 118%; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.public-site .nhtsa-tests { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 2rem; margin-block: 1.5rem 2.5rem; }
+.public-site .nhtsa-test img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius); background: var(--mist); margin-bottom: 0.9rem; }
+.public-site .nhtsa-test dl { margin: 0 0 0.6rem; }
+.public-site .nhtsa-test dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.4rem 0; border-top: 1px solid var(--line); }
+.public-site .nhtsa-test dt { font-weight: 500; }
+.public-site .nhtsa-test dd { margin: 0; color: var(--ink); font-weight: 650; text-align: right; }
+.public-site .nhtsa-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0 0; }
+
+@media (min-width: 768px) {
+    .public-site .vehicle-equipment { grid-template-columns: 12rem minmax(0, 1fr); }
+}
+@media (min-width: 992px) {
+    /* main.css sets overflow-x: hidden on body as well as html, which makes body a
+       scroll container and stops every position: sticky. clip hides without that. */
+    body.public-site { overflow-x: clip; }
+    .public-site .vehicle-page [id] { scroll-margin-top: 10rem; }
+    .public-site .vehicle-layout { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 2.25rem 2.5rem; }
+    .public-site .vehicle-summary { grid-column: 2; grid-row: 1 / span 2; }
+    .public-site .vehicle-about { grid-column: 1; }
+    .public-site .vehicle-split:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .public-site .nhtsa-report-head { grid-template-columns: minmax(0, 1fr) auto; }
+    .public-site .vehicle-bar { position: sticky; top: 67px; z-index: 20; }
+    .public-site .vehicle-bar .container { display: flex; align-items: center; gap: 1.5rem; min-height: 64px; }
+    .public-site .vehicle-bar .vehicle-bar-car { display: grid; flex: 0 0 auto; margin: 0; line-height: 1.25; font-size: 0.92rem; }
+    .public-site .vehicle-bar .vehicle-bar-car strong { color: var(--ink); font-size: 1.3rem; font-stretch: 118%; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .public-site .vehicle-bar #vehicleTabs { flex: 1 1 auto; justify-content: safe center; }
+    .public-site .vehicle-bar .btn { display: inline-flex; flex: 0 0 auto; min-height: 44px; align-items: center; }
+}
+@media (min-width: 1200px) {
+    .public-site .vehicle-bar { top: 73px; }
+}

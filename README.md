@@ -5,10 +5,10 @@ A complete, SEO-optimized used car dealership website built with Python and Flas
 ## Features
 
 - **Public Website**
-  - Responsive Bootstrap 5 storefront with a graphite, warm-white, and champagne visual theme
+  - Responsive Bootstrap 5 storefront in the logo's navy and orange, built around the out-the-door price
   - Home page with featured inventory and search
   - Inventory listing with filters (make, body style, price, mileage, search)
-  - Find-your-fit guide for matching inventory by vehicle type, price, and mileage, plus shareable vehicle links
+  - Plain-English search ("sedan under 10k") with live suggestions, parsed locally by `app/smart_search.py`, and inventory filters that update without a page reload
   - Coming Soon showcase for teaser vehicles, with contact links for availability updates
   - Vehicle detail pages with image gallery, specs, features, service history, and CarFax
   - Carvana-style photo highlight bubbles (features + condition notes) powered by a local OpenCV worker
@@ -56,6 +56,46 @@ published. The checklist paginates public listings missing photos, a
 description, body style, engine, or transmission. These are prompts for human
 review, not proof of a missed follow-up or a recommendation to invent details.
 The page does not send messages or add customer tracking.
+
+### Hours and closures
+
+**Admin → Hours and closures** (administrators only) sets weekly hours and dated
+closures or special hours. Until someone saves, the site uses `BUSINESS_HOURS`
+in `config.py`, including the later daylight saving closing time. Saved hours
+feed the open status, the hours lists, the dealership structured data
+(`openingHoursSpecification` and `specialOpeningHoursSpecification`), and the
+weekday test-drive times, which are only offered while the lot is open.
+
+Federal holidays, Christmas Eve, and New Year's Eve are suggestions only; staff
+choose closed, special hours, or open as usual. The page warns about federal
+holidays in the next 30 days that nobody has decided on. Migration
+`v6d7e8f9a0b1` adds the two closures the owner confirmed, December 25, 2026 and
+January 1, 2027, unless staff already saved something for those dates.
+
+### Lead follow-up
+
+Open a lead to call, text, or email the customer, see where the lead came from
+and their other leads, and keep notes. Each lead has a stage (new, contacted,
+appointment, won, lost), an optional follow-up time, and an assigned staff
+member. Changes are recorded in the notes with the author. The leads list can be
+searched and filtered, and shows overdue follow-ups first. All staff who can use
+the leads list can do this. Leads from before this feature start as new, because
+a read lead was not necessarily contacted. Nothing here sends messages.
+
+### Shopper demand
+
+**Admin → Shopper demand** groups website searches and filters from the last 30
+or 90 days and compares them with current stock. It counts visits, not repeated
+searches, and leaves out known bots. Words the search parser does not recognize
+could be names or phone numbers, so they appear only after three separate visits
+used them, and contact details are never shown. With fewer than 20 visits the
+page says the data is too thin to act on.
+
+### Search health
+
+**Admin → Search health** lists fixable gaps in public listings (photos,
+description, VIN, basic details, search title and description length, duplicates)
+and a few site settings. It is a checklist, not a score or a ranking report.
 
 ### Monthly buyer activity
 
@@ -143,26 +183,22 @@ been generated, the existing placeholder and disclaimer are shown.
 
 ### Storefront visual theme
 
-The customer-facing theme lives in `app/static/css/public.css`, loaded after
-the shared `main.css` by `app/templates/base.html`. Its rules and design tokens
-are scoped to `.public-site`. Staff pages use the matching palette in
-`app/static/css/admin.css`, scoped to `.admin-theme` and loaded after shared
-styles by both admin base templates. This covers the dashboard, lists, forms,
-analytics, live chat, login, and two-factor authentication without applying
-storefront navigation or promotional layouts to staff workflows. Semantic
-warning/danger controls keep their meanings, and printable agreements retain
-their dedicated print layout. Both themes include visible keyboard focus and
-reduced-motion rules.
-The palette uses navy (`#142238`), cool gray (`#f4f6f8`), and gold
-(`#f2bc58`), with darker navy accents for readable text on light surfaces.
-In Admin → Vehicles, the common row actions remain visible; expand **Documents**
-to access the hold deposit, bill of sale, MVR forms, and window QR code.
+The customer-facing theme lives in `app/static/css/public.css`, loaded after the
+shared `main.css` and scoped to `.public-site`. `vehicle.css` (vehicle page) and
+`pages.css` (secondary pages) build on its tokens. Staff pages use the same
+palette in `app/static/css/admin.css`, scoped to `.admin-theme`. Printable
+agreements keep their own print layouts.
 
-The theme covers navigation, vehicle cards, forms, galleries, consent/compare
-bars, and the footer. Status badges retain distinct warning/success/error
-colors; savings and low-mileage indicators no longer pulse. Keyboard focus
-indicators, reduced-motion preferences, and mobile shopping controls are
-preserved. Browser/PWA theme colors match the storefront.
+The palette comes from the logo: navy (`#142238`) and orange (`#ff6b00`), with
+`#b14700` for orange text on white. Orange is for the next step: call, search,
+ask, apply. The price is the loudest element on a page, and title brands always
+have their own badge color. Type is Archivo, using its width axis for headings
+and prices. The homepage hero keeps the yellow Gallardo photo.
+
+Every vehicle grid renders `_vehicle_card.html`; `vehicleCardHtml` in
+`vehicle-tools.js` mirrors it for saved and recently viewed cars. Storefront
+behavior (search, filters, payment estimator) is in `storefront.js`, and every
+form still works without it. The estimator never assumes an interest rate.
 
 ### Live customer chat
 
@@ -447,7 +483,8 @@ fixtures; dedicated two-factor tests explicitly enable the production requiremen
 
 ## Quick Start
 
-1. Create a virtual environment and install dependencies:
+1. Create a virtual environment with Python 3.10 or newer and install dependencies
+   (macOS's built-in `python3` is older and cannot install Pillow 12):
 
 ```bash
 python3 -m venv venv

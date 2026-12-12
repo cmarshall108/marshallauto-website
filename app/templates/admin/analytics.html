@@ -1059,7 +1059,7 @@
 (function () {
     'use strict';
     const charts = {{ charts | tojson }};
-    const palette = ['#0d6efd', '#198754', '#fd7e14', '#6f42c1', '#20c997', '#dc3545', '#0dcaf0', '#6610f2', '#ffc107', '#6c757d'];
+    const palette = ['#2f5f9e', '#1c8a5a', '#d95f02', '#7a5195', '#2a9d8f', '#b3372b', '#6aa6d9', '#4b3f8f', '#c79a00', '#6b7789'];
     const grid = { color: 'rgba(0,0,0,0.06)' };
     const commonOpts = {
         responsive: true,
@@ -1081,7 +1081,7 @@
                         label: 'Page views',
                         data: charts.daily_views || [],
                         borderColor: palette[0],
-                        backgroundColor: 'rgba(13,110,253,0.12)',
+                        backgroundColor: 'rgba(47,95,158,0.12)',
                         fill: true,
                         tension: 0.3,
                         pointRadius: 2,
@@ -1137,13 +1137,13 @@
                     {
                         label: 'Views',
                         data: charts.hour_counts || [],
-                        backgroundColor: 'rgba(13,110,253,0.55)',
+                        backgroundColor: 'rgba(47,95,158,0.55)',
                         borderRadius: 3,
                     },
                     {
                         label: 'Engaged',
                         data: charts.hour_engaged || [],
-                        backgroundColor: 'rgba(25,135,84,0.75)',
+                        backgroundColor: 'rgba(28,138,90,0.75)',
                         borderRadius: 3,
                     },
                 ],
@@ -1187,7 +1187,7 @@
                 datasets: [{
                     label: 'Views',
                     data: charts.duration_dist_counts || [],
-                    backgroundColor: 'rgba(13,110,253,0.7)',
+                    backgroundColor: 'rgba(47,95,158,0.7)',
                     borderRadius: 4,
                 }],
             },
@@ -1209,7 +1209,7 @@
                 datasets: [{
                     label: 'Views',
                     data: charts.scroll_dist_counts || [],
-                    backgroundColor: 'rgba(32,201,151,0.75)',
+                    backgroundColor: 'rgba(42,157,143,0.75)',
                     borderRadius: 4,
                 }],
             },
@@ -1291,7 +1291,7 @@
                 datasets: [{
                     label: 'Vehicles',
                     data: charts.aging_counts || [],
-                    backgroundColor: ['rgba(25,135,84,0.75)', 'rgba(13,110,253,0.7)', 'rgba(253,126,20,0.75)', 'rgba(220,53,69,0.75)'],
+                    backgroundColor: ['rgba(28,138,90,0.75)', 'rgba(47,95,158,0.7)', 'rgba(217,95,2,0.75)', 'rgba(179,55,43,0.75)'],
                     borderRadius: 4,
                 }],
             },

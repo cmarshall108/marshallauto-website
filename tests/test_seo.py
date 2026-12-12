@@ -3,13 +3,26 @@ import unittest
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
+from urllib.robotparser import RobotFileParser
 
 from bs4 import BeautifulSoup
 
 from app import create_app, db
 from app.buyer_guides import BUYER_GUIDES
 from app.models import BlogPost, Review, Vehicle, VehicleImage
+from app.utils import structured_data_vehicle
 from config import TestingConfig
+
+
+def robots_rules(client):
+    rules = RobotFileParser()
+    rules.parse(client.get('/robots.txt').get_data(as_text=True).splitlines())
+    return rules
+
+
+def schema_types(schema):
+    types = schema.get('@type')
+    return types if isinstance(types, list) else [types]
 
 
 class SeoTests(unittest.TestCase):
@@ -143,16 +156,11 @@ class SeoTests(unittest.TestCase):
                 schema for schema in schemas if schema.get('@type') == 'AutoDealer'
             )
             self.assertNotIn('hasOfferCatalog', dealership)
-            products = [
-                schema for schema in schemas
-                if schema.get('@type') == 'Product'
-                or (
-                    isinstance(schema.get('@type'), list)
-                    and 'Product' in schema.get('@type')
-                )
-            ]
-            self.assertEqual(products, [])
-            cars = [schema for schema in schemas if schema.get('@type') == 'Car']
+            products = [schema for schema in schemas if 'Product' in schema_types(schema)]
+            cars = [schema for schema in schemas if 'Car' in schema_types(schema)]
+            # The only Products are real cars, each with a priced offer.
+            self.assertEqual(products, cars)
+            self.assertEqual(len(cars), 1 if path.startswith('/inventory/') else 0)
             for car in cars:
                 self.assertIn('offers', car)
                 self.assertEqual(car['offers'].get('@type'), 'Offer')
@@ -328,7 +336,7 @@ class SeoTests(unittest.TestCase):
         pages = self.sitemap_pages()
         for make in makes:
             self.assertIn(
-                f'http://localhost/inventory/used-{make.lower()}-for-sale-in-raleigh-nc', pages,
+                f'http://localhost/inventory/used-{make.lower()}-for-sale-in-sanford-nc', pages,
             )
 
     def test_sitemap_landings_are_indexable_and_self_canonical(self):
@@ -399,7 +407,7 @@ class SeoTests(unittest.TestCase):
             price=20000, mileage=40000, status='available',
         ))
         db.session.commit()
-        path = '/inventory/used-bmw-for-sale-in-raleigh-nc'
+        path = '/inventory/used-bmw-for-sale-in-sanford-nc'
         self.assertIn(f'http://localhost{path}', self.sitemap_pages())
         html = self.page(path)
         self.assertEqual(html.select_one('meta[name="robots"]')['content'], 'index, follow')
@@ -417,7 +425,7 @@ class SeoTests(unittest.TestCase):
     def test_vehicle_offer_has_no_invented_expiration(self):
         html = self.page('/inventory/test-car-0')
         schemas = [json.loads(script.string) for script in html.select('script[type="application/ld+json"]')]
-        vehicle = next(schema for schema in schemas if schema.get('@type') == 'Car')
+        vehicle = next(schema for schema in schemas if 'Car' in schema_types(schema))
         self.assertNotIn('priceValidUntil', vehicle['offers'])
         self.assertEqual(vehicle['offers']['availability'], 'https://schema.org/InStock')
 
@@ -578,7 +586,7 @@ class SeoTests(unittest.TestCase):
         for number in range(10):
             self.add_sold(f'sold-{number}', number + 1)
         html = self.page('/inventory')
-        self.assertEqual(len(html.select('#recently-sold .col-6')), 8)
+        self.assertEqual(len(html.select('#recently-sold .sold-strip > a')), 8)
         for path in ('/inventory?page=2', '/inventory?make=Toyota', '/inventory?sort=price_low',
                      '/inventory/used-sedans-for-sale-in-sanford-nc'):
             self.assertIsNone(self.page(path).select_one('#recently-sold'), path)
@@ -631,7 +639,7 @@ class SeoTests(unittest.TestCase):
             self.assertIn('123 Test Street', text)
             self.assertIn('not in Raleigh', text)
             self.assertIn('11:00 AM - 5:00 PM', text)
-            directions = html.select_one('a[href*="maps/dir/"]')
+            directions = html.select_one('a[href*="maps/dir/"][href*="origin="]')
             self.assertIn('origin=Raleigh', directions['href'])
             self.assertIn('destination=123', directions['href'])
             self.assertIsNotNone(html.select_one('.vehicle-card'))
@@ -727,9 +735,150 @@ class SeoTests(unittest.TestCase):
         self.assertEqual(legacy.get_data(as_text=True), 'test-indexnow-key')
         self.assertEqual(self.client.get('/wrong-key.txt').status_code, 404)
         self.assertEqual(self.client.get('/indexnow/wrong-key.txt').status_code, 404)
-        robots = self.client.get('/robots.txt').get_data(as_text=True)
-        self.assertIn('Allow: /*.txt', robots)
-        self.assertIn('Allow: /indexnow/', robots)
+        robots = robots_rules(self.client)
+        self.assertTrue(robots.can_fetch('bingbot', '/test-indexnow-key.txt'))
+        self.assertTrue(robots.can_fetch('bingbot', '/indexnow/test-indexnow-key.txt'))
+
+    def test_robots_protects_private_paths_but_not_rendering_or_inventory(self):
+        robots = robots_rules(self.client)
+        for path in ('/admin/', '/admin/leads', '/carfax/1/download', '/static/uploads/carfax/a.pdf',
+                     '/api/vehicles-summary', '/api/search/suggest', '/saved-vehicles', '/compare'):
+            self.assertFalse(robots.can_fetch('Googlebot', path), path)
+        for path in ('/', '/inventory', '/inventory/test-car-0', '/vin/1HGCM82633A004352',
+                     '/static/css/main.css', '/static/uploads/vehicles/a.jpg', '/api/google-reviews'):
+            self.assertTrue(robots.can_fetch('Googlebot', path), path)
+
+    def test_other_city_category_pages_defer_to_the_home_city(self):
+        db.session.add(Vehicle(
+            slug='rebuilt-premium', year=2021, make='BMW', model='X5', price=32000, mileage=30000,
+            body_style='SUV', status='available', condition='certified', title_status='rebuilt',
+        ))
+        db.session.commit()
+        pages = self.sitemap_pages()
+        service_area = self.page('/service-area')
+        for prefix in ('used-toyota-for-sale', 'used-sedans-for-sale', 'rebuilt-title-cars-for-sale',
+                       'cheap-used-cars-under-15000', 'luxury-used-cars-30000-plus', 'certified-pre-owned'):
+            with self.subTest(prefix=prefix):
+                home = f'http://localhost/inventory/{prefix}-in-sanford-nc'
+                away = f'/inventory/{prefix}-in-raleigh-nc'
+                html = self.page(away)
+                self.assertEqual(html.select_one('link[rel="canonical"]')['href'], home)
+                self.assertIsNotNone(html.select_one('.vehicle-card'))
+                self.assertIn('near Raleigh', html.select_one('h1').get_text())
+                self.assertIn(home, pages)
+                self.assertNotIn(f'http://localhost{away}', pages)
+                for source in (html, service_area):
+                    self.assertIsNone(source.select_one(f'a[href$="{prefix}-in-raleigh-nc"]'))
+
+    def test_city_pages_are_honest_about_where_the_dealership_is(self):
+        away = '/inventory/used-cars-for-sale-in-raleigh-nc'
+        html = self.page(away)
+        self.assertEqual(html.select_one('link[rel="canonical"]')['href'], f'http://localhost{away}')
+        self.assertIn(f'http://localhost{away}', self.sitemap_pages())
+        self.assertIn('near Raleigh, NC', html.select_one('h1').get_text())
+        self.assertIn('near Raleigh, NC', html.title.get_text())
+        self.assertRegex(html.get_text(), r'roughly 3\d miles from Raleigh in a straight line')
+        self.assertIn('in Sanford, NC', self.page(
+            '/inventory/used-cars-for-sale-in-sanford-nc').select_one('h1').get_text())
+
+    def test_landing_metadata_fits_search_results_without_unsupported_claims(self):
+        db.session.add(Vehicle(
+            slug='lambo', year=2007, make='Lamborghini', model='Gallardo', price=95000, mileage=31200,
+            body_style='Roadster', status='available', title_status='rebuilt', condition='certified',
+        ))
+        db.session.commit()
+        paths = ['/inventory', '/service-area', '/inventory/lambo', '/inventory/models/lamborghini-gallardo']
+        for prefix in ('used-cars-for-sale', 'used-lamborghini-for-sale', 'used-sedans-for-sale',
+                       'rebuilt-title-cars-for-sale', 'cheap-used-cars-under-15000',
+                       'luxury-used-cars-30000-plus', 'certified-pre-owned'):
+            paths += [f'/inventory/{prefix}-in-{city}-nc' for city in ('sanford', 'southern-pines')]
+        for path in paths:
+            with self.subTest(path=path):
+                html = self.page(path)
+                self.assertLessEqual(len(html.title.get_text(strip=True)), 65)
+                description = html.select_one('meta[name="description"]')['content']
+                self.assertLessEqual(len(description), 160)
+                self.assertGreaterEqual(len(description), 70)
+                copy = ' '.join([
+                    description,
+                    *(s.string for s in html.select('script[type="application/ld+json"]')),
+                ]).lower()
+                for claim in ('huge discount', 'save big', 'road-ready', '20-40%', '20\u201340%',
+                              'many customers', 'regularly work', 'specializes'):
+                    self.assertNotIn(claim, copy)
+
+    def test_vehicle_title_and_description_state_facts(self):
+        vehicle = Vehicle.query.filter_by(slug='test-car-0').one()
+        vehicle.year, vehicle.make, vehicle.model, vehicle.trim = 2016, 'Kia', 'Forte', 'LX'
+        vehicle.price, vehicle.mileage, vehicle.title_status = 6999, 27671, 'rebuilt'
+        vehicle.vin = '1HGCM82633A004352'
+        db.session.commit()
+        html = self.page('/inventory/test-car-0')
+        self.assertEqual(html.title.get_text(strip=True),
+                         '2016 Kia Forte LX, 27,671 mi, $6,999 | Marshall Auto Sanford NC')
+        description = html.select_one('meta[name="description"]')['content']
+        self.assertLessEqual(len(description), 160)
+        for fact in ('27,671 mi', 'Rebuilt title', '$6,999', vehicle.vin):
+            self.assertIn(fact.lower(), description.lower())
+        vehicle.seo_title, vehicle.seo_description = 'Editor title', 'Editor description.'
+        db.session.commit()
+        html = self.page('/inventory/test-car-0')
+        self.assertEqual(html.title.get_text(strip=True), 'Editor title | Marshall Auto')
+        self.assertEqual(html.select_one('meta[name="description"]')['content'], 'Editor description.')
+
+    def test_vehicle_schema_has_only_known_facts(self):
+        vehicle = Vehicle.query.filter_by(slug='test-car-0').one()
+        vehicle.vin, vehicle.title_status, vehicle.condition = '1HGCM82633A004352', 'rebuilt', 'certified'
+        vehicle.doors, vehicle.passenger_capacity, vehicle.mpg_combined = 4, 5, 30
+        vehicle.nhtsa_overall_rating = '5'
+        db.session.commit()
+        data = structured_data_vehicle(vehicle)
+        self.assertEqual(data['@type'], ['Product', 'Car'])
+        for key in ('mpn', 'priceCategory', 'color', 'fuelType', 'aggregateRating'):
+            self.assertNotIn(key, data)
+        self.assertEqual((data['numberOfDoors'], data['vehicleSeatingCapacity'],
+                          data['fuelEfficiency']['value']), (4, 5, 30))
+        self.assertEqual(data['offers']['seller']['@id'], 'http://localhost/#dealership')
+        properties = {item['name']: item['value'] for item in data['additionalProperty']}
+        self.assertEqual(properties['Title status'], 'Rebuilt')
+        self.assertEqual(properties['Certification'], 'Certified pre-owned')
+        self.assertIn('NHTSA overall safety rating', properties)
+
+        vehicle.status = 'sold'
+        sold = structured_data_vehicle(vehicle)
+        self.assertEqual(sold['@type'], 'Car')
+        self.assertNotIn('price', sold['offers'])
+
+    def test_open_status_never_guesses(self):
+        from app.utils import dealership_open_status
+        self.app.config['BUSINESS_HOURS'] = {
+            **{day: '10:00 AM - 5:30 PM' for day in
+               ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')},
+            'Sunday': 'Closed',
+        }
+        # December 12, 2026 is a Saturday; naive values are Sanford time.
+        for now, is_open, label in (
+            (datetime(2026, 12, 12, 9), False, 'Opens today at 10:00 AM'),
+            (datetime(2026, 12, 12, 10), True, 'Open until 5:30 PM'),
+            (datetime(2026, 12, 12, 17, 30), False, 'Opens Monday at 10:00 AM'),
+            (datetime(2026, 12, 13, 12), False, 'Opens tomorrow at 10:00 AM'),
+            (datetime(2026, 7, 14, 18), True, 'Open until 6:30 PM'),
+        ):
+            with self.subTest(now=now):
+                self.assertEqual(dealership_open_status(now), {'is_open': is_open, 'label': label})
+        for hours in ({'Saturday': 'By appointment'}, {'Saturday': '10:00 AM - late'}, {},
+                      {day: 'Closed' for day in self.app.config['BUSINESS_HOURS']}):
+            self.app.config['BUSINESS_HOURS'] = hours
+            self.assertIsNone(dealership_open_status(datetime(2026, 12, 12, 12)))
+
+    def test_sitemap_omits_ignored_hints_and_keeps_images(self):
+        vehicle = Vehicle.query.filter_by(slug='test-car-0').one()
+        db.session.add(VehicleImage(vehicle_id=vehicle.id, filename='hero.jpg', is_primary=True))
+        db.session.commit()
+        body = self.client.get('/sitemap.xml').get_data(as_text=True)
+        self.assertNotIn('<priority>', body)
+        self.assertNotIn('<changefreq>', body)
+        self.assertIn('/static/uploads/vehicles/hero.jpg</image:loc>', body)
 
 
 class IndexNowNotifyTests(unittest.TestCase):

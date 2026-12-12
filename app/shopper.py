@@ -10,7 +10,10 @@ from sqlalchemy import or_
 
 from app import db
 from app.models import InventoryAlert, Lead, TestDrive, Vehicle, VehicleHoldRequest, utcnow
-from app.utils import dealership_now, format_email_address, format_phone_number, to_dealership_time
+from app.utils import (
+    _parse_hours_range, dealership_now, format_email_address, format_phone_number,
+    hours_for_date, saved_business_hours, to_dealership_time,
+)
 
 HOLD_HOURS = 72
 APPOINTMENT_HOURS = (9, 10, 11, 12, 13, 14, 15, 16, 17)
@@ -19,12 +22,26 @@ class ShopperRequestError(ValueError):
 
 
 def appointment_slots(days=7):
-    """Weekday appointment choices during posted business hours."""
+    """Weekday appointment choices during posted business hours, closures included."""
     start = dealership_now().replace(minute=0, second=0, microsecond=0)
+    saved = saved_business_hours()
+    open_hours = {}
+
+    def is_open(moment):
+        day = moment.date()
+        if day not in open_hours:
+            open_hours[day] = hours_for_date(day, saved)
+        value = open_hours[day]
+        if isinstance(value, str) and value.strip().lower() == 'closed':
+            return False
+        posted = _parse_hours_range(value)
+        # Hours that are not a plain range ("By appointment") do not rule a time out.
+        return not posted or posted[0] <= moment.strftime('%H:%M') < posted[1]
+
     slots = []
     cursor = start + timedelta(hours=1)
     while len(slots) < days * len(APPOINTMENT_HOURS) and cursor < start + timedelta(days=21):
-        if cursor.weekday() < 5 and cursor.hour in APPOINTMENT_HOURS and cursor > start:
+        if cursor.weekday() < 5 and cursor.hour in APPOINTMENT_HOURS and cursor > start and is_open(cursor):
             slots.append(cursor)
         cursor += timedelta(hours=1)
     return slots

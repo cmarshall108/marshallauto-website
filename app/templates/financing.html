@@ -10,7 +10,7 @@
 {% set invalid_class = ' is-invalid' if field_error else '' %}
 {% set describedby = (field_id ~ '-error ' ~ field_id ~ '-hint') if field_error else (field_id ~ '-hint') %}
 <div class="{{ col_class }}{% if field_error %} has-validation-error{% endif %}">
-    <label class="form-label small fw-semibold" for="{{ field_id }}">{{ label }}{% if required %} <span class="text-danger" aria-hidden="true">*</span>{% endif %}</label>
+    <label class="form-label" for="{{ field_id }}">{{ label }}{% if required %} <span class="text-danger" aria-hidden="true">*</span>{% endif %}</label>
     {% if type == 'ssn' %}
     <div class="input-group{% if field_error %} has-validation{% endif %}">
         <input class="form-control{{ invalid_class }}" id="{{ field_id }}" name="{{ field_name }}" type="password" inputmode="numeric" pattern="\d{3}-?\d{2}-?\d{4}" maxlength="11" autocomplete="off" autocapitalize="off" spellcheck="false" {% if required %}required{% endif %} {% if field_error %}aria-invalid="true"{% endif %} aria-describedby="{{ describedby }}">
@@ -38,7 +38,7 @@
 {% set field_name = prefix ~ '_' ~ name %}
 {% set field_error = form_errors.get(field_name) %}
 <div class="col-md-6{% if field_error %} has-validation-error{% endif %}">
-    <label class="form-label small fw-semibold" for="{{ field_id }}">{{ label }}{% if required %} <span class="text-danger" aria-hidden="true">*</span>{% endif %}</label>
+    <label class="form-label" for="{{ field_id }}">{{ label }}{% if required %} <span class="text-danger" aria-hidden="true">*</span>{% endif %}</label>
     <select class="form-select{% if field_error %} is-invalid{% endif %}" id="{{ field_id }}" name="{{ field_name }}" {% if required %}required{% endif %} {% if field_error %}aria-invalid="true" aria-describedby="{{ field_id }}-error"{% endif %}>
         <option value="">Choose one</option>
         {% for value, label_text in options %}
@@ -51,7 +51,7 @@
 {% endmacro %}
 
 {% macro person_fields(prefix, is_applicant=false) %}
-<div class="row g-2">
+<div class="row g-3">
     {{ text_field(prefix, 'name', 'Full legal name (last, first, middle)', true, autocomplete='name') }}
     {{ text_field(prefix, 'ssn', 'Social Security number', true, type='ssn', hint='Example: 123-45-6789') }}
     {{ text_field(prefix, 'dob', 'Date of birth', true, type='date', autocomplete='bday') }}
@@ -88,7 +88,7 @@
     {{ text_field(prefix, 'landlord', 'Landlord or mortgage holder', maxlength=128) }}
     {{ text_field(prefix, 'housing_payment', 'Monthly rent or mortgage payment', type='money') }}
 
-    <div class="col-12"><hr class="my-2"><h4 class="h6 fw-bold mb-0">Employment and income</h4></div>
+    <div class="col-12"><h3>Employment and income</h3></div>
     {{ select_field(prefix, 'employment_status', 'Employment status', [('employed', 'Employed'), ('self-employed', 'Self-employed'), ('unemployed', 'Not currently employed'), ('retired', 'Retired')], true) }}
     {{ text_field(prefix, 'employer_name_address', 'Employer name and address', maxlength=128, hint='Required if employed or self-employed.') }}
     {{ text_field(prefix, 'occupation', 'Occupation', maxlength=64, hint='Required if employed or self-employed.') }}
@@ -107,14 +107,14 @@
     {{ text_field(prefix, 'alimony_amount', 'Monthly amount (if Yes)', type='money') }}
 
     {% if is_applicant %}
-    <div class="col-12"><hr class="my-2"><h4 class="h6 fw-bold mb-0">Other vehicle loans</h4></div>
+    <div class="col-12"><h3>Other vehicle loans</h3></div>
     {{ text_field(prefix, 'auto_1_year_model', 'Auto year and model', maxlength=64) }}
     {{ text_field(prefix, 'auto_1_financed_by', 'Financed by', maxlength=64) }}
     {{ select_field(prefix, 'auto_1_responsibility', 'Who is responsible?', [('', 'Not applicable'), ('applicant', 'Applicant'), ('coapplicant', 'Co-applicant'), ('none', 'No outstanding loan')]) }}
     {{ text_field(prefix, 'auto_2_year_model', 'Second auto year and model', maxlength=64) }}
     {{ text_field(prefix, 'auto_2_financed_by', 'Second auto financed by', maxlength=64) }}
     {{ select_field(prefix, 'auto_2_responsibility', 'Who is responsible?', [('', 'Not applicable'), ('applicant', 'Applicant'), ('coapplicant', 'Co-applicant'), ('none', 'No outstanding loan')]) }}
-    <div class="col-12"><hr class="my-2"><h4 class="h6 fw-bold mb-0">Identification and signature</h4></div>
+    <div class="col-12"><h3>Identification and signature</h3></div>
     {{ text_field(prefix, 'license_number', 'Driver license or state ID number', true, maxlength=32) }}
     {{ text_field(prefix, 'license_state', 'Issuing state (2 letters)', true, maxlength=2, autocomplete='address-level1') }}
     {{ text_field(prefix, 'other_qualifying_id', 'Other qualifying ID (optional)', maxlength=64) }}
@@ -126,161 +126,178 @@
 </div>
 {% endmacro %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="bg-light-brand py-5">
+<section class="page-head">
     <div class="container">
-        <h1 class="fw-bold">Bad Credit or No Credit? Let's Explore Your Options</h1>
-        <p class="text-muted mb-0">Marshall Auto works with Lendmark Financial Services and Westlake Financial. Buyers with bad, limited, or no credit history may still get approved; a low credit score does not automatically put you out of the running. Each lender reviews applications individually; approval and terms are not guaranteed.</p>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Financing</li>
+            </ol>
+        </nav>
+        <h1>Bad Credit or No Credit? Let's Explore Your Options</h1>
+        <p>Apply online for a vehicle on our lot, or call or visit us instead.</p>
     </div>
 </section>
 
-<section class="section-padding">
+<section class="page-body">
     <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-xl-10">
-                <div class="alert alert-info mb-4" role="note">
-                    <strong>Your information is protected:</strong>
-                    Submit only over HTTPS. The completed application PDF is encrypted before it is saved; SSN and ID details are not stored in the database, emailed, or sent to analytics or third-party browser scripts. Only authenticated dealership staff with two-step verification can download it. Only administrators can delete it.
+        <div class="form-page">
+            <p class="prose">Marshall Auto works with Lendmark Financial Services and Westlake Financial. Buyers with bad, limited, or no credit history may still get approved; a low credit score does not automatically put you out of the running. Each lender reviews applications individually; approval and terms are not guaranteed.</p>
+
+            <h2 class="page-sub mt-5">Choose how to apply</h2>
+            <div class="split mb-5">
+                <div>
+                    <h3>Lendmark Financial Services</h3>
+                    <p class="mb-0">Complete the secure online application below for an available vehicle. This keeps our existing Lendmark application process.</p>
                 </div>
-
-                <div class="card border-primary p-3 p-md-4 mb-4">
-                    <h2 class="h5 fw-bold">Choose how to apply</h2>
-                    <p class="mb-2"><strong>Lendmark Financial Services:</strong> Complete the secure online application below for an available vehicle. This keeps our existing Lendmark application process.</p>
-                    <p class="mb-0"><strong>Westlake Financial:</strong> You can also use this form to get started. Westlake applications are prepared and submitted manually by our team. Call or visit us and let us know you want to pursue Westlake; we'll obtain any separate authorization required before submitting your information.</p>
+                <div>
+                    <h3>Westlake Financial</h3>
+                    <p class="mb-0">You can also use this form to get started. Westlake applications are prepared and submitted manually by our team. Call or visit us and let us know you want to pursue Westlake; we'll obtain any separate authorization required before submitting your information.</p>
                 </div>
-
-                {% if not application_available %}
-                <div class="card border-warning p-4">
-                    <h2 class="h4 fw-bold">Secure online applications are temporarily unavailable</h2>
-                    <p class="mb-0">For your protection, this form is enabled only on a secure HTTPS connection after encrypted storage has been configured. Please call <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a> or visit Marshall Auto. Do not send sensitive information by email or through the contact form.</p>
-                </div>
-                {% elif not financing_vehicles %}
-                <div class="card border-warning p-4">
-                    <h2 class="h4 fw-bold">No vehicles are available to apply for right now</h2>
-                    <p class="mb-0">Please <a href="{{ url_for('main.inventory') }}">check the inventory</a> again soon or call us at <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a>.</p>
-                </div>
-                {% else %}
-                <form method="post" action="{{ url_for('main.financing_apply') }}" id="financing-application">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <div class="visually-hidden" aria-hidden="true">
-                        <label for="financing-website">Leave this field empty</label>
-                        <input type="text" id="financing-website" name="website" tabindex="-1" autocomplete="off">
-                    </div>
-                    {% if form_errors.get('form') %}
-                    <div class="alert alert-danger" role="alert" id="financing-form-errors" tabindex="-1">{{ form_errors.get('form') }}</div>
-                    {% elif form_errors %}
-                    <div class="alert alert-danger" role="alert" id="financing-form-errors" tabindex="-1" data-financing-error-summary>
-                        <p class="mb-2 fw-semibold">Please review the highlighted fields below. For your protection, Social Security and ID numbers were cleared after submission; re-enter them before trying again.</p>
-                        <ul class="mb-0 small">
-                            {% for field, message in form_errors.items() %}
-                            {% if field.startswith('applicant_') or field.startswith('coapplicant_') %}
-                            {% set parts = field.split('_', 1) %}
-                            {% set anchor = parts[0] ~ '-' ~ parts[1] %}
-                            {% else %}
-                            {% set anchor = field %}
-                            {% endif %}
-                            <li><a class="alert-link" href="#{{ anchor }}">{{ message }}</a></li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                    {% endif %}
-
-                    <section class="card border-0 shadow-sm p-3 p-md-4 mb-3">
-                        <h2 class="h5 fw-bold">1. Choose a vehicle and amount</h2>
-                        <div class="row g-3">
-                            <div class="col-md-6{% if form_errors.get('vehicle_id') %} has-validation-error{% endif %}">
-                                <label for="vehicle_id" class="form-label small fw-semibold">Vehicle of interest <span class="text-danger">*</span></label>
-                                <select class="form-select{% if form_errors.get('vehicle_id') %} is-invalid{% endif %}" id="vehicle_id" name="vehicle_id" required data-vehicle-select {% if form_errors.get('vehicle_id') %}aria-invalid="true" aria-describedby="vehicle_id-error"{% endif %}>
-                                    <option value="">Choose an available vehicle</option>
-                                    {% for vehicle in financing_vehicles %}
-                                    <option value="{{ vehicle.id }}" data-price="{{ vehicle.display_price }}" {% if selected_vehicle_id == vehicle.id %}selected{% endif %}>
-                                        {{ vehicle.year }} {{ vehicle.make }} {{ vehicle.model }}{% if vehicle.trim %} {{ vehicle.trim }}{% endif %} — {{ vehicle.display_price | format_currency }} · {{ '{:,}'.format(vehicle.mileage) }} miles{% if vehicle.stock_number %} (Stock {{ vehicle.stock_number }}){% endif %}
-                                    </option>
-                                    {% endfor %}
-                                </select>
-                                {% if form_errors.get('vehicle_id') %}<div class="invalid-feedback d-block" id="vehicle_id-error">{{ form_errors.get('vehicle_id') }}</div>{% endif %}
-                            </div>
-                            <div class="col-md-3{% if form_errors.get('requested_amount') %} has-validation-error{% endif %}">
-                                <label for="requested_amount" class="form-label small fw-semibold">Amount requested <span class="text-danger">*</span></label>
-                                <div class="input-group{% if form_errors.get('requested_amount') %} has-validation{% endif %}">
-                                    <span class="input-group-text">$</span>
-                                    <input class="form-control{% if form_errors.get('requested_amount') %} is-invalid{% endif %}" id="requested_amount" name="requested_amount" type="number" min="1" max="10000000" step="0.01" inputmode="decimal" value="{{ form_values.get('requested_amount', '') }}" required {% if form_errors.get('requested_amount') %}aria-invalid="true" aria-describedby="requested_amount-error"{% endif %}>
-                                </div>
-                                {% if form_errors.get('requested_amount') %}<div class="invalid-feedback d-block" id="requested_amount-error">{{ form_errors.get('requested_amount') }}</div>{% endif %}
-                                <div class="form-text">Enter the credit amount you are requesting.</div>
-                            </div>
-                            <div class="col-md-3{% if form_errors.get('down_payment') %} has-validation-error{% endif %}">
-                                <label for="down_payment" class="form-label small fw-semibold">Down payment <span class="text-muted fw-normal">(optional)</span></label>
-                                <div class="input-group{% if form_errors.get('down_payment') %} has-validation{% endif %}">
-                                    <span class="input-group-text">$</span>
-                                    <input class="form-control{% if form_errors.get('down_payment') %} is-invalid{% endif %}" id="down_payment" name="down_payment" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" value="{{ form_values.get('down_payment', '') }}" {% if form_errors.get('down_payment') %}aria-invalid="true" aria-describedby="down_payment-error"{% endif %}>
-                                </div>
-                                {% if form_errors.get('down_payment') %}<div class="invalid-feedback d-block" id="down_payment-error">{{ form_errors.get('down_payment') }}</div>{% endif %}
-                                <div class="form-text">How much do you plan to put down?</div>
-                            </div>
-                        </div>
-                        <div class="small text-muted mt-2">Purpose: vehicle purchase · Application source: Marshall Auto website</div>
-                    </section>
-
-                    <section class="card border-0 shadow-sm p-3 p-md-4 mb-3">
-                        <h2 class="h5 fw-bold">2. Applicant information</h2>
-                        <p class="small text-muted">Please provide at least two years of residence and employment history. If a current address or job is less than two years old, include the previous address or employer and its start date.</p>
-                        {{ person_fields('applicant', true) }}
-                    </section>
-
-                    <section class="card border-0 shadow-sm p-3 p-md-4 mb-3">
-                        <h2 class="h5 fw-bold">3. Credit type and co-applicant</h2>
-                        <p class="small text-muted">If you are married, you have the right to apply for credit separately from or jointly with your spouse.</p>
-                        <div class="form-check">
-                            <input class="form-check-input" id="joint_credit" name="joint_credit" type="checkbox" value="yes" {% if form_values.get('joint_credit') %}checked{% endif %} data-joint-credit>
-                            <label class="form-check-label fw-semibold" for="joint_credit">I am applying jointly with one co-applicant</label>
-                        </div>
-                        <details class="mt-3" id="coapplicant-details">
-                            <summary class="fw-semibold">Co-applicant information (required for joint credit)</summary>
-                            <div class="pt-3">
-                                {{ person_fields('coapplicant') }}
-                            </div>
-                        </details>
-                        {% if form_errors.get('coapplicant_name') %}
-                        <div class="text-danger small mt-2">Complete the co-applicant section for a joint application.</div>
-                        {% endif %}
-                    </section>
-
-                    <section class="card border-0 shadow-sm p-3 p-md-4 mb-3">
-                        <h2 class="h5 fw-bold">4. Review, authorization, and submit</h2>
-                        <details class="mb-3">
-                            <summary class="fw-semibold">Read the lender's credit application authorization</summary>
-                            <div class="small border rounded bg-light p-3 mt-2">
-                                <p>I/we affirm that the information in this application is true and correct and understand it will be relied upon by Lendmark Financial Services, LLC, its subsidiaries and affiliates, and the seller when deciding whether to extend credit. I/we authorize Lendmark and the seller to make inquiries necessary to verify the information, including obtaining personal credit reports, and authorize persons or credit reporting agencies to provide information in response to those inquiries.</p>
-                                <p>I/we consent to Lendmark and its assigns, service providers, and agents calling or sending text messages to the phone numbers provided, including using an automatic telephone dialing system or an artificial or prerecorded voice, and sending email messages to the email addresses provided.</p>
-                                <p class="mb-0">The attached application includes the lender's full disclosures. Review them before submitting. If you prefer not to provide this information online, contact Marshall Auto to discuss applying in person.</p>
-                            </div>
-                        </details>
-                        <div class="form-check mb-2{% if form_errors.get('certify_accuracy') %} has-validation-error{% endif %}">
-                            <input class="form-check-input{% if form_errors.get('certify_accuracy') %} is-invalid{% endif %}" id="certify_accuracy" name="certify_accuracy" type="checkbox" value="yes" required {% if form_values.get('certify_accuracy') %}checked{% endif %} {% if form_errors.get('certify_accuracy') %}aria-invalid="true" aria-describedby="certify_accuracy-error"{% endif %}>
-                            <label class="form-check-label" for="certify_accuracy">I certify that the information I provided is complete and true to the best of my knowledge. <span class="text-danger">*</span></label>
-                            {% if form_errors.get('certify_accuracy') %}<div class="invalid-feedback d-block" id="certify_accuracy-error">{{ form_errors.get('certify_accuracy') }}</div>{% endif %}
-                        </div>
-                        <div class="form-check mb-3{% if form_errors.get('authorize_credit_report') %} has-validation-error{% endif %}">
-                            <input class="form-check-input{% if form_errors.get('authorize_credit_report') %} is-invalid{% endif %}" id="authorize_credit_report" name="authorize_credit_report" type="checkbox" value="yes" required {% if form_values.get('authorize_credit_report') %}checked{% endif %} {% if form_errors.get('authorize_credit_report') %}aria-invalid="true" aria-describedby="authorize_credit_report-error"{% endif %}>
-                            <label class="form-check-label" for="authorize_credit_report">I have reviewed the authorization above and authorize Lendmark Financial Services and the seller to verify this application and obtain my consumer credit report as described. My typed name above is my electronic signature. <span class="text-danger">*</span></label>
-                            {% if form_errors.get('authorize_credit_report') %}<div class="invalid-feedback d-block" id="authorize_credit_report-error">{{ form_errors.get('authorize_credit_report') }}</div>{% endif %}
-                        </div>
-                        <div class="form-check mb-3{% if form_errors.get('electronic_signature_consent') %} has-validation-error{% endif %}">
-                            <input class="form-check-input{% if form_errors.get('electronic_signature_consent') %} is-invalid{% endif %}" id="electronic_signature_consent" name="electronic_signature_consent" type="checkbox" value="yes" required {% if form_values.get('electronic_signature_consent') %}checked{% endif %} {% if form_errors.get('electronic_signature_consent') %}aria-invalid="true" aria-describedby="electronic_signature_consent-error"{% endif %}>
-                            <label class="form-check-label" for="electronic_signature_consent">I agree to submit this application electronically and use my typed name above as my electronic signature. <span class="text-danger">*</span></label>
-                            {% if form_errors.get('electronic_signature_consent') %}<div class="invalid-feedback d-block" id="electronic_signature_consent-error">{{ form_errors.get('electronic_signature_consent') }}</div>{% endif %}
-                        </div>
-                        <p class="small text-muted">Submitting sends the completed application to Marshall Auto for staff review and manual delivery to Lendmark Financial Services; it does not automatically submit a Westlake application. To also pursue Westlake, contact us and we can prepare that application manually using the information you provided, subject to any separate authorization required. Neither application is a loan approval or commitment to lend. Each lender determines whether to accept an application and any final terms; approval is not guaranteed.</p>
-                        <button class="btn btn-primary btn-lg" type="submit" id="financing-submit">Submit Secure Application</button>
-                        <span class="small text-muted ms-2">You can review your entries before submitting.</span>
-                    </section>
-                </form>
-                {% endif %}
             </div>
+
+            <div class="notice mb-4" role="note">
+                <p><strong>Your information is protected.</strong>
+                Submit only over HTTPS. The completed application PDF is encrypted before it is saved; SSN and ID details are not stored in the database, emailed, or sent to analytics or third-party browser scripts. Only authenticated dealership staff with two-step verification can download it. Only administrators can delete it.</p>
+            </div>
+
+            {% if not application_available %}
+            <div class="form-section prose">
+                <h2>Secure online applications are temporarily unavailable</h2>
+                <p class="mb-0">For your protection, this form is enabled only on a secure HTTPS connection after encrypted storage has been configured. Please call <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a> or visit Marshall Auto. Do not send sensitive information by email or through the contact form.</p>
+            </div>
+            {% elif not financing_vehicles %}
+            <div class="form-section prose">
+                <h2>No vehicles are available to apply for right now</h2>
+                <p class="mb-0">Please <a href="{{ url_for('main.inventory') }}">check the inventory</a> again soon or call us at <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a>.</p>
+            </div>
+            {% else %}
+            <form method="post" action="{{ url_for('main.financing_apply') }}" id="financing-application">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="visually-hidden" aria-hidden="true">
+                    <label for="financing-website">Leave this field empty</label>
+                    <input type="text" id="financing-website" name="website" tabindex="-1" autocomplete="off">
+                </div>
+                {% if form_errors.get('form') %}
+                <div class="alert alert-danger" role="alert" id="financing-form-errors" tabindex="-1">{{ form_errors.get('form') }}</div>
+                {% elif form_errors %}
+                <div class="alert alert-danger" role="alert" id="financing-form-errors" tabindex="-1" data-financing-error-summary>
+                    <p class="mb-2 fw-semibold">Please review the highlighted fields below. For your protection, Social Security and ID numbers were cleared after submission; re-enter them before trying again.</p>
+                    <ul class="mb-0 small">
+                        {% for field, message in form_errors.items() %}
+                        {% if field.startswith('applicant_') or field.startswith('coapplicant_') %}
+                        {% set parts = field.split('_', 1) %}
+                        {% set anchor = parts[0] ~ '-' ~ parts[1] %}
+                        {% else %}
+                        {% set anchor = field %}
+                        {% endif %}
+                        <li><a class="alert-link" href="#{{ anchor }}">{{ message }}</a></li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                <section class="form-section">
+                    <h2>1. Choose a vehicle and amount</h2>
+                    <div class="row g-3">
+                        <div class="col-md-6{% if form_errors.get('vehicle_id') %} has-validation-error{% endif %}">
+                            <label for="vehicle_id" class="form-label">Vehicle of interest <span class="text-danger">*</span></label>
+                            <select class="form-select{% if form_errors.get('vehicle_id') %} is-invalid{% endif %}" id="vehicle_id" name="vehicle_id" required data-vehicle-select {% if form_errors.get('vehicle_id') %}aria-invalid="true" aria-describedby="vehicle_id-error"{% endif %}>
+                                <option value="">Choose an available vehicle</option>
+                                {% for vehicle in financing_vehicles %}
+                                <option value="{{ vehicle.id }}" data-price="{{ vehicle.display_price }}" {% if selected_vehicle_id == vehicle.id %}selected{% endif %}>
+                                    {{ vehicle.year }} {{ vehicle.make }} {{ vehicle.model }}{% if vehicle.trim %} {{ vehicle.trim }}{% endif %} — {{ vehicle.display_price | format_currency }} · {{ '{:,}'.format(vehicle.mileage) }} miles{% if vehicle.stock_number %} (Stock {{ vehicle.stock_number }}){% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            {% if form_errors.get('vehicle_id') %}<div class="invalid-feedback d-block" id="vehicle_id-error">{{ form_errors.get('vehicle_id') }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-3{% if form_errors.get('requested_amount') %} has-validation-error{% endif %}">
+                            <label for="requested_amount" class="form-label">Amount requested <span class="text-danger">*</span></label>
+                            <div class="input-group{% if form_errors.get('requested_amount') %} has-validation{% endif %}">
+                                <span class="input-group-text">$</span>
+                                <input class="form-control{% if form_errors.get('requested_amount') %} is-invalid{% endif %}" id="requested_amount" name="requested_amount" type="number" min="1" max="10000000" step="0.01" inputmode="decimal" value="{{ form_values.get('requested_amount', '') }}" required {% if form_errors.get('requested_amount') %}aria-invalid="true" aria-describedby="requested_amount-error"{% endif %}>
+                            </div>
+                            {% if form_errors.get('requested_amount') %}<div class="invalid-feedback d-block" id="requested_amount-error">{{ form_errors.get('requested_amount') }}</div>{% endif %}
+                            <div class="form-text">Enter the credit amount you are requesting.</div>
+                        </div>
+                        <div class="col-md-3{% if form_errors.get('down_payment') %} has-validation-error{% endif %}">
+                            <label for="down_payment" class="form-label">Down payment <span class="text-muted fw-normal">(optional)</span></label>
+                            <div class="input-group{% if form_errors.get('down_payment') %} has-validation{% endif %}">
+                                <span class="input-group-text">$</span>
+                                <input class="form-control{% if form_errors.get('down_payment') %} is-invalid{% endif %}" id="down_payment" name="down_payment" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" value="{{ form_values.get('down_payment', '') }}" {% if form_errors.get('down_payment') %}aria-invalid="true" aria-describedby="down_payment-error"{% endif %}>
+                            </div>
+                            {% if form_errors.get('down_payment') %}<div class="invalid-feedback d-block" id="down_payment-error">{{ form_errors.get('down_payment') }}</div>{% endif %}
+                            <div class="form-text">How much do you plan to put down?</div>
+                        </div>
+                    </div>
+                    <div class="small text-muted mt-2">Purpose: vehicle purchase · Application source: Marshall Auto website</div>
+                </section>
+
+                <section class="form-section">
+                    <h2>2. Applicant information</h2>
+                    <p class="small text-muted">Please provide at least two years of residence and employment history. If a current address or job is less than two years old, include the previous address or employer and its start date.</p>
+                    {{ person_fields('applicant', true) }}
+                </section>
+
+                <section class="form-section">
+                    <h2>3. Credit type and co-applicant</h2>
+                    <p class="small text-muted">If you are married, you have the right to apply for credit separately from or jointly with your spouse.</p>
+                    <div class="form-check">
+                        <input class="form-check-input" id="joint_credit" name="joint_credit" type="checkbox" value="yes" {% if form_values.get('joint_credit') %}checked{% endif %} data-joint-credit>
+                        <label class="form-check-label fw-semibold" for="joint_credit">I am applying jointly with one co-applicant</label>
+                    </div>
+                    <details class="mt-3" id="coapplicant-details">
+                        <summary>Co-applicant information (required for joint credit)</summary>
+                        <div class="pt-3">
+                            {{ person_fields('coapplicant') }}
+                        </div>
+                    </details>
+                    {% if form_errors.get('coapplicant_name') %}
+                    <div class="text-danger small mt-2">Complete the co-applicant section for a joint application.</div>
+                    {% endif %}
+                </section>
+
+                <section class="form-section">
+                    <h2>4. Review, authorization, and submit</h2>
+                    <details class="mb-3">
+                        <summary>Read the lender's credit application authorization</summary>
+                        <div class="notice mt-2">
+                            <p>I/we affirm that the information in this application is true and correct and understand it will be relied upon by Lendmark Financial Services, LLC, its subsidiaries and affiliates, and the seller when deciding whether to extend credit. I/we authorize Lendmark and the seller to make inquiries necessary to verify the information, including obtaining personal credit reports, and authorize persons or credit reporting agencies to provide information in response to those inquiries.</p>
+                            <p>I/we consent to Lendmark and its assigns, service providers, and agents calling or sending text messages to the phone numbers provided, including using an automatic telephone dialing system or an artificial or prerecorded voice, and sending email messages to the email addresses provided.</p>
+                            <p class="mb-0">The attached application includes the lender's full disclosures. Review them before submitting. If you prefer not to provide this information online, contact Marshall Auto to discuss applying in person.</p>
+                        </div>
+                    </details>
+                    <div class="form-check mb-2{% if form_errors.get('certify_accuracy') %} has-validation-error{% endif %}">
+                        <input class="form-check-input{% if form_errors.get('certify_accuracy') %} is-invalid{% endif %}" id="certify_accuracy" name="certify_accuracy" type="checkbox" value="yes" required {% if form_values.get('certify_accuracy') %}checked{% endif %} {% if form_errors.get('certify_accuracy') %}aria-invalid="true" aria-describedby="certify_accuracy-error"{% endif %}>
+                        <label class="form-check-label" for="certify_accuracy">I certify that the information I provided is complete and true to the best of my knowledge. <span class="text-danger">*</span></label>
+                        {% if form_errors.get('certify_accuracy') %}<div class="invalid-feedback d-block" id="certify_accuracy-error">{{ form_errors.get('certify_accuracy') }}</div>{% endif %}
+                    </div>
+                    <div class="form-check mb-3{% if form_errors.get('authorize_credit_report') %} has-validation-error{% endif %}">
+                        <input class="form-check-input{% if form_errors.get('authorize_credit_report') %} is-invalid{% endif %}" id="authorize_credit_report" name="authorize_credit_report" type="checkbox" value="yes" required {% if form_values.get('authorize_credit_report') %}checked{% endif %} {% if form_errors.get('authorize_credit_report') %}aria-invalid="true" aria-describedby="authorize_credit_report-error"{% endif %}>
+                        <label class="form-check-label" for="authorize_credit_report">I have reviewed the authorization above and authorize Lendmark Financial Services and the seller to verify this application and obtain my consumer credit report as described. My typed name above is my electronic signature. <span class="text-danger">*</span></label>
+                        {% if form_errors.get('authorize_credit_report') %}<div class="invalid-feedback d-block" id="authorize_credit_report-error">{{ form_errors.get('authorize_credit_report') }}</div>{% endif %}
+                    </div>
+                    <div class="form-check mb-3{% if form_errors.get('electronic_signature_consent') %} has-validation-error{% endif %}">
+                        <input class="form-check-input{% if form_errors.get('electronic_signature_consent') %} is-invalid{% endif %}" id="electronic_signature_consent" name="electronic_signature_consent" type="checkbox" value="yes" required {% if form_values.get('electronic_signature_consent') %}checked{% endif %} {% if form_errors.get('electronic_signature_consent') %}aria-invalid="true" aria-describedby="electronic_signature_consent-error"{% endif %}>
+                        <label class="form-check-label" for="electronic_signature_consent">I agree to submit this application electronically and use my typed name above as my electronic signature. <span class="text-danger">*</span></label>
+                        {% if form_errors.get('electronic_signature_consent') %}<div class="invalid-feedback d-block" id="electronic_signature_consent-error">{{ form_errors.get('electronic_signature_consent') }}</div>{% endif %}
+                    </div>
+                    <p class="fine-print">Submitting sends the completed application to Marshall Auto for staff review and manual delivery to Lendmark Financial Services; it does not automatically submit a Westlake application. To also pursue Westlake, contact us and we can prepare that application manually using the information you provided, subject to any separate authorization required. Neither application is a loan approval or commitment to lend. Each lender determines whether to accept an application and any final terms; approval is not guaranteed.</p>
+                    <button class="btn btn-accent btn-lg" type="submit" id="financing-submit">Submit Secure Application</button>
+                    <p class="fine-print mt-3 mb-0">You can review your entries before submitting.</p>
+                </section>
+            </form>
+            {% endif %}
         </div>
     </div>
 </section>
+{% include "_faqs.html" %}
 {% include "_buyer_guides.html" %}
 {% endblock %}
 

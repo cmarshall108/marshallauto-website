@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% set gallery_sizes = "(min-width: 1400px) 746px, (min-width: 1200px) 641px, (min-width: 992px) 536px, (min-width: 768px) 696px, (min-width: 576px) 516px, calc(100vw - 24px)" %}
+{% set gallery_sizes = "(min-width: 1400px) 733px, (min-width: 1200px) 628px, (min-width: 992px) 523px, (min-width: 768px) 696px, (min-width: 576px) 516px, calc(100vw - 24px)" %}
 
 {% block meta_title %}{{ meta_title }}{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
@@ -14,84 +14,60 @@
 {% block twitter_image %}{{ og_image_absolute or vehicle.primary_image_url(absolute=True) }}{% endblock %}
 
 {% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/vehicle.css') }}">
 {% set primary = vehicle.primary_image() %}
 <link rel="preload" as="image" href="{{ vehicle.primary_image_url() }}"
       {% if primary and primary.srcset %}imagesrcset="{{ primary.srcset }}" imagesizes="{{ gallery_sizes }}"{% endif %}
       fetchpriority="high">
 {% endblock %}
 
-{% macro feature_icon(feature) -%}
-{% set label = feature | lower %}
-{% if 'blind spot' in label or 'lane ' in label or 'collision' in label or 'airbag' in label or 'brak' in label or 'safety' in label or 'traction' in label or 'stability' in label %}
-bi-shield-check
-{% elif 'camera' in label or 'parking' in label %}
-bi-camera
-{% elif 'apple carplay' in label or 'android auto' in label or 'bluetooth' in label or 'keyless' in label or 'push button' in label %}
-bi-phone
-{% elif 'heated' in label %}
-bi-thermometer-half
-{% elif 'leather' in label or 'seat' in label or 'interior' in label %}
-bi-person-check
-{% elif 'wheel' in label or 'headlight' in label or 'spoiler' in label or 'exterior' in label %}
-bi-car-front
-{% elif 'sunroof' in label or 'moonroof' in label %}
-bi-sun
-{% elif 'cruise' in label or 'mpg' in label or 'fuel' in label %}
-bi-speedometer2
-{% elif 'radio' in label or 'speaker' in label or 'audio' in label or 'entertainment' in label %}
-bi-speaker
-{% elif 'awd' in label or '4wd' in label or 'drive' in label or 'transmission' in label or 'engine' in label %}
-bi-gear
-{% else %}
-bi-check-circle
-{% endif %}
+{% macro fact(label, value) -%}
+{% if value %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endif %}
+{%- endmacro %}
+
+{% macro equipment_list(items) -%}
+<ul class="vehicle-feature-list">
+    {% for item in items if item.strip() %}
+    <li>{{ item.strip()|replace('Photo-observed (verify): ', '') }}</li>
+    {% endfor %}
+</ul>
 {%- endmacro %}
 
 {% block content %}
-<section class="bg-light-brand py-4">
+{% set phone_digits = business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') %}
+{% set is_for_sale = vehicle.status == 'available' %}
+{% set has_price = vehicle.display_price is not none and vehicle.display_price > 0 %}
+{% set mpg = [] %}
+{% if vehicle.mpg_city %}{% set _ = mpg.append(vehicle.mpg_city ~ ' city') %}{% endif %}
+{% if vehicle.mpg_highway %}{% set _ = mpg.append(vehicle.mpg_highway ~ ' highway') %}{% endif %}
+{% set equipment = [] %}
+{% for label, text in [
+    ('Exterior', vehicle.exterior_features or ''),
+    ('Interior', vehicle.interior_features or ''),
+    ('Entertainment', vehicle.entertainment_feature_list | join('\n')),
+    ('Mechanical', vehicle.mechanical_features or '')
+] if text.strip() %}{% set _ = equipment.append((label, text.splitlines())) %}{% endfor %}
+{% set safety_equipment = (vehicle.safety_features or '').strip() %}
+
+<div class="vehicle-page">
+<section class="vehicle-top">
     <div class="container">
         <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-0">
+            <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
                 <li class="breadcrumb-item"><a href="{{ url_for('main.inventory') }}">Inventory</a></li>
                 <li class="breadcrumb-item active" aria-current="page">{{ vehicle.title }}</li>
             </ol>
         </nav>
-    </div>
-</section>
 
-<section class="section-padding pt-4">
-    <div class="container">
-        <div class="row g-4">
-            <!-- Gallery -->
-            <div class="col-lg-7">
+        <div class="vehicle-layout">
+            <div class="vehicle-media">
                 {% set gallery_images = vehicle.ordered_images() %}
                 {% set primary = vehicle.primary_image() %}
                 {% set gallery_count = gallery_images|length %}
                 {% set model_review = vehicle.model_review_video() %}
                 {% set gallery_total = gallery_count + (1 if model_review else 0) %}
                 {% set spin_ready = gallery_count >= 4 %}
-                {% if gallery_total > 1 %}
-                <div class="gallery-toolbar mb-2" id="gallery-toolbar" role="group" aria-label="Photo viewer mode">
-                    <button type="button"
-                            class="gallery-mode-btn active"
-                            id="gallery-mode-photos"
-                            data-gallery-mode="photos"
-                            aria-pressed="true">
-                        <i class="bi bi-images me-1" aria-hidden="true"></i> Photos
-                    </button>
-                    {% if spin_ready %}
-                    <button type="button"
-                            class="gallery-mode-btn"
-                            id="gallery-mode-spin"
-                            data-gallery-mode="spin"
-                            aria-pressed="false"
-                            title="Drag left/right to spin through exterior photos in order">
-                        <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i> 360° Spin
-                    </button>
-                    {% endif %}
-                </div>
-                {% endif %}
                 {% set ns = namespace(highlight_total=0) %}
                 {% for _img in gallery_images %}
                     {% set ns.highlight_total = ns.highlight_total + (_img.visible_highlights()|length) %}
@@ -146,7 +122,7 @@ bi-check-circle
                                     </button>
                                     <div class="gallery-hotspot-card-heading">
                                         <div class="gallery-hotspot-card-kicker" id="gallery-hotspot-card-kicker">Highlight</div>
-                                        <h3 class="gallery-hotspot-card-title" id="gallery-hotspot-card-title">Detail</h3>
+                                        <div class="gallery-hotspot-card-title" id="gallery-hotspot-card-title">Detail</div>
                                     </div>
                                 </div>
                                 <p class="gallery-hotspot-card-text" id="gallery-hotspot-card-text"></p>
@@ -262,9 +238,29 @@ bi-check-circle
                     Model review of the {{ model_review.year_label }} {{ vehicle.make }} {{ vehicle.model }} by {{ model_review.source }}. Not a review of this specific vehicle.
                 </p>
                 {% endif %}
+                {% if gallery_total > 1 %}
+                <div class="gallery-toolbar mt-2" id="gallery-toolbar" role="group" aria-label="Photo viewer mode">
+                    <button type="button"
+                            class="gallery-mode-btn active"
+                            id="gallery-mode-photos"
+                            data-gallery-mode="photos"
+                            aria-pressed="true">
+                        Photos
+                    </button>
+                    {% if spin_ready %}
+                    <button type="button"
+                            class="gallery-mode-btn"
+                            id="gallery-mode-spin"
+                            data-gallery-mode="spin"
+                            aria-pressed="false"
+                            title="Drag left/right to spin through exterior photos in order">
+                        360° Spin
+                    </button>
+                    {% endif %}
+                </div>
+                {% endif %}
                 {% if spin_ready %}
                 <p class="gallery-spin-help small text-muted mt-2 mb-0" id="gallery-spin-help" hidden>
-                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
                     Drag left or right on the photo to spin. Best when exterior shots are ordered around the car.
                 </p>
                 {% endif %}
@@ -307,172 +303,118 @@ bi-check-circle
                     </div>
                 </div>
                 {% endif %}
+            </div>
 
-                {% set video = vehicle.video_info() %}
-                {% if video %}
-                <div class="vehicle-video-walkaround mt-3">
-                    <h2 class="h5 fw-bold mb-2"><i class="bi bi-play-circle-fill me-2 text-primary"></i>Video Walkaround</h2>
-                    <div class="ratio ratio-16x9 rounded-4 overflow-hidden shadow-sm">
-                        {% if video.kind == 'file' %}
-                        <video controls preload="metadata" playsinline poster="{{ vehicle.primary_image_url() }}">
-                            <source src="{{ video.embed_url }}">
-                            Your browser does not support embedded video.
-                        </video>
-                        {% else %}
-                        <iframe src="{{ video.embed_url }}" title="{{ vehicle.title }} video walkaround" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-                        {% endif %}
+            <div class="vehicle-summary">
+                <h1>{{ vehicle.title }} {{ 'for Sale' if is_for_sale else ('Sold' if vehicle.status == 'sold' else 'Unavailable') }}</h1>
+                <p class="vehicle-facts">
+                    <span>{{ vehicle.mileage | format_mileage }}</span>
+                    {% if vehicle.drivetrain %}<span>{{ vehicle.drivetrain }}</span>{% endif %}
+                    {% if vehicle.transmission %}<span>{{ vehicle.transmission }}</span>{% endif %}
+                </p>
+                <div class="vehicle-flags">
+                    {% if vehicle.title_status == 'rebuilt' %}
+                    <span class="badge bg-warning">Rebuilt Title</span>
+                    {% elif vehicle.title_status == 'salvage' %}
+                    <span class="badge bg-danger">Salvage Title</span>
+                    {% else %}
+                    <span class="badge bg-success">Clean Title</span>
+                    {% endif %}
+                    {% if vehicle.is_low_mileage %}<span class="badge bg-info">Low mileage</span>{% endif %}
+                    {% if vehicle.nhtsa_overall_stars %}<a href="#{{ 'nhtsa-safety' if safety_ratings else 'safety' }}">NHTSA crash rating {{ vehicle.nhtsa_overall_stars }}/5</a>{% endif %}
+                </div>
+
+                {% if not is_for_sale %}
+                <p class="vehicle-gone">This vehicle is no longer available. Contact us about similar vehicles, or see what is on the lot now.</p>
+                {% endif %}
+
+                {% if vehicle.status != 'sold' %}
+                <div class="vehicle-price-block">
+                    {% with large = true, hide_retail = true %}
+                    {% include "_price_display.html" %}
+                    {% endwith %}
+                    {% if vehicle.market_value is not none %}
+                    {% set savings = vehicle.savings_info() %}
+                    <p class="vehicle-market-value">
+                        JD Power retail value with a clean title: {{ vehicle.market_value | format_price }}.
+                        {% if savings %}This car is listed {{ savings.savings | format_price }} ({{ savings.percent }}%) below that.{% endif %}
+                        {% if vehicle.title_status in ('rebuilt', 'salvage') %}This car has a {{ vehicle.title_status }} title.{% endif %}
+                    </p>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <div class="vehicle-primary-ctas">
+                    {% if not is_for_sale %}
+                    <a class="btn btn-accent btn-lg" href="{{ url_for('main.inventory') }}">See cars for sale now</a>
+                    {% endif %}
+                    <button type="button" class="btn {{ 'btn-accent' if is_for_sale else 'btn-outline-primary' }} btn-lg js-open-chat" data-chat-message="{{ interest_message|e }}">Ask about this car</button>
+                    <div class="vehicle-contact-row">
+                        <a class="btn btn-outline-primary" href="sms:{{ phone_digits }}?&amp;body={{ interest_message|urlencode }}">Text</a>
+                        <a class="btn btn-outline-primary" href="tel:{{ phone_digits }}">Call</a>
+                        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#contactModal">Email</button>
+                    </div>
+                </div>
+
+                {% if is_for_sale %}
+                <div id="shopper-tools">
+                    <div class="accordion" id="shopperActions">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#testDriveForm" aria-expanded="false" aria-controls="testDriveForm">Request a test drive</button></h2>
+                            <div id="testDriveForm" class="accordion-collapse collapse" data-bs-parent="#shopperActions">
+                                <form class="accordion-body" method="POST" action="{{ url_for('main.request_test_drive', slug=vehicle.slug) }}">
+                                    {{ test_drive_form.hidden_tag() }}
+                                    <div class="mb-2">{{ test_drive_form.name.label(class='form-label') }}{{ test_drive_form.name(class='form-control') }}</div>
+                                    <div class="mb-2">{{ test_drive_form.email.label(class='form-label') }}{{ test_drive_form.email(class='form-control', type='email') }}</div>
+                                    <div class="mb-2">{{ test_drive_form.phone.label(class='form-label') }}{{ test_drive_form.phone(class='form-control') }}</div>
+                                    <p class="small text-muted">If confirmed, we will text this number with your appointment details. Times are Eastern Time.</p>
+                                    <div class="mb-2">{{ test_drive_form.appointment_at.label(class='form-label') }}{{ test_drive_form.appointment_at(class='form-select') }}</div>
+                                    <div class="mb-2">{{ test_drive_form.notes.label(class='form-label') }}{{ test_drive_form.notes(class='form-control', rows='2') }}</div>
+                                    <div class="d-none">{{ test_drive_form.honeypot(tabindex='-1', autocomplete='off') }}</div>
+                                    <p class="small text-muted">Bring a valid driver license. This request does not reserve the vehicle.</p>
+                                    {{ test_drive_form.submit(class='btn btn-primary') }}
+                                </form>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#holdForm" aria-expanded="false" aria-controls="holdForm">72-hour hold — in person only</button></h2>
+                            <div id="holdForm" class="accordion-collapse collapse" data-bs-parent="#shopperActions">
+                                <div class="accordion-body">
+                                    <p class="small mb-2">A hold starts only when you come to Marshall Auto in person, sign the hold agreement, and pay the deposit at the dealership. The maximum hold is 72 hours.</p>
+                                    <p class="small mb-2">Payment must be cash or a cashier&rsquo;s check. A cashier&rsquo;s check is accepted only with the original receipt from the issuing bank branch. Cards, personal checks, wires, and online payments are not accepted.</p>
+                                    <p class="small mb-0">This website cannot reserve the vehicle or collect a deposit.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#alertForm" aria-expanded="false" aria-controls="alertForm">Price or availability alert</button></h2>
+                            <div id="alertForm" class="accordion-collapse collapse" data-bs-parent="#shopperActions">
+                                <form class="accordion-body" method="POST" action="{{ url_for('main.request_alert', slug=vehicle.slug) }}">
+                                    {{ alert_form.hidden_tag() }}
+                                    <div class="mb-2">{{ alert_form.name.label(class='form-label', for='alert-name') }}{{ alert_form.name(id='alert-name', class='form-control') }}</div>
+                                    <div class="mb-2">{{ alert_form.email.label(class='form-label', for='alert-email') }}{{ alert_form.email(id='alert-email', class='form-control', type='email') }}</div>
+                                    <div class="mb-2">{{ alert_form.phone.label(class='form-label', for='alert-phone') }}{{ alert_form.phone(id='alert-phone', class='form-control') }}</div>
+                                    <div class="mb-2">{{ alert_form.alert_type.label(class='form-label', for='alert-alert-type') }}{{ alert_form.alert_type(id='alert-alert-type', class='form-select') }}</div>
+                                    <div class="mb-2">{{ alert_form.max_price.label(class='form-label', for='alert-max-price') }}{{ alert_form.max_price(id='alert-max-price', class='form-control', placeholder='Optional for new arrivals') }}</div>
+                                    <div class="d-none">{{ alert_form.honeypot(id='alert-honeypot', tabindex='-1', autocomplete='off') }}</div>
+                                    {{ alert_form.submit(id='alert-submit', class='btn btn-primary') }}
+                                </form>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 {% endif %}
-            </div>
 
-            <!-- Vehicle Summary -->
-            <div class="col-lg-5">
-                <div class="card border-0 shadow p-4">
-                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-                        <div class="d-flex flex-wrap gap-1 align-items-center">
-                            <span class="badge bg-secondary">{{ vehicle.condition | title }}</span>
-                            {% if vehicle.nhtsa_overall_stars %}
-                            <a href="#nhtsa-safety" class="badge badge-nhtsa-safety text-decoration-none" title="View NHTSA crash-test ratings">
-                                <span class="nhtsa-badge-stars" aria-hidden="true">
-                                    {% for i in range(1, 6) %}
-                                    <i class="bi bi-star{{ '-fill' if i <= vehicle.nhtsa_overall_stars else '' }}"></i>
-                                    {% endfor %}
-                                </span>
-                                NHTSA {{ vehicle.nhtsa_overall_stars }}/5
-                            </a>
-                            {% endif %}
-                            {% if vehicle.title_status == 'rebuilt' %}
-                            <span class="badge bg-warning text-dark">Rebuilt Title</span>
-                            {% elif vehicle.title_status == 'salvage' %}
-                            <span class="badge bg-danger">Salvage Title</span>
-                            {% else %}
-                            <span class="badge bg-success">Clean Title</span>
-                            {% endif %}
-                            {% if vehicle.is_low_mileage %}
-                            <span class="badge-low-miles badge-low-miles-inline" title="Low mileage — {{ vehicle.mileage | format_mileage }}">
-                                <span class="badge-low-miles-label">Low Mileage</span>
-                                <span class="badge-low-miles-value">{{ vehicle.mileage | format_mileage_badge }}</span>
-                            </span>
-                            {% endif %}
-                        </div>
-                        <span class="text-muted small">Stock #{{ vehicle.stock_number or vehicle.id }}</span>
-                    </div>
-                    <h1 class="h2 fw-bold mb-1">{{ vehicle.title }} {{ 'for Sale' if vehicle.status == 'available' else ('Sold' if vehicle.status == 'sold' else 'Unavailable') }}</h1>
-                    <p class="text-muted mb-2">{{ business_city }}, {{ business_state }}{% if vehicle.vin %} &middot; <span class="text-break">VIN {{ vehicle.vin }}</span>{% endif %}</p>
-                    {% if vehicle.updated_at %}<p class="small text-muted">Listing updated <time datetime="{{ (vehicle.updated_at | to_dealership_time).isoformat() }}">{{ (vehicle.updated_at | to_dealership_time).strftime('%B %d, %Y') }}</time></p>{% endif %}
-                    {% if vehicle.status != 'available' %}
-                    <div class="alert alert-secondary">
-                        This vehicle is no longer available.
-                        <a href="{{ url_for('main.inventory') }}" class="alert-link">Browse current used cars for sale in {{ business_city }}, {{ business_state }}</a> or contact us about similar vehicles.
-                    </div>
-                    {% endif %}
-                    {% if vehicle.status != 'sold' %}
-                    {% set savings = vehicle.savings_info() %}
-                    {% if vehicle.market_value is not none %}
-                    <div class="border rounded p-3 mb-3 bg-light">
-                        <div class="small text-muted text-uppercase fw-semibold">JD Power Retail Clean Title Value</div>
-                        <div class="h4 fw-bold mb-0">{{ vehicle.market_value | format_price }}</div>
-                    </div>
-                    {% endif %}
-                    {% set large = true %}
-                    {% set hide_retail = true %}
-                    {% include "_price_display.html" %}
-                    {% set gr = google_reviews or {} %}
-                    {% if gr.rating or gr.url or review_aggregate or dealership_reviews or gr.live_enabled %}
-                    <div class="vehicle-trust-reviews mb-3" aria-label="Customer reviews"{% if gr.live_enabled %} data-google-reviews-url="{{ url_for('main.google_reviews_live') }}" data-google-review-limit="2" data-google-review-compact{% endif %}>
-                        <p class="small mb-1" data-google-review-summary{% if not (gr.rating or review_aggregate) %} hidden{% endif %}>
-                            {% if gr.rating %}
-                            <span class="text-warning" aria-hidden="true">{% for i in range(gr.rating|int) %}<i class="bi bi-star-fill"></i>{% endfor %}</span>
-                            <strong>{{ gr.rating }}</strong>/5 on Google{% if gr.count is not none %} · {{ gr.count }} review{{ 's' if gr.count != 1 else '' }}{% endif %}
-                            {% elif review_aggregate %}
-                            <span class="text-warning" aria-hidden="true">{% for i in range(review_aggregate.ratingValue|int) %}<i class="bi bi-star-fill"></i>{% endfor %}</span>
-                            <strong>{{ review_aggregate.ratingValue }}</strong>/5 from {{ review_aggregate.ratingCount }} review{{ 's' if review_aggregate.ratingCount != 1 else '' }}
-                            {% endif %}
-                        </p>
-                        <div data-google-review-list>
-                        {% for review in (dealership_reviews or [])[:2] %}
-                        <blockquote class="vehicle-trust-quote mb-1">
-                            <p class="mb-0 small">“{{ review.content[:160] }}{% if review.content|length > 160 %}…{% endif %}”</p>
-                            <footer class="small text-muted">
-                                — {{ review.author_name }}{% if review.rating %} · {{ review.rating }}/5{% endif %}
-                                {% if review.source_url %} · <a href="{{ review.source_url }}" target="_blank" rel="noopener noreferrer">{{ 'Google' if review.source == 'Google' else 'Original review' }}</a>
-                                {% elif review.source == 'Google' %} · Google{% endif %}
-                            </footer>
-                        </blockquote>
-                        {% endfor %}
-                        </div>
-                        {% if gr.live_enabled %}
-                        <p class="google-review-credit mb-1" data-google-review-credit hidden>
-                            <img class="google-review-mark" src="{{ asset_url('images/google-maps-attribution.png') }}" width="98" height="18" alt="Google Maps" translate="no" loading="lazy">
-                            <span data-google-review-order hidden>Sorted by relevance · </span>
-                            <a href="https://www.google.com/intl/en_us/help/terms_maps.html" target="_blank" rel="noopener noreferrer">Maps terms</a> ·
-                            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google privacy</a><span data-google-review-attributions></span>
-                        </p>
-                        <template data-google-review-template>
-                            <blockquote class="vehicle-trust-quote mb-2">
-                                <p class="mb-0 small google-review-compact-text" data-google-review-text></p>
-                                <footer class="small text-muted">
-                                    <img class="google-review-avatar rounded-circle me-1" width="24" height="24" alt="" referrerpolicy="no-referrer" data-google-review-photo hidden>
-                                    <strong data-google-review-author></strong><span data-google-review-rating></span><span data-google-review-time></span>
-                                    <a href="#" class="d-block" target="_blank" rel="noopener noreferrer" data-google-review-source>Read on Google Maps</a>
-                                </footer>
-                            </blockquote>
-                        </template>
-                        {% endif %}
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            <a class="small" href="{{ url_for('main.index') }}#customer-reviews">More reviews</a>
-                            {% if gr.url %}
-                            <span class="text-muted small">·</span>
-                            <a class="small" href="{{ gr.url }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-google me-1"></i>Google reviews</a>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% endif %}
-                    {% if savings %}
-                    <div class="savings-banner mb-3">
-                        <div class="savings-banner-icon"><i class="bi bi-piggy-bank-fill" aria-hidden="true"></i></div>
-                        <div>
-                            <div class="savings-banner-amount">You Save {{ savings.savings | format_price }}</div>
-                            <div class="savings-banner-sub">{{ savings.percent }}% below average retail value</div>
-                        </div>
-                    </div>
-                    {% else %}
-                    <div class="mb-3"></div>
-                    {% endif %}
-                    {% endif %}
-
-                    <div class="row g-2 mb-4 text-center vehicle-quick-stats">
-                        <div class="col-4 border-end">
-                            <div class="fw-bold">{{ vehicle.mileage | format_mileage }}</div>
-                            <small class="text-muted">Mileage</small>
-                        </div>
-                        <div class="col-4 border-end">
-                            <div class="fw-bold">{{ vehicle.fuel_type or 'N/A' }}</div>
-                            <small class="text-muted">Fuel</small>
-                        </div>
-                        <div class="col-4">
-                            <div class="fw-bold">{{ vehicle.drivetrain or 'N/A' }}</div>
-                            <small class="text-muted">Drivetrain</small>
-                        </div>
-                    </div>
-
-                    <div class="d-flex gap-2 mb-3">
-                        <button type="button" class="btn btn-outline-secondary flex-fill js-favorite-btn" data-slug="{{ vehicle.slug }}" aria-label="Save {{ vehicle.title }} to favorites">
-                            <i class="bi bi-heart"></i> Save
-                        </button>
-                        <label class="btn btn-outline-secondary flex-fill mb-0">
-                            <input type="checkbox" class="js-compare-checkbox d-none" data-slug="{{ vehicle.slug }}">
-                            <i class="bi bi-columns-gap"></i> Compare
-                        </label>
-                        <a class="btn btn-outline-secondary flex-fill" href="{{ url_for('main.vehicle_details_print', slug=vehicle.slug) }}">
-                            <i class="bi bi-printer" aria-hidden="true"></i> Print
-                        </a>
-                    </div>
-                    <details class="mb-3">
-                        <summary class="fw-semibold">Share this car</summary>
-                        <div class="mt-2" id="vehicle-share" data-title="{{ vehicle.title }}">
-                            <label for="vehicle-share-url" class="form-label small">Listing link</label>
+                <div class="vehicle-tools">
+                    <button type="button" class="js-favorite-btn" data-slug="{{ vehicle.slug }}" aria-label="Save {{ vehicle.title }} to favorites"><i class="bi bi-heart" aria-hidden="true"></i> Save</button>
+                    <label>
+                        <input type="checkbox" class="js-compare-checkbox" data-slug="{{ vehicle.slug }}"> Compare
+                    </label>
+                    <a class="plain-link" href="{{ url_for('main.vehicle_details_print', slug=vehicle.slug) }}">Print</a>
+                    <details>
+                        <summary>Share</summary>
+                        <div id="vehicle-share" data-title="{{ vehicle.title }}">
+                            <label for="vehicle-share-url" class="form-label">Listing link</label>
                             <div class="d-flex gap-2">
                                 <input id="vehicle-share-url" class="form-control" type="url" readonly value="{{ site_url.rstrip('/') }}{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}">
                                 <button class="btn btn-outline-primary" type="button" id="vehicle-share-button" hidden>Share</button>
@@ -480,478 +422,419 @@ bi-check-circle
                             <p class="small text-muted mt-1 mb-0" id="vehicle-share-status" role="status">Select and copy the link to share it.</p>
                         </div>
                     </details>
-
-                                        {% set phone_digits = business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') %}
-                    <div class="vehicle-primary-ctas d-grid gap-2 mb-3">
-                        <button type="button"
-                                class="btn btn-primary btn-lg js-open-chat"
-                                data-chat-message="{{ interest_message|e }}">
-                            <i class="bi bi-chat-dots-fill me-2"></i>Ask about this car
-                        </button>
-                        <div class="row g-2">
-                            <div class="col-6">
-                                <a class="btn btn-outline-primary w-100"
-                                   href="sms:{{ phone_digits }}?&amp;body={{ interest_message|urlencode }}">
-                                    <i class="bi bi-phone me-1"></i>Text us
-                                </a>
-                            </div>
-                            <div class="col-6">
-                                <a class="btn btn-outline-primary w-100" href="tel:{{ phone_digits }}">
-                                    <i class="bi bi-telephone-fill me-1"></i>Call
-                                </a>
-                            </div>
-                        </div>
-                        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#contactModal">
-                            <i class="bi bi-envelope-fill me-2"></i>Email more info
-                        </button>
-                    </div>
-                    <p class="text-muted small mb-0"><i class="bi bi-file-earmark-text me-1 text-primary"></i> CarFax history reports available on qualifying vehicles</p>
-
-                    {% if vehicle.status == 'available' %}
-                    <div id="shopper-tools" class="mt-4">
-                        <h2 class="h5 fw-bold">Visit or hold it in person</h2>
-                        <p class="small text-muted">Payment examples are shopping aids, not credit offers. A test drive is confirmed only when our team contacts you. A hold cannot be started online.</p>
-                        <div class="otd-price-callout mb-3" role="note">
-                            <div class="otd-price-callout-kicker"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> No extra fees</div>
-                            <p class="otd-price-callout-title mb-2">The advertised price is your out-the-door price.</p>
-                            <p class="mb-2">Marshall Auto does not add dealer, documentation, or other extra fees. The price shown for this vehicle, <strong>{{ vehicle.display_price | format_price }}</strong>, is the price you pay.</p>
-                            <p class="small mb-0">A trade-in can lower what you owe us. If you finance, the lender — not Marshall Auto — sets the loan terms. Payment examples below are illustrations, not approvals.</p>
-                        </div>
-                        <div class="border rounded p-3 mb-3">
-                            <div class="d-flex justify-content-between"><span>Out-the-door price</span><strong>{{ vehicle.display_price | format_currency }}</strong></div>
-                            <p class="small text-muted mb-2 mt-2">No dealer fees are added to this price.</p>
-                            <div class="small">
-                                {% for example in payment_examples %}
-                                <div>{{ example.months }} months at {{ example.rate }}% APR: about {{ example.payment | format_currency }}/mo if this out-the-door price is financed.</div>
-                                {% endfor %}
-                            </div>
-                            <p class="small text-muted mb-0 mt-2">Payment examples assume the advertised price is financed, with no down payment. They are not approvals from Lendmark Financial Services or any other lender.</p>
-                        </div>
-
-                        <div class="accordion" id="shopperActions">
-                            <div class="accordion-item">
-                                <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#testDriveForm">Request a test drive</button></h3>
-                                <div id="testDriveForm" class="accordion-collapse collapse" data-bs-parent="#shopperActions">
-                                    <form class="accordion-body" method="POST" action="{{ url_for('main.request_test_drive', slug=vehicle.slug) }}">
-                                        {{ test_drive_form.hidden_tag() }}
-                                        <div class="mb-2">{{ test_drive_form.name.label(class='form-label') }}{{ test_drive_form.name(class='form-control') }}</div>
-                                        <div class="mb-2">{{ test_drive_form.email.label(class='form-label') }}{{ test_drive_form.email(class='form-control', type='email') }}</div>
-                                        <div class="mb-2">{{ test_drive_form.phone.label(class='form-label') }}{{ test_drive_form.phone(class='form-control') }}</div>
-                                        <p class="small text-muted">If confirmed, we will text this number with your appointment details. Times are Eastern Time.</p>
-                                        <div class="mb-2">{{ test_drive_form.appointment_at.label(class='form-label') }}{{ test_drive_form.appointment_at(class='form-select') }}</div>
-                                        <div class="mb-2">{{ test_drive_form.notes.label(class='form-label') }}{{ test_drive_form.notes(class='form-control', rows='2') }}</div>
-                                        <div class="d-none">{{ test_drive_form.honeypot(tabindex='-1', autocomplete='off') }}</div>
-                                        <p class="small text-muted">Bring a valid driver license. This request does not reserve the vehicle.</p>
-                                        {{ test_drive_form.submit(class='btn btn-primary') }}
-                                    </form>
-                                </div>
-                            </div>
-                            <div class="accordion-item">
-                                <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#holdForm">72-hour hold — in person only</button></h3>
-                                <div id="holdForm" class="accordion-collapse collapse" data-bs-parent="#shopperActions">
-                                    <div class="accordion-body">
-                                        <p class="small mb-2">A hold starts only when you come to Marshall Auto in person, sign the hold agreement, and pay the deposit at the dealership. The maximum hold is 72 hours.</p>
-                                        <p class="small mb-2">Payment must be cash or a cashier&rsquo;s check. A cashier&rsquo;s check is accepted only with the original receipt from the issuing bank branch. Cards, personal checks, wires, and online payments are not accepted.</p>
-                                        <p class="small mb-0">This website cannot reserve the vehicle or collect a deposit.</p>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="accordion-item">
-                                <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#alertForm">Price or availability alert</button></h3>
-                                <div id="alertForm" class="accordion-collapse collapse" data-bs-parent="#shopperActions">
-                                    <form class="accordion-body" method="POST" action="{{ url_for('main.request_alert', slug=vehicle.slug) }}">
-                                        {{ alert_form.hidden_tag() }}
-                                        <div class="mb-2">{{ alert_form.name.label(class='form-label') }}{{ alert_form.name(class='form-control') }}</div>
-                                        <div class="mb-2">{{ alert_form.email.label(class='form-label') }}{{ alert_form.email(class='form-control', type='email') }}</div>
-                                        <div class="mb-2">{{ alert_form.phone.label(class='form-label') }}{{ alert_form.phone(class='form-control') }}</div>
-                                        <div class="mb-2">{{ alert_form.alert_type.label(class='form-label') }}{{ alert_form.alert_type(class='form-select') }}</div>
-                                        <div class="mb-2">{{ alert_form.max_price.label(class='form-label') }}{{ alert_form.max_price(class='form-control', placeholder='Optional for new arrivals') }}</div>
-                                        <div class="d-none">{{ alert_form.honeypot(tabindex='-1', autocomplete='off') }}</div>
-                                        {{ alert_form.submit(class='btn btn-primary') }}
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                </div>
-
-                <!-- Contact Modal -->
-                <div class="modal fade" id="contactModal" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog">
-                        <div class="modal-content">
-                            <div class="modal-header">
-                                <h5 class="modal-title fw-bold">Request More Info</h5>
-                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                            </div>
-                            <div class="modal-body">
-                                <form action="{{ url_for('main.contact_submit_ajax') }}" method="POST" data-ajax>
-                                    {{ form.hidden_tag() }}
-                                    <input type="hidden" name="source" value="vehicle_detail">
-                                    <input type="hidden" name="vehicle_id" value="{{ vehicle.id }}">
-                                    <div class="mb-3">
-                                        <label class="form-label" for="vd-name">Name *</label>
-                                        <input type="text" id="vd-name" name="name" class="form-control" required maxlength="128" autocomplete="name">
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label" for="vd-email">Email *</label>
-                                        <input type="email" id="vd-email" name="email" class="form-control" required maxlength="128" autocomplete="email">
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label" for="vd-phone">Phone</label>
-                                        <input type="tel" id="vd-phone" name="phone" class="form-control" maxlength="32" autocomplete="tel">
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label" for="vd-message">Message</label>
-                                        <textarea id="vd-message" name="message" class="form-control" rows="3" maxlength="5000">{{ interest_message }}</textarea>
-                                    </div>
-                                    <div class="d-none" aria-hidden="true">
-                                        <label for="vd-honeypot">Website</label>
-                                        <input type="text" id="vd-honeypot" name="honeypot" tabindex="-1" autocomplete="off" value="">
-                                    </div>
-                                    <button type="submit" class="btn btn-primary w-100">Send Message</button>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </div>
-        </div>
 
-        <section class="card border-0 shadow-sm p-4 mb-4" aria-labelledby="basic-info-heading">
-            <h2 class="h4 fw-bold mb-3" id="basic-info-heading">Basic Info</h2>
-            <div class="vehicle-basic-info-grid">
-                <div class="vehicle-basic-info-item">
-                    <span class="vehicle-basic-info-label">Exterior</span>
-                    <span class="vehicle-basic-info-value">{{ vehicle.exterior_color or 'Not provided' }}</span>
-                </div>
-                <div class="vehicle-basic-info-item">
-                    <span class="vehicle-basic-info-label">Drivetrain</span>
-                    <span class="vehicle-basic-info-value">{{ vehicle.drivetrain or 'Not provided' }}</span>
-                </div>
-                <div class="vehicle-basic-info-item">
-                    <span class="vehicle-basic-info-label">Interior</span>
-                    <span class="vehicle-basic-info-value">{{ vehicle.interior_color or 'Not provided' }}</span>
-                </div>
-                <div class="vehicle-basic-info-item">
-                    <span class="vehicle-basic-info-label">Transmission</span>
-                    <span class="vehicle-basic-info-value">{{ vehicle.transmission or 'Not provided' }}</span>
-                </div>
-                <div class="vehicle-basic-info-item">
-                    <span class="vehicle-basic-info-label">Engine</span>
-                    <span class="vehicle-basic-info-value">{{ vehicle.engine or 'Not provided' }}</span>
-                </div>
-                <div class="vehicle-basic-info-item">
-                    <span class="vehicle-basic-info-label">Fuel Efficiency</span>
-                    <span class="vehicle-basic-info-value">
-                        {% if vehicle.mpg_city or vehicle.mpg_highway %}
-                        {{ vehicle.mpg_city or '--' }} City / {{ vehicle.mpg_highway or '--' }} Hwy MPG
-                        {% else %}Not provided{% endif %}
-                    </span>
-                </div>
-                <div class="vehicle-basic-info-item">
-                    <span class="vehicle-basic-info-label">Mileage</span>
-                    <span class="vehicle-basic-info-value">{{ vehicle.mileage | format_mileage }}</span>
-                </div>
-            </div>
-        </section>
-
-        <section class="card border-0 shadow-sm p-4 mb-4" aria-labelledby="key-features-heading">
-            <h2 class="h4 fw-bold mb-3" id="key-features-heading">Key Features</h2>
-            {% if vehicle.feature_list %}
-            <div class="vehicle-key-features">
-                {% for feature in vehicle.feature_list %}
-                <span class="feature-tag"><i class="bi {{ feature_icon(feature) }}" aria-hidden="true"></i><span>{{ feature }}</span></span>
-                {% endfor %}
-            </div>
-            {% else %}
-            <p class="text-muted mb-0">Vehicle-specific key features have not been provided.</p>
-            {% endif %}
-        </section>
-
-        <!-- Vehicle details + sidebar -->
-        <div class="row g-4 mt-1">
-            <div class="col-lg-8">
-                <h2 class="h3 fw-bold mb-3">Vehicle Details</h2>
-                <ul class="nav nav-tabs nav-tabs-scroll" id="vehicleTabs" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="exterior-tab" data-bs-toggle="tab" data-bs-target="#exterior" type="button" role="tab" aria-controls="exterior" aria-selected="false">Exterior</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="interior-tab" data-bs-toggle="tab" data-bs-target="#interior" type="button" role="tab" aria-controls="interior" aria-selected="false">Interior</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="entertainment-tab" data-bs-toggle="tab" data-bs-target="#entertainment" type="button" role="tab" aria-controls="entertainment" aria-selected="false">Entertainment</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="mechanical-tab" data-bs-toggle="tab" data-bs-target="#mechanical" type="button" role="tab" aria-controls="mechanical" aria-selected="false">Mechanical</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="safety-tab" data-bs-toggle="tab" data-bs-target="#safety" type="button" role="tab" aria-controls="safety" aria-selected="false">Safety</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="tech-specs-tab" data-bs-toggle="tab" data-bs-target="#tech-specs" type="button" role="tab" aria-controls="tech-specs" aria-selected="false">Tech Specs</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active" id="details-tab" data-bs-toggle="tab" data-bs-target="#details" type="button" role="tab" aria-controls="details" aria-selected="true">Details</button>
-                    </li>
-                </ul>
-                <div class="tab-content p-4 border border-top-0 bg-white mb-4" id="vehicleTabsContent">
-                    {% for category, field in [
-                        ('Exterior', 'exterior_features'),
-                        ('Interior', 'interior_features'),
-                        ('Entertainment', 'entertainment_features'),
-                        ('Mechanical', 'mechanical_features'),
-                        ('Safety', 'safety_features')
-                    ] %}
-                    <div class="tab-pane fade" id="{{ category | lower }}" role="tabpanel" aria-labelledby="{{ category | lower }}-tab" tabindex="0">
-                        <h3 class="h5 fw-bold mb-3">{{ category }}</h3>
-                        {% if category == 'Safety' %}
-                        {% include '_nhtsa_safety.html' %}
-                        {% if safety_ratings %}
-                        <h4 class="h6 fw-bold mb-3" id="safety-equipment">Safety equipment on this vehicle</h4>
-                        {% endif %}
-                        {% endif %}
-                        {% if category == 'Entertainment' %}
-                        {% set equipment = vehicle.entertainment_feature_list %}
-                        {% else %}
-                        {% set equipment = (vehicle|attr(field) or '').splitlines() %}
-                        {% endif %}
-                        {% if equipment | join | trim %}
-                        <ul class="vehicle-feature-list">
-                            {% for item in equipment if item.strip() %}
-                            <li>{{ item.strip()|replace('Photo-observed (verify): ', '') }}</li>
-                            {% endfor %}
-                        </ul>
-                        {% elif category != 'Safety' or not safety_ratings %}
-                        <p class="text-muted mb-0">No {{ category | lower }} equipment details have been provided for this vehicle.</p>
-                        {% elif category == 'Safety' and safety_ratings %}
-                        <p class="text-muted mb-0">No additional on-vehicle safety equipment notes have been entered yet.</p>
-                        {% endif %}
+            <div class="vehicle-about">
+                <h2>About this car</h2>
+                {% if vehicle.description %}
+                <p class="vehicle-description">{{ vehicle.description }}</p>
+                {% else %}
+                <p>No description has been written for this car yet. Ask us anything you want to know about it.</p>
+                {% endif %}
+                <div class="vehicle-basic-info-grid">
+                    {% for label, value in [
+                        ('Mileage', vehicle.mileage | format_mileage),
+                        ('Engine', vehicle.engine),
+                        ('Transmission', vehicle.transmission),
+                        ('Drivetrain', vehicle.drivetrain),
+                        ('Fuel efficiency', (mpg | join(' / ')) ~ ' MPG' if mpg else ''),
+                        ('Exterior', vehicle.exterior_color),
+                        ('Interior', vehicle.interior_color)
+                    ] if value %}
+                    <div class="vehicle-basic-info-item">
+                        <span class="vehicle-basic-info-label">{{ label }}</span>
+                        <span class="vehicle-basic-info-value">{{ value }}</span>
                     </div>
                     {% endfor %}
-                    <div class="tab-pane fade" id="tech-specs" role="tabpanel" aria-labelledby="tech-specs-tab" tabindex="0">
-                        <h3 class="h5 fw-bold mb-3">Technical Specifications</h3>
-                        <dl class="row specs-table">
-                            <dt class="col-sm-4">Body Style</dt>
-                            <dd class="col-sm-8">{{ vehicle.body_style or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Engine</dt>
-                            <dd class="col-sm-8">{{ vehicle.engine or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Transmission</dt>
-                            <dd class="col-sm-8">{{ vehicle.transmission or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Drivetrain</dt>
-                            <dd class="col-sm-8">{{ vehicle.drivetrain or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Fuel Type</dt>
-                            <dd class="col-sm-8">{{ vehicle.fuel_type or 'N/A' }}</dd>
-                            <dt class="col-sm-4">MPG</dt>
-                            <dd class="col-sm-8">{{ vehicle.mpg_city or '--' }} City / {{ vehicle.mpg_highway or '--' }} Hwy</dd>
-                            <dt class="col-sm-4">Combined MPG</dt>
-                            <dd class="col-sm-8">{{ vehicle.mpg_combined or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Doors</dt>
-                            <dd class="col-sm-8">{{ vehicle.doors or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Passenger Capacity</dt>
-                            <dd class="col-sm-8">{{ vehicle.passenger_capacity or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Gross Vehicle Weight Rating</dt>
-                            <dd class="col-sm-8">{{ vehicle.gvwr or 'N/A' }}</dd>
-                        </dl>
-                        {% if vehicle.additional_specifications %}
-                        <h4 class="h6 fw-bold mt-4 mb-3">Additional Specifications</h4>
-                        <dl class="vehicle-additional-specifications">
-                            {% for line in vehicle.additional_specifications.splitlines() if line.strip() %}
-                            {% set specification = line.split(':', 1) %}
-                            <div class="vehicle-decoded-spec">
-                                {% if specification|length > 1 %}
-                                <dt>{{ specification[0] }}</dt>
-                                <dd>{{ specification[1]|trim }}</dd>
-                                {% else %}
-                                <dd class="vehicle-decoded-spec-full">{{ line.strip() }}</dd>
-                                {% endif %}
-                            </div>
-                            {% endfor %}
-                        </dl>
-                        {% endif %}
-                        {% if vin_decode_groups %}
-                        <details class="vehicle-vin-decoded-data mt-4">
-                            <summary>
-                                <span>Full VIN decode data</span>
-                                <span class="badge text-bg-light">{{ vin_decode_field_count }} fields</span>
-                            </summary>
-                            <p class="small text-muted mt-3 mb-3">
-                                NHTSA manufacturer data and EPA records are shown as returned; blank and not-applicable
-                                values are omitted. Any Grok estimates appear separately below, are not verified,
-                                and never replace NHTSA or EPA values. Verify equipment against the actual vehicle.
-                            </p>
-                            <div class="row g-3">
-                                {% for group in vin_decode_groups %}
-                                <section class="col-md-6">
-                                    <div class="vehicle-vin-data-group h-100">
-                                        <h4 class="h6 fw-bold">{{ group.label }}</h4>
-                                        <dl class="vehicle-vin-data-list mb-0">
-                                            {% for field in group.fields %}
-                                            <div class="vehicle-vin-data-row">
-                                                <dt>{{ field.label }}</dt>
-                                                <dd>{{ field.value }}</dd>
-                                            </div>
-                                            {% endfor %}
-                                        </dl>
-                                    </div>
-                                </section>
-                                {% endfor %}
-                            </div>
-                        </details>
-                        {% endif %}
-                    </div>
-                    <div class="tab-pane fade show active" id="details" role="tabpanel" aria-labelledby="details-tab" tabindex="0">
-                        <h3 class="h5 fw-bold mb-3">Vehicle Details</h3>
-                        <p class="vehicle-additional-specifications">{{ vehicle.description or 'No vehicle description has been provided.' }}</p>
-                        <dl class="row specs-table mt-4">
-                            <dt class="col-sm-4">VIN</dt>
-                            <dd class="col-sm-8 text-break">{{ vehicle.vin or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Stock #</dt>
-                            <dd class="col-sm-8">{{ vehicle.stock_number or vehicle.id }}</dd>
-                            <dt class="col-sm-4">Year / Make / Model</dt>
-                            <dd class="col-sm-8">{{ vehicle.year }} {{ vehicle.make }} {{ vehicle.model }}</dd>
-                            <dt class="col-sm-4">Trim</dt>
-                            <dd class="col-sm-8">{{ vehicle.trim or 'N/A' }}</dd>
-                            <dt class="col-sm-4">Title Status</dt>
-                            <dd class="col-sm-8">{{ (vehicle.title_status or 'clean').replace('_', ' ') | title }}</dd>
-                            <dt class="col-sm-4">Condition</dt>
-                            <dd class="col-sm-8">{{ vehicle.condition | title }}</dd>
-                            <dt class="col-sm-4">Listing Status</dt>
-                            <dd class="col-sm-8">{{ vehicle.status | title }}</dd>
-                        </dl>
-                        <hr class="my-4">
-                        <h4 class="h5 fw-bold mb-3">Service History</h4>
-                        {% if vehicle.service_records %}
-                        <div class="table-responsive">
-                            <table class="table table-striped">
-                                <thead>
-                                    <tr>
-                                        <th>Date</th>
-                                        <th>Service</th>
-                                        <th>Mileage</th>
-                                        <th>Provider</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for record in vehicle.service_records %}
-                                    <tr>
-                                        <td>{{ record.service_date.strftime('%m/%d/%Y') if record.service_date else 'N/A' }}</td>
-                                        <td>{{ record.service_type }}</td>
-                                        <td>{{ record.mileage_at_service | format_mileage if record.mileage_at_service else 'N/A' }}</td>
-                                        <td>{{ record.provider or 'N/A' }}</td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                        {% else %}
-                        <p class="text-muted">Service records coming soon.</p>
-                        {% endif %}
-                        <hr class="my-4">
-                        <h4 class="h5 fw-bold mb-3">CarFax History Report</h4>
-                        {% if vehicle.carfax_reports %}
-                            {% for report in vehicle.carfax_reports %}
-                            <div class="card mb-3">
-                                <div class="card-body">
-                                    <p><strong>Report Date:</strong> {{ report.report_date.strftime('%m/%d/%Y') if report.report_date else 'N/A' }}</p>
-                                    <p><strong>Accidents Reported:</strong> {{ report.accidents_reported or 0 }}</p>
-                                    <p><strong>Previous Owners:</strong> {{ report.owners_reported or 'N/A' }}</p>
-                                    <p>{{ report.summary or '' }}</p>
-                                    {% if report.file_url %}
-                                    <a href="{{ report.file_url }}" target="_blank" rel="noopener" class="btn btn-primary">
-                                        <i class="bi bi-file-earmark-pdf me-1"></i> View CarFax Report
-                                    </a>
-                                    {% endif %}
-                                    {% if report.report_url %}
-                                    <a href="{{ report.report_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary{% if report.file_url %} ms-2{% endif %}">External Report</a>
-                                    {% endif %}
-                                </div>
-                            </div>
-                            {% endfor %}
-                        {% else %}
-                        <p class="text-muted">CarFax report coming soon. Contact us for details.</p>
-                        {% endif %}
-                    </div>
+                </div>
+                {% if vehicle.feature_list %}
+                <h3>Key features</h3>
+                <div class="vehicle-key-features">
+                    {% for feature in vehicle.feature_list %}
+                    <span class="feature-tag"><i class="bi bi-check2" aria-hidden="true"></i><span>{{ feature }}</span></span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% set video = vehicle.video_info() %}
+                {% if video %}
+                <h3>Video walkaround</h3>
+                <div class="vehicle-video-walkaround ratio ratio-16x9">
+                    {% if video.kind == 'file' %}
+                    <video controls preload="metadata" playsinline poster="{{ vehicle.primary_image_url() }}">
+                        <source src="{{ video.embed_url }}">
+                        Your browser does not support embedded video.
+                    </video>
+                    {% else %}
+                    <iframe src="{{ video.embed_url }}" title="{{ vehicle.title }} video walkaround" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+{# Sits right after the summary and sticks under the header on desktop. Phones get
+   the section links only, because .mobile-cta-bar already carries the actions. #}
+<div class="vehicle-bar">
+    <div class="container">
+        <p class="vehicle-bar-car">
+            <span>{{ vehicle.title }}</span>
+            {% if vehicle.status != 'sold' and has_price %}<strong>{{ vehicle.display_price | format_price }}</strong>{% endif %}
+        </p>
+        <nav class="nav" id="vehicleTabs" aria-label="Vehicle details">
+            {% for label, lines in equipment %}
+            <a class="nav-link plain-link" href="#{{ label | lower }}">{{ label }}</a>
+            {% endfor %}
+            {% if safety_ratings or safety_equipment or vehicle.nhtsa_overall_stars %}<a class="nav-link plain-link" href="#safety">Safety</a>{% endif %}
+            <a class="nav-link plain-link" href="#tech-specs">Tech Specs</a>
+            <a class="nav-link plain-link" href="#details">Details</a>
+        </nav>
+        {% if is_for_sale %}
+        <button type="button" class="btn btn-accent btn-sm js-open-chat" data-chat-message="{{ interest_message|e }}">Ask about this car</button>
+        {% endif %}
+    </div>
+</div>
+
+{% if is_for_sale and has_price %}
+<section class="vehicle-section" aria-labelledby="price-heading">
+    <div class="container vehicle-split">
+        <div>
+            <h2 id="price-heading">The advertised price is your out-the-door price.</h2>
+            <p>Marshall Auto does not add dealer, documentation, or other extra fees. The price shown for this vehicle, <strong>{{ vehicle.display_price | format_price }}</strong>, is the price you pay.</p>
+            <p>A trade-in can lower what you owe us. If you finance, the lender, not Marshall Auto, sets the loan terms.</p>
+            {% if vehicle.is_available %}
+            <p>You can start a secure online application for this car. The lender determines eligibility, approval, and terms.</p>
+            <a href="{{ url_for('main.financing', vehicle_id=vehicle.id) }}" class="btn btn-primary">Apply for financing</a>
+            {% endif %}
+        </div>
+        <form class="vehicle-estimator" data-payment-estimator data-price="{{ '%.2f' | format(vehicle.display_price) }}" aria-labelledby="estimator-heading">
+            <h3 id="estimator-heading">Estimate a monthly payment</h3>
+            <div class="vehicle-estimator-field">
+                <div class="vehicle-estimator-label">
+                    <label class="form-label" for="estimate-down">Down payment</label>
+                    <output for="estimate-down" data-value-of="down">$0</output>
+                </div>
+                <input id="estimate-down" class="form-range" type="range" name="down" min="0" max="{{ ((vehicle.display_price | int - 1) // 100) * 100 }}" step="100" value="0">
+            </div>
+            <div class="vehicle-estimator-pair">
+                <div>
+                    <label class="form-label" for="estimate-months">Loan length</label>
+                    <select id="estimate-months" class="form-select" name="months">
+                        {% for months in (36, 48, 60, 72) %}<option value="{{ months }}"{% if months == 48 %} selected{% endif %}>{{ months }} months</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="estimate-apr">APR (%)</label>
+                    <input id="estimate-apr" class="form-control" type="number" name="apr" min="0" max="100" step="any" inputmode="decimal" autocomplete="off">
                 </div>
             </div>
+            <div class="vehicle-estimate" aria-live="polite">
+                <strong data-estimate>Enter an APR</strong>
+                <span data-estimate-detail>Use the rate a lender quoted you.</span>
+            </div>
+            <noscript><p class="small">This calculator needs JavaScript.</p></noscript>
+            <p class="vehicle-fine-print">Payment estimates are shopping aids, not credit offers. They are illustrations, not approvals from Lendmark Financial Services or any other lender. The lender decides your rate and terms.</p>
+        </form>
+    </div>
+</section>
+{% endif %}
 
-            <!-- Sidebar -->
-            <div class="col-lg-4">
-                <div class="card border-0 shadow p-4 mb-4 vehicle-detail-sidebar">
-                    <h5 class="fw-bold mb-3">Have Questions?</h5>
-                    {% if vehicle.is_available %}
-                    <p class="text-muted">Interested in this vehicle? Start a secure online application. The lender determines eligibility, approval, and terms.</p>
-                    {% else %}
-                    <p class="text-muted">Ask our team about financing through Lendmark Financial Services and current vehicle availability.</p>
-                    {% endif %}
-                    <p class="text-break"><i class="bi bi-telephone-fill me-2 text-primary"></i> <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a></p>
-                    <p class="text-break"><i class="bi bi-envelope-fill me-2 text-primary"></i> <a href="mailto:{{ business_email }}">{{ business_email }}</a></p>
-                    <div class="border rounded p-3 mb-3 bg-light">
-                        <h3 class="h6 fw-bold">Before you decide</h3>
-                        <ul class="small mb-0">
-                            <li>The advertised price is the out-the-door price. Marshall Auto does not charge any extra fees.</li>
-                            <li>Title status is {{ vehicle.title_status | replace('_', ' ') | title if vehicle.title_status else 'listed on this page' }}. Ask to review the title and history before you buy.</li>
-                            <li>North Carolina requires liability insurance before a vehicle can be legally driven on public roads.</li>
-                            <li>Pickup is at {{ business_address }}. Ask us about delivery options and cost before planning a trip.</li>
-                        </ul>
+<div id="vehicleTabsContent">
+    {% if equipment %}
+    <section class="vehicle-section" aria-labelledby="equipment-heading">
+        <div class="container">
+            <h2 id="equipment-heading">Equipment</h2>
+            {% for label, lines in equipment %}
+            <div class="vehicle-equipment" id="{{ label | lower }}">
+                <h3>{{ label }}</h3>
+                {{ equipment_list(lines) }}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if safety_ratings or safety_equipment or vehicle.nhtsa_overall_stars %}
+    <section class="vehicle-section" id="safety" aria-labelledby="safety-heading">
+        <div class="container">
+            <h2 id="safety-heading">Safety</h2>
+            {% if safety_equipment %}
+            <div class="vehicle-equipment" id="safety-equipment">
+                <h3>Safety equipment on this vehicle</h3>
+                {{ equipment_list(safety_equipment.splitlines()) }}
+            </div>
+            {% endif %}
+            {% include '_nhtsa_safety.html' %}
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="vehicle-section" id="tech-specs" aria-labelledby="tech-specs-heading">
+        <div class="container">
+            <h2 id="tech-specs-heading">Technical specifications</h2>
+            <dl class="specs-table">
+                {{ fact('Body Style', vehicle.body_style) }}
+                {{ fact('Engine', vehicle.engine) }}
+                {{ fact('Transmission', vehicle.transmission) }}
+                {{ fact('Drivetrain', vehicle.drivetrain) }}
+                {{ fact('Fuel Type', vehicle.fuel_type) }}
+                {{ fact('MPG', mpg | join(' / ')) }}
+                {{ fact('Combined MPG', vehicle.mpg_combined) }}
+                {{ fact('Doors', vehicle.doors) }}
+                {{ fact('Passenger Capacity', vehicle.passenger_capacity) }}
+                {{ fact('Gross Vehicle Weight Rating', vehicle.gvwr) }}
+            </dl>
+            {% if vehicle.additional_specifications %}
+            <h3>Additional specifications</h3>
+            <dl class="vehicle-additional-specifications">
+                {%- for line in vehicle.additional_specifications.splitlines() if line.strip() -%}
+                {%- set specification = line.split(':', 1) -%}
+                <div class="vehicle-decoded-spec">
+                    {%- if specification|length > 1 -%}
+                    <dt>{{ specification[0] }}</dt><dd>{{ specification[1]|trim }}</dd>
+                    {%- else -%}
+                    <dd class="vehicle-decoded-spec-full">{{ line.strip() }}</dd>
+                    {%- endif -%}
+                </div>
+                {%- endfor -%}
+            </dl>
+            {% endif %}
+            {% if vin_decode_groups %}
+            <details class="vehicle-vin-decoded-data">
+                <summary>
+                    <span>Full VIN decode data</span>
+                    <span class="badge text-bg-light">{{ vin_decode_field_count }} fields</span>
+                </summary>
+                <p class="small text-muted mt-3 mb-3">
+                    NHTSA manufacturer data and EPA records are shown as returned; blank and not-applicable
+                    values are omitted. Any Grok estimates appear separately below, are not verified,
+                    and never replace NHTSA or EPA values. Verify equipment against the actual vehicle.
+                </p>
+                <div class="row g-3">
+                    {% for group in vin_decode_groups %}
+                    <div class="col-md-6">
+                        <div class="vehicle-vin-data-group ">
+                            <h3>{{ group.label }}</h3>
+                            <dl class="vehicle-vin-data-list mb-0">
+                                {% for field in group.fields %}
+                                <div class="vehicle-vin-data-row">
+                                    <dt>{{ field.label }}</dt>
+                                    <dd>{{ field.value }}</dd>
+                                </div>
+                                {% endfor %}
+                            </dl>
+                        </div>
                     </div>
-                    <a href="{{ url_for('main.financing', vehicle_id=vehicle.id) }}" class="btn btn-primary w-100 mb-2">Apply for This Vehicle</a>
-                    <a href="{{ url_for('main.inventory', make=vehicle.make) }}" class="btn btn-outline-primary w-100 mb-2">More {{ vehicle.make }} Vehicles</a>
-                    {% if vehicle.body_style %}
-                    <a href="{{ url_for('main.inventory', body_style=vehicle.body_style) }}" class="btn btn-outline-primary w-100">Browse {{ vehicle.body_style }}s</a>
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="vehicle-section" id="details" aria-labelledby="details-heading">
+        <div class="container">
+            <h2 id="details-heading">Details and history</h2>
+            <dl class="specs-table">
+                {{ fact('VIN', vehicle.vin) }}
+                {{ fact('Stock #', vehicle.stock_number or vehicle.id) }}
+                {{ fact('Year / Make / Model', vehicle.year ~ ' ' ~ vehicle.make ~ ' ' ~ vehicle.model) }}
+                {{ fact('Trim', vehicle.trim) }}
+                {{ fact('Title Status', (vehicle.title_status or 'clean').replace('_', ' ') | title) }}
+                {{ fact('Condition', vehicle.condition | title if vehicle.condition else '') }}
+                {{ fact('Listing Status', vehicle.status | title) }}
+                {{ fact('Location', business_city ~ ', ' ~ business_state) }}
+                {% if vehicle.updated_at %}
+                {% set updated = vehicle.updated_at | to_dealership_time %}
+                <div><dt>Listing updated</dt><dd><time datetime="{{ updated.isoformat() }}">{{ updated.strftime('%B %d, %Y') }}</time></dd></div>
+                {% endif %}
+            </dl>
+
+            <div class="vehicle-split vehicle-history">
+                <div>
+                    <h3>Service History</h3>
+                    {% if vehicle.service_records %}
+                    <div class="table-responsive">
+                        <table class="table">
+                            <thead><tr><th scope="col">Date</th><th scope="col">Service</th><th scope="col">Mileage</th><th scope="col">Provider</th></tr></thead>
+                            <tbody>
+                                {% for record in vehicle.service_records %}
+                                <tr>
+                                    <td>{{ record.service_date.strftime('%m/%d/%Y') if record.service_date else 'Not listed' }}</td>
+                                    <td>{{ record.service_type }}</td>
+                                    <td>{{ record.mileage_at_service | format_mileage if record.mileage_at_service else 'Not listed' }}</td>
+                                    <td>{{ record.provider or 'Not listed' }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p>No service records are posted for this car. Ask us what we know about its service history.</p>
                     {% endif %}
+                </div>
+                <div>
+                    <h3>CarFax History Report</h3>
+                    {% for report in vehicle.carfax_reports %}
+                    <div class="vehicle-report">
+                        <dl class="specs-table">
+                            {{ fact('Report date', report.report_date.strftime('%m/%d/%Y') if report.report_date else '') }}
+                            {{ fact('Accidents reported', report.accidents_reported | string if report.accidents_reported is not none else '') }}
+                            {{ fact('Previous owners', report.owners_reported) }}
+                        </dl>
+                        {% if report.summary %}<p>{{ report.summary }}</p>{% endif %}
+                        {% if report.file_url %}
+                        <a href="{{ report.file_url }}" target="_blank" rel="noopener" class="btn btn-primary">View CarFax Report</a>
+                        {% endif %}
+                        {% if report.report_url %}
+                        <a href="{{ report.report_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary">External Report</a>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <p>No CarFax report is posted for this car. Ask us about its history before you buy.</p>
+                    {% endfor %}
                 </div>
             </div>
         </div>
+    </section>
+</div>
 
-        <!-- Related Vehicles -->
-        {% if related %}
-        <div class="vehicle-similar-section mt-5 pt-2">
-            <h2 class="fw-bold mb-4 h3 vehicle-similar-heading">Similar Vehicles</h2>
-            <div class="inventory-grid" itemscope itemtype="https://schema.org/ItemList">
-                <meta itemprop="name" content="Similar Vehicles to {{ vehicle.title }}">
-                {% for rv in related %}
-                <div class="vehicle-card" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                    <meta itemprop="position" content="{{ loop.index }}">
-                    <meta itemprop="url" content="{{ site_url }}{{ url_for('main.vehicle_detail', slug=rv.slug) }}">
-                    <a href="{{ url_for('main.vehicle_detail', slug=rv.slug) }}" class="text-decoration-none text-dark">
-                        <div class="card-img-wrapper">
-                            {% set img = rv.primary_image() %}
-                            <img src="{{ rv.primary_image_url() }}" {% if img and img.srcset %}srcset="{{ img.srcset }}" sizes="(max-width: 575px) 100vw, (max-width: 991px) 50vw, 350px"{% endif %} class="card-img-top" alt="{{ rv.image_alt(context='related') }}" width="{{ img.width if img and img.width else 600 }}" height="{{ img.height if img and img.height else 400 }}" loading="lazy" decoding="async">
-                            <span class="badge-condition">{{ rv.condition | title }}</span>
-                            <div class="vehicle-card-badges">
-                                {% if rv.is_low_mileage %}
-                                <span class="badge-low-miles" title="Low mileage — {{ rv.mileage | format_mileage }}">
-                                    <span class="badge-low-miles-label">Low Mileage</span>
-                                    <span class="badge-low-miles-value">{{ rv.mileage | format_mileage_badge }}</span>
-                                </span>
-                                {% endif %}
-                                {% if rv.title_status == 'rebuilt' %}
-                                <span class="badge badge-title-status bg-warning text-dark">Rebuilt Title</span>
-                                {% elif rv.title_status == 'salvage' %}
-                                <span class="badge badge-title-status bg-danger">Salvage Title</span>
-                                {% endif %}
-                            </div>
-                        </div>
-                        <div class="card-body p-4">
-                            <h5 class="card-title">{{ rv.title }}</h5>
-                            <p class="quick-specs mb-2">
-                                <i class="bi bi-speedometer2 me-1"></i> {{ rv.mileage | format_mileage }}
-                            </p>
-                            {% with vehicle=rv %}
-                            {% include "_price_display.html" %}
-                            {% endwith %}
-                        </div>
-                    </a>
-                    <p class="px-4 pb-3 mb-0 small text-muted">Interested in this vehicle? <a href="{{ url_for('main.financing', vehicle_id=rv.id) }}">Apply securely online</a>. Approval and terms are determined by the lender.</p>
-                </div>
+{% set gr = google_reviews or {} %}
+{% set show_reviews = vehicle.status != 'sold' and (gr.rating or gr.url or review_aggregate or dealership_reviews or gr.live_enabled) %}
+<section class="vehicle-section" aria-labelledby="decide-heading">
+    <div class="container vehicle-split">
+        <div>
+            <h2 id="decide-heading">Before you decide</h2>
+            <ul class="vehicle-checklist">
+                {% if is_for_sale %}
+                <li>The advertised price is the out-the-door price. Marshall Auto does not charge any extra fees.</li>
+                <li>A test drive is confirmed only when our team contacts you. A hold cannot be started online.</li>
+                {% endif %}
+                <li>Title status is {{ vehicle.title_status | replace('_', ' ') | title if vehicle.title_status else 'listed on this page' }}. Ask to review the title and history before you buy.</li>
+                <li>North Carolina requires liability insurance before a vehicle can be legally driven on public roads.</li>
+                <li>Pickup is at {{ business_address }}. Ask us about delivery options and cost before planning a trip.</li>
+            </ul>
+            <p>Questions? Call <a href="tel:{{ phone_digits }}">{{ business_phone }}</a> or email <a class="text-break" href="mailto:{{ business_email }}">{{ business_email }}</a>.</p>
+        </div>
+        {% if show_reviews %}
+        <div>
+            <h2>What customers say</h2>
+            <div class="vehicle-trust-reviews" aria-label="Customer reviews"{% if gr.live_enabled %} data-google-reviews-url="{{ url_for('main.google_reviews_live') }}" data-google-review-limit="2" data-google-review-compact{% endif %}>
+                <p class="small mb-1" data-google-review-summary{% if not (gr.rating or review_aggregate) %} hidden{% endif %}>
+                    {% if gr.rating %}
+                    <span class="text-warning" aria-hidden="true">{% for i in range(gr.rating|int) %}<i class="bi bi-star-fill"></i>{% endfor %}</span>
+                    <strong>{{ gr.rating }}</strong>/5 on Google{% if gr.count is not none %} · {{ gr.count }} review{{ 's' if gr.count != 1 else '' }}{% endif %}
+                    {% elif review_aggregate %}
+                    <span class="text-warning" aria-hidden="true">{% for i in range(review_aggregate.ratingValue|int) %}<i class="bi bi-star-fill"></i>{% endfor %}</span>
+                    <strong>{{ review_aggregate.ratingValue }}</strong>/5 from {{ review_aggregate.ratingCount }} review{{ 's' if review_aggregate.ratingCount != 1 else '' }}
+                    {% endif %}
+                </p>
+                <div data-google-review-list>
+                {% for review in (dealership_reviews or [])[:2] %}
+                <blockquote class="vehicle-trust-quote mb-1">
+                    <p class="mb-0 small">“{{ review.content[:160] }}{% if review.content|length > 160 %}…{% endif %}”</p>
+                    <footer class="small text-muted">
+                        — {{ review.author_name }}{% if review.rating %} · {{ review.rating }}/5{% endif %}
+                        {% if review.source_url %} · <a href="{{ review.source_url }}" target="_blank" rel="noopener noreferrer">{{ 'Google' if review.source == 'Google' else 'Original review' }}</a>
+                        {% elif review.source == 'Google' %} · Google{% endif %}
+                    </footer>
+                </blockquote>
                 {% endfor %}
+                </div>
+                {% if gr.live_enabled %}
+                <p class="google-review-credit mb-1" data-google-review-credit hidden>
+                    <img class="google-review-mark" src="{{ asset_url('images/google-maps-attribution.png') }}" width="98" height="18" alt="Google Maps" translate="no" loading="lazy">
+                    <span data-google-review-order hidden>Sorted by relevance · </span>
+                    <a href="https://www.google.com/intl/en_us/help/terms_maps.html" target="_blank" rel="noopener noreferrer">Maps terms</a> ·
+                    <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google privacy</a><span data-google-review-attributions></span>
+                </p>
+                <template data-google-review-template>
+                    <blockquote class="vehicle-trust-quote mb-2">
+                        <p class="mb-0 small google-review-compact-text" data-google-review-text></p>
+                        <footer class="small text-muted">
+                            <img class="google-review-avatar rounded-circle me-1" width="24" height="24" alt="" referrerpolicy="no-referrer" data-google-review-photo hidden>
+                            <strong data-google-review-author></strong><span data-google-review-rating></span><span data-google-review-time></span>
+                            <a href="#" class="d-block" target="_blank" rel="noopener noreferrer" data-google-review-source>Read on Google Maps</a>
+                        </footer>
+                    </blockquote>
+                </template>
+                {% endif %}
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <a class="small" href="{{ url_for('main.index') }}#customer-reviews">More reviews</a>
+                    {% if gr.url %}
+                    <span class="text-muted small">·</span>
+                    <a class="small" href="{{ gr.url }}" target="_blank" rel="noopener noreferrer">Google reviews</a>
+                    {% endif %}
+                </div>
             </div>
         </div>
         {% endif %}
     </div>
 </section>
+
+{% if related %}
+<section class="vehicle-section" aria-labelledby="similar-heading">
+    <div class="container">
+        <div class="section-head">
+            <h2 id="similar-heading">Similar Vehicles</h2>
+            <p>
+                <a href="{{ url_for('main.inventory', make=vehicle.make) }}">More {{ vehicle.make }} vehicles</a>
+                {% if vehicle.body_style %}&nbsp;&middot;&nbsp; <a href="{{ url_for('main.inventory', body_style=vehicle.body_style) }}">Browse {{ vehicle.body_style }}s</a>{% endif %}
+            </p>
+        </div>
+        <div class="inventory-grid">
+            {% for rv in related %}
+            {% with vehicle=rv, card_alt_context='related' %}
+            {% include "_vehicle_card.html" %}
+            {% endwith %}
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}
+</div>
+
+<!-- Contact Modal -->
+<div class="modal fade" id="contactModal" tabindex="-1" aria-hidden="true" aria-labelledby="contactModalTitle">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" id="contactModalTitle">Request more info</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form action="{{ url_for('main.contact_submit_ajax') }}" method="POST" data-ajax>
+                    {{ form.hidden_tag() }}
+                    <input type="hidden" name="source" value="vehicle_detail">
+                    <input type="hidden" name="vehicle_id" value="{{ vehicle.id }}">
+                    <div class="mb-3">
+                        <label class="form-label" for="vd-name">Name *</label>
+                        <input type="text" id="vd-name" name="name" class="form-control" required maxlength="128" autocomplete="name">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="vd-email">Email *</label>
+                        <input type="email" id="vd-email" name="email" class="form-control" required maxlength="128" autocomplete="email">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="vd-phone">Phone</label>
+                        <input type="tel" id="vd-phone" name="phone" class="form-control" maxlength="32" autocomplete="tel">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="vd-message">Message</label>
+                        <textarea id="vd-message" name="message" class="form-control" rows="3" maxlength="5000">{{ interest_message }}</textarea>
+                    </div>
+                    <div class="d-none" aria-hidden="true">
+                        <label for="vd-honeypot">Website</label>
+                        <input type="text" id="vd-honeypot" name="honeypot" tabindex="-1" autocomplete="off" value="">
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Send Message</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
 {% if vehicle.is_available %}
 <aside id="vehicle-visit-prompt" class="vehicle-visit-prompt" hidden aria-labelledby="visit-prompt-title" aria-live="polite">
     <button type="button" class="visit-prompt-close" data-visit-dismiss aria-label="Dismiss visit invitation" title="Dismiss visit invitation">
@@ -965,14 +848,13 @@ bi-check-circle
             <p>Come see this {{ vehicle.make }} {{ vehicle.model }} at {{ business_name }}, or ask a quick question before you leave.</p>
         </div>
     </div>
-    <p class="visit-prompt-address"><i class="bi bi-geo-alt" aria-hidden="true"></i> <span>{{ business_address }}<br>{{ business_city }}, {{ business_state }} {{ business_zip }}</span></p>
+    <p class="visit-prompt-address"><span>{{ business_address }}<br>{{ business_city }}, {{ business_state }} {{ business_zip }}</span></p>
     <div class="visit-prompt-actions">
-        {% set phone_digits = business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') %}
         {% set maps_dest = (business_address ~ ', ' ~ business_city ~ ' ' ~ business_state ~ ' ' ~ business_zip) | urlencode %}
-        <a class="btn btn-primary" id="visit-prompt-directions" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ maps_dest }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-sign-turn-right me-1" aria-hidden="true"></i>Get directions</a>
-        <a class="btn btn-outline-primary" href="tel:{{ phone_digits }}"><i class="bi bi-telephone-fill me-1" aria-hidden="true"></i>Call</a>
-        <a class="btn btn-outline-primary" href="sms:{{ phone_digits }}?&amp;body={{ ('Hello, I am interested in ' ~ vehicle.title ~ '.') | urlencode }}"><i class="bi bi-chat-dots-fill me-1" aria-hidden="true"></i>Text</a>
-        <button type="button" class="btn btn-outline-secondary" id="visit-prompt-chat"><i class="bi bi-headset me-1" aria-hidden="true"></i>Chat</button>
+        <a class="btn btn-primary" id="visit-prompt-directions" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ maps_dest }}" target="_blank" rel="noopener noreferrer">Get directions</a>
+        <a class="btn btn-outline-primary" href="tel:{{ phone_digits }}">Call</a>
+        <a class="btn btn-outline-primary" href="sms:{{ phone_digits }}?&amp;body={{ ('Hello, I am interested in ' ~ vehicle.title ~ '.') | urlencode }}">Text</a>
+        <button type="button" class="btn btn-outline-secondary" id="visit-prompt-chat">Chat</button>
         <button type="button" class="btn btn-link" data-visit-dismiss>Not now</button>
     </div>
 </aside>
@@ -982,6 +864,7 @@ bi-check-circle
 {% endwith %}
 {% include "_buyer_guides.html" %}
 {% endblock %}
+
 
 {% block extra_js %}
 <script src="{{ asset_url('js/vehicle-share.js') }}" defer></script>

@@ -3,44 +3,44 @@
 {% block meta_title %}{{ meta_title }}{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="bg-light-brand py-5">
+<section class="page-head">
     <div class="container">
-        <h1 class="fw-bold mb-2">Buying Guides &amp; News</h1>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Blog</li>
             </ol>
         </nav>
+        <h1>Buying Guides &amp; News</h1>
+        <p>Plain-English answers about titles, financing, and checking a used car before you buy.</p>
     </div>
 </section>
 
-<section class="section-padding">
+<section class="page-body">
     <div class="container">
         {% if pagination.items %}
-        <div class="row g-4">
+        <div class="post-list">
             {% for post in pagination.items %}
-            <div class="col-md-6 col-lg-4">
-                <a href="{{ url_for('main.blog_post_detail', slug=post.slug) }}" class="text-decoration-none text-dark">
-                    <div class="card h-100 border-0 shadow-sm">
-                        {% if post.cover_image_url %}
-                        <img src="{{ post.cover_image_url }}" class="card-img-top" alt="{{ post.title }}" width="1200" height="675" style="height:180px;object-fit:cover;" loading="lazy" decoding="async">
-                        {% endif %}
-                        <div class="card-body p-4">
-                            <h2 class="h5 card-title fw-bold">{{ post.title }}</h2>
-                            <p class="card-text text-muted small">{{ post.excerpt or (post.content | striptags)[:140] ~ '...' }}</p>
-                            <p class="small text-muted mb-0">{{ ((post.published_at or post.created_at) | to_dealership_time).strftime('%B %-d, %Y') }}</p>
-                        </div>
-                    </div>
-                </a>
-            </div>
+            {% set posted = (post.published_at or post.created_at) | to_dealership_time %}
+            <article>
+                {% if post.cover_image_url %}
+                <img src="{{ post.cover_image_url }}" alt="" width="1200" height="675" loading="lazy" decoding="async">
+                {% endif %}
+                <h2><a href="{{ url_for('main.blog_post_detail', slug=post.slug) }}">{{ post.title }}</a></h2>
+                <p>{{ post.excerpt or (post.content | striptags)[:140] ~ '...' }}</p>
+                <time datetime="{{ posted.isoformat() }}">{{ posted.strftime('%B %-d, %Y') }}</time>
+            </article>
             {% endfor %}
         </div>
 
         {% if pagination.pages > 1 %}
         <nav class="mt-5" aria-label="Blog pagination">
-            <ul class="pagination justify-content-center">
+            <ul class="pagination flex-wrap">
                 {% if pagination.has_prev %}
                 <li class="page-item"><a class="page-link" href="{{ url_for('main.blog_list', page=pagination.prev_num) }}">Previous</a></li>
                 {% endif %}
@@ -62,10 +62,10 @@
         </nav>
         {% endif %}
         {% else %}
-        <div class="text-center py-5">
-            <i class="bi bi-journal-text fs-1 text-muted"></i>
-            <h4 class="mt-3">No posts yet</h4>
-            <p class="text-muted">Check back soon for buying guides and dealership news.</p>
+        <div class="empty-state">
+            <h2 class="page-sub">No posts yet</h2>
+            <p>Check back soon for buying guides and dealership news.</p>
+            <a href="{{ url_for('main.inventory') }}" class="btn btn-primary">Browse Inventory</a>
         </div>
         {% endif %}
     </div>

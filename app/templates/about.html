@@ -3,102 +3,71 @@
 {% block meta_title %}{{ meta_title }}{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+{% endblock %}
+
 {% block content %}
-<section class="bg-light-brand py-5">
+{% set phone_digits = business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') %}
+{% set directions_url = 'https://www.google.com/maps/dir/?api=1&destination=' ~ ((business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode) %}
+<section class="page-head">
     <div class="container">
-        <h1 class="fw-bold">About Marshall Auto, LLC</h1>
-        <p class="text-muted mb-0">Your trusted local used car dealership in Sanford, NC. Clean title and rebuilt title vehicles at honest prices. The advertised price is the out-the-door price — we do not charge any extra fees.</p>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
+                <li class="breadcrumb-item active" aria-current="page">About</li>
+            </ol>
+        </nav>
+        <h1>About Marshall Auto, LLC</h1>
+        <p>We are a used car dealership in {{ business_city }}, {{ business_state }}, selling clean title and rebuilt title vehicles.</p>
     </div>
 </section>
 
-<section class="section-padding">
-    <div class="container">
-        <div class="row align-items-center g-5">
-            <div class="col-lg-6">
-                <h2 class="section-title">Quality Vehicles, Honest Prices</h2>
-                <p class="lead text-muted">{{ site_setting.get('about_text', '') }}</p>
-                <p class="text-muted">At Marshall Auto, LLC, we believe that buying a used car should be an enjoyable experience. That's why we hand-select every vehicle on our lot, inspect it thoroughly, and price it the way you pay for it. We do not charge any extra fees. The advertised price is the out-the-door price.</p>
-                <p class="text-muted">We specialize in both clean title and rebuilt title vehicles. Our rebuilt title inventory offers huge discounts on cars, trucks, and SUVs that have been fully inspected and reconditioned, giving you more value for your money.</p>
-                <p class="text-muted">Whether you're looking for a fuel-efficient commuter, a spacious SUV for your family, or a rugged truck for work, our friendly team is here to help you find the perfect fit. We serve customers throughout central North Carolina — <a href="{{ url_for('main.service_area') }}">see our service area</a>.</p>
-                <div class="row g-3 mt-3">
-                    <div class="col-6">
-                        <div class="d-flex align-items-center">
-                            <i class="bi bi-check-circle-fill text-primary fs-4 me-2"></i>
-                            <span class="fw-semibold">No Extra Fees</span>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="d-flex align-items-center">
-                            <i class="bi bi-check-circle-fill text-primary fs-4 me-2"></i>
-                            <span class="fw-semibold">Full Inspections</span>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="d-flex align-items-center">
-                            <i class="bi bi-check-circle-fill text-primary fs-4 me-2"></i>
-                            <span class="fw-semibold">CarFax Reports</span>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="d-flex align-items-center">
-                            <i class="bi bi-check-circle-fill text-primary fs-4 me-2"></i>
-                            <span class="fw-semibold">Financing through Lendmark and Westlake</span>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="d-flex align-items-center">
-                            <i class="bi bi-check-circle-fill text-primary fs-4 me-2"></i>
-                            <span class="fw-semibold">Rebuilt Title Specialists</span>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="d-flex align-items-center">
-                            <i class="bi bi-check-circle-fill text-primary fs-4 me-2"></i>
-                            <span class="fw-semibold">Huge Discounts</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="card border-0 shadow overflow-hidden">
-                    <picture>
-                        <source srcset="{{ asset_url('images/showroom.webp') }}" type="image/webp">
-                        <img src="{{ asset_url('images/showroom.jpg') }}" alt="Marshall Auto, LLC showroom and used car inventory in {{ business_city }}, {{ business_state }}" class="img-fluid" width="800" height="600" loading="lazy" decoding="async" onerror="this.src='{{ url_for('static', filename='images/vehicle-placeholder.jpg') }}'">
-                    </picture>
-                </div>
+<section class="page-body">
+    <div class="container page-cols page-cols-even">
+        <div class="prose">
+            {% set about_text = site_setting.get('about_text', '') %}
+            {% if about_text %}<p>{{ about_text }}</p>{% endif %}
+            <h2>The advertised price is the out-the-door price</h2>
+            <p>We do not charge any extra fees. There is no dealer fee and no documentation fee added to the price you see on a listing.</p>
+            <h2 class="mt-4">Clean and rebuilt titles</h2>
+            <p>Every listing shows its title status. A rebuilt title means the vehicle was previously branded salvage, then repaired and retitled. Ask us for the title and any repair records, and have the vehicle inspected independently before you buy.</p>
+            <div class="page-actions mt-4">
+                <a href="{{ url_for('main.inventory') }}" class="btn btn-accent">See current inventory</a>
+                <a href="{{ url_for('main.contact') }}" class="btn btn-outline-primary">Contact us</a>
             </div>
         </div>
+        <picture>
+            <source srcset="{{ asset_url('images/showroom.webp') }}" type="image/webp">
+            <img src="{{ asset_url('images/showroom.jpg') }}" alt="Front entrance of Marshall Auto, LLC at {{ business_address }} in {{ business_city }}, {{ business_state }}" class="page-photo" width="800" height="600" decoding="async" onerror="this.src='{{ url_for('static', filename='images/vehicle-placeholder.jpg') }}'">
+        </picture>
     </div>
 </section>
 
-<section class="section-padding bg-light-brand">
+<section class="hero-assurances" aria-labelledby="about-buying">
     <div class="container">
-        <div class="text-center mb-5">
-            <h2 class="section-title">Our Core Values</h2>
+        <h2 class="visually-hidden" id="about-buying">Buying from us</h2>
+        <div><h3>Every car inspected</h3><p>We inspect every car before we sell it.</p></div>
+        <div><h3>History reports</h3><p>CarFax reports are available on qualifying vehicles.</p></div>
+        <div><h3>Financing</h3><p>We work with Lendmark Financial Services and Westlake Financial. <a href="{{ url_for('main.financing') }}">Review financing</a>. Approval is not guaranteed.</p></div>
+        <div><h3>Trade-ins</h3><p><a href="{{ url_for('main.sell_your_car') }}">Tell us about your car</a> and put its value toward the next one.</p></div>
+    </div>
+</section>
+
+<section class="section-padding" aria-labelledby="about-visit">
+    <div class="container split">
+        <div>
+            <h2 id="about-visit">Visit the lot</h2>
+            <p>{{ business_address }}, {{ business_city }}, {{ business_state }} {{ business_zip }}{% if open_status %}. {{ open_status.label }}.{% endif %}</p>
+            <p>Call <a href="tel:{{ phone_digits }}">{{ business_phone }}</a> before you drive over to confirm a vehicle is still available. We serve buyers across central North Carolina; <a href="{{ url_for('main.service_area') }}">see our service area</a>.</p>
+            <a class="btn btn-outline-primary" href="{{ directions_url }}" target="_blank" rel="noopener">Get directions</a>
         </div>
-        <div class="row g-4">
-            <div class="col-md-4">
-                <div class="text-center p-4 bg-white rounded-4 shadow-sm h-100">
-                    <div class="feature-icon"><i class="bi bi-people-fill"></i></div>
-                    <h5 class="fw-bold">Customer First</h5>
-                    <p class="text-muted mb-0">Your needs come first. We listen, advise, and never pressure.</p>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="text-center p-4 bg-white rounded-4 shadow-sm h-100">
-                    <div class="feature-icon"><i class="bi bi-award-fill"></i></div>
-                    <h5 class="fw-bold">Integrity</h5>
-                    <p class="text-muted mb-0">Honest descriptions, clear pricing, and full disclosure.</p>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="text-center p-4 bg-white rounded-4 shadow-sm h-100">
-                    <div class="feature-icon"><i class="bi bi-heart-pulse-fill"></i></div>
-                    <h5 class="fw-bold">Quality</h5>
-                    <p class="text-muted mb-0">Every vehicle is inspected and reconditioned before sale.</p>
-                </div>
-            </div>
-        </div>
+        <dl class="visit-hours">
+            {% set today = now.strftime('%A') if now else '' %}
+            {% for day, hours in business_hours.items() %}
+            <div{% if day == today %} class="is-today"{% endif %}><dt>{{ day }}</dt><dd>{{ hours }}</dd></div>
+            {% endfor %}
+        </dl>
     </div>
 </section>
 {% include "_buyer_guides.html" %}

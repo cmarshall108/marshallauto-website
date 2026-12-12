@@ -1,0 +1,30 @@
+{% extends "admin/base.html" %}
+{% block title %}Search Health{% endblock %}
+{% block content %}
+<h1 class="h2 fw-bold mb-2">Search Health</h1>
+<p class="text-muted">Things you can fix so listings are complete and read well in search results. This is a checklist, not a score, and it does not measure rankings.</p>
+<section class="table-card p-3 p-md-4 mb-4">
+    <h2 class="h4">Website</h2>
+    {% for check in checks %}
+    <div class="d-flex justify-content-between align-items-center gap-3 border-bottom py-2">
+        <div class="text-break"><i class="bi {{ 'bi-check-circle text-success' if check.ok else 'bi-exclamation-triangle text-warning' }} me-1" aria-hidden="true"></i><strong>{{ check.label }}</strong><span class="visually-hidden">{{ ' is fine' if check.ok else ' needs attention' }}</span>
+            <div class="small text-muted">{{ check.detail }}</div></div>
+        {% if not check.ok and current_user.is_admin %}<a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for(check.endpoint) }}">Fix</a>{% endif %}
+    </div>
+    {% endfor %}
+</section>
+<section class="table-card p-3 p-md-4">
+    <h2 class="h4">Listings</h2>
+    {% if rows %}
+    <p class="small text-muted">{{ rows | length }} of {{ total }} public listing{{ '' if total == 1 else 's' }} need{{ 's' if rows | length == 1 else '' }} something. Leave a detail blank if you do not know it.</p>
+    {% for vehicle, issues in rows %}
+    <div class="d-flex justify-content-between align-items-start gap-3 border-bottom py-3">
+        <div><strong>{{ vehicle.title }}</strong>
+            <ul class="small mb-0 ps-3">{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul></div>
+        <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('admin.vehicle_edit', id=vehicle.id) }}" aria-label="Edit {{ vehicle.title }}">Edit</a>
+    </div>
+    {% endfor %}
+    {% elif total %}<p class="text-muted mb-0">All {{ total }} public listings pass every check on this page.</p>
+    {% else %}<p class="text-muted mb-0">There are no public listings to check.</p>{% endif %}
+</section>
+{% endblock %}

@@ -46,7 +46,10 @@ class InventoryVINSEOTests(unittest.TestCase):
 
     def schema(self, html, schema_type):
         schemas = [json.loads(script.string) for script in html.select('script[type="application/ld+json"]')]
-        return next(schema for schema in schemas if schema.get('@type') == schema_type)
+        def types(schema):
+            value = schema.get('@type')
+            return value if isinstance(value, list) else [value]
+        return next(schema for schema in schemas if schema_type in types(schema))
 
     def test_phone_integration_features_are_inferred_in_both_directions(self):
         vehicle = self.available
@@ -168,14 +171,6 @@ class InventoryVINSEOTests(unittest.TestCase):
                 'Tech Specs', 'Details',
             ],
         )
-        self.assertEqual(
-            [button.get_text(' ', strip=True) for button in html.select('#vehicleTabs .nav-link.active')],
-            ['Details'],
-        )
-        self.assertEqual(
-            [panel.get('id') for panel in html.select('#vehicleTabsContent .tab-pane.active')],
-            ['details'],
-        )
         for panel_id, expected_text in (
             ('#exterior', '17-inch alloy wheels'),
             ('#interior', 'Heated front seats'),
@@ -202,7 +197,10 @@ class InventoryVINSEOTests(unittest.TestCase):
             item.select_one('.vehicle-basic-info-value').get_text(' ', strip=True)
             for item in html.select('.vehicle-basic-info-item')
         }
-        self.assertEqual(basic_info['Exterior'], self.available.exterior_color or 'Not provided')
+        # Details nobody entered are left out, not shown as "Not provided".
+        self.assertIsNone(self.available.exterior_color)
+        self.assertNotIn('Exterior', basic_info)
+        self.assertNotIn('Not provided', html.select_one('#main-content').get_text())
         self.assertEqual(basic_info['Mileage'], '65,000 mi')
         summary = self.client.get(
             '/api/vehicles-summary?slugs=available-accord',
@@ -278,7 +276,7 @@ class InventoryVINSEOTests(unittest.TestCase):
         db.session.commit()
         html = self.page('/inventory/sold-accord')
         self.assertIn('Sold', html.title.string)
-        self.assertIn(self.sold.vin, html.title.string)
+        self.assertIn(self.sold.vin, html.select_one('meta[name="description"]')['content'])
         self.assertNotIn('Buy this car today', html.select_one('meta[name="description"]')['content'])
         self.assertNotIn('Last listed price:', html.get_text())
         self.assertIsNone(html.select_one('.vehicle-price'))
@@ -365,7 +363,7 @@ class InventoryVINSEOTests(unittest.TestCase):
     def test_robots_advertises_configured_sitemap(self):
         response = self.client.get('/robots.txt')
         self.assertIn('Sitemap: https://dealer.example/sitemap.xml', response.get_data(as_text=True))
-        self.assertIn('Allow: /vin/', response.get_data(as_text=True))
+        self.assertNotIn('Disallow: /vin', response.get_data(as_text=True))
 
     def test_missing_vehicle_is_not_indexable(self):
         response = self.client.get('/inventory/missing')

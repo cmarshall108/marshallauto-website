@@ -10,164 +10,168 @@
 {% endblock %}
 
 {% block content %}
-<section class="bg-light-brand py-4 py-lg-5">
+{% set args = request.args %}
+{% set is_hub = request.endpoint == 'main.inventory' %}
+{% macro without(key) -%}
+{{ url_for('main.inventory') }}{% set rest = [] %}{% for k, v in args.items() if k != key and k != 'page' and v %}{% set _ = rest.append((k, v)) %}{% endfor %}{% if rest %}?{{ rest | urlencode }}{% endif %}
+{%- endmacro %}
+<section class="page-head">
     <div class="container">
-        {% if landing_h1 %}
-        <h1 class="fw-bold mb-2">{{ landing_h1 }}</h1>
-        {% else %}
-        <h1 class="fw-bold mb-2">Used Cars, Trucks &amp; SUVs for Sale in {{ business_city }}, {{ business_state }}</h1>
-        {% endif %}
-        <p class="small mb-0"><a href="{{ url_for('main.vehicle_archive') }}">Previous vehicle listings and VIN archive</a></p>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
+                {% if landing_h1 %}
                 <li class="breadcrumb-item"><a href="{{ url_for('main.inventory') }}">Inventory</a></li>
-                {% if landing_h1 %}<li class="breadcrumb-item active" aria-current="page">{{ landing_h1 }}</li>{% else %}<li class="breadcrumb-item active" aria-current="page">All Vehicles</li>{% endif %}
+                <li class="breadcrumb-item active" aria-current="page">{{ landing_h1 }}</li>
+                {% else %}
+                <li class="breadcrumb-item active" aria-current="page">Inventory</li>
+                {% endif %}
             </ol>
         </nav>
+        <h1>{{ landing_h1 or ('Used Cars, Trucks & SUVs for Sale in ' ~ business_city ~ ', ' ~ business_state) }}</h1>
+        <p>{{ landing_intro or 'Every price here is out the door. We do not add dealer, documentation, or other extra fees.' }}</p>
     </div>
 </section>
 
-{% if landing_intro %}
-<section class="py-4">
+<section class="py-4 py-lg-5">
     <div class="container">
-        <p class="lead text-muted mb-0">{{ landing_intro }}</p>
-    </div>
-</section>
-{% endif %}
-
-<section class="section-padding">
-    <div class="container">
-        <details class="border rounded p-3 mb-4 bg-light-brand">
-            <summary class="fw-bold">Find your fit</summary>
-            <p class="small text-muted mt-2">Choose what matters most and see matching vehicles. Leave any choice blank to see more options.</p>
-            <form method="get" action="{{ url_for('main.inventory') }}" class="row g-2 align-items-end">
-                <div class="col-sm-4">
-                    <label class="form-label" for="fit-body">Vehicle type</label>
-                    <select class="form-select" id="fit-body" name="body_style">
-                        <option value="">Any type</option>
-                        {% for style in body_styles %}
-                        <option value="{{ style }}" {% if request.args.get('body_style') == style %}selected{% endif %}>{{ style }}</option>
-                        {% endfor %}
-                    </select>
+        <div class="filter-bar">
+            <form class="smart-search" action="{{ url_for('main.inventory') }}" method="get" role="search" data-smart-search="{{ url_for('main.api_search_suggest') }}">
+                <div class="smart-search-field">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" value="{{ args.get('q', '') }}" aria-label="Describe the car you want" placeholder="Try “sedan under $10,000”" autocomplete="off" enterkeyhint="search" maxlength="120">
+                    <button class="btn btn-accent" type="submit">Search</button>
                 </div>
-                <div class="col-sm-3">
-                    <label class="form-label" for="fit-budget">Maximum price</label>
-                    <input class="form-control" id="fit-budget" name="max_price" type="number" min="0" step="1" inputmode="numeric" value="{{ request.args.get('max_price', '') }}" placeholder="Any price">
-                </div>
-                <div class="col-sm-3">
-                    <label class="form-label" for="fit-mileage">Maximum mileage</label>
-                    <input class="form-control" id="fit-mileage" name="max_mileage" type="number" min="0" step="1" inputmode="numeric" value="{{ request.args.get('max_mileage', '') }}" placeholder="Any mileage">
-                </div>
-                <div class="col-sm-2"><button class="btn btn-primary w-100" type="submit">See matches</button></div>
             </form>
-        </details>
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 p-3 mb-4 rounded bg-light-brand">
-            <div>
-                <strong>Have a question about a vehicle?</strong>
-                <div class="small text-muted">Call or text our cell and we'll help you find the right one.</div>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="btn btn-primary">
-                    <i class="bi bi-telephone-fill me-1"></i>Call {{ business_phone }}
-                </a>
-                <a href="sms:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="btn btn-outline-primary">
-                    <i class="bi bi-chat-dots-fill me-1"></i>Text Us
-                </a>
+            {% set filter_open = args.get('make') or args.get('body_style') or args.get('title_status') or args.get('min_price') or args.get('max_price') or args.get('max_mileage') %}
+            <button class="btn btn-outline-primary inventory-filter-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#inventoryFilters" aria-expanded="{{ 'true' if filter_open else 'false' }}" aria-controls="inventoryFilters">
+                <span>Filter and sort</span><i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div id="inventoryFilters" class="collapse{% if filter_open %} show{% endif %}">
+                <form method="get" action="{{ url_for('main.inventory') }}"{% if is_hub %} data-instant-filters{% endif %}>
+                    {% if args.get('q') %}<input type="hidden" name="q" value="{{ args.get('q') }}">{% endif %}
+                    {% if args.get('model') %}<input type="hidden" name="model" value="{{ args.get('model') }}">{% endif %}
+                    {% if args.get('condition') %}<input type="hidden" name="condition" value="{{ args.get('condition') }}">{% endif %}
+                    <div class="filter-fields">
+                        <div>
+                            <label class="form-label" for="filter-make">Make</label>
+                            <select id="filter-make" name="make" class="form-select">
+                                <option value="">Any make</option>
+                                {% for make, count in facets.makes %}<option value="{{ make }}"{% if args.get('make') == make %} selected{% endif %}>{{ make }} ({{ count }})</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="fit-body">Type</label>
+                            <select id="fit-body" name="body_style" class="form-select">
+                                <option value="">Any type</option>
+                                {% for style, count in facets.body_styles %}<option value="{{ style }}"{% if args.get('body_style') == style %} selected{% endif %}>{{ style }} ({{ count }})</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="filter-title">Title</label>
+                            <select id="filter-title" name="title_status" class="form-select">
+                                <option value="">Any title</option>
+                                {% for value, label, count in facets.title_statuses %}<option value="{{ value }}"{% if title_status == value %} selected{% endif %}>{{ label }} ({{ count }})</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="filter-min">Min price</label>
+                            <input id="filter-min" type="number" name="min_price" class="form-control" value="{{ args.get('min_price', '') }}" placeholder="Any" min="0" inputmode="numeric">
+                        </div>
+                        <div>
+                            <label class="form-label" for="fit-budget">Max price</label>
+                            <input id="fit-budget" type="number" name="max_price" class="form-control" value="{{ args.get('max_price', '') }}" placeholder="Any" min="0" inputmode="numeric">
+                        </div>
+                        <div>
+                            <label class="form-label" for="fit-mileage">Max miles</label>
+                            <input id="fit-mileage" type="number" name="max_mileage" class="form-control" value="{{ args.get('max_mileage', '') }}" placeholder="Any" min="0" inputmode="numeric">
+                        </div>
+                        <div>
+                            <label class="form-label" for="filter-sort">Sort by</label>
+                            <select id="filter-sort" name="sort" class="form-select">
+                                {% for value, label in [('newest', 'Newest'), ('price_asc', 'Price, low to high'), ('price_desc', 'Price, high to low'), ('mileage_asc', 'Fewest miles'), ('year_desc', 'Newest year'), ('year_asc', 'Oldest year')] %}
+                                <option value="{{ value }}"{% if current_sort == value %} selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div><button type="submit" class="btn btn-primary w-100">Show cars</button></div>
+                    </div>
+                </form>
             </div>
         </div>
-        <div class="row g-4">
-            <!-- Filters -->
-            <div class="col-lg-3">
-                {% set has_active_filters = request.args.get('q') or request.args.get('make') or request.args.get('body_style') or request.args.get('title_status') or request.args.get('condition') or request.args.get('min_price') or request.args.get('max_price') or request.args.get('max_mileage') or (request.args.get('sort') and request.args.get('sort') != 'newest') %}
-                <button class="btn btn-outline-primary inventory-filter-toggle"
-                        type="button"
-                        data-bs-toggle="collapse"
-                        data-bs-target="#inventoryFilters"
-                        aria-expanded="{{ 'true' if has_active_filters else 'false' }}"
-                        aria-controls="inventoryFilters">
-                    <span><i class="bi bi-funnel-fill me-2"></i>Filters{% if has_active_filters %} <span class="badge bg-primary ms-1">On</span>{% endif %}</span>
-                    <i class="bi bi-chevron-down"></i>
-                </button>
-                <div id="inventoryFilters" class="collapse d-lg-block {% if has_active_filters %}show{% endif %}">
-                    <div class="filter-sidebar">
-                        <h5 class="fw-bold mb-3 d-none d-lg-block"><i class="bi bi-funnel-fill me-2"></i>Filters</h5>
-                        <form method="GET" action="{{ url_for('main.inventory') }}">
-                            <div class="mb-3">
-                                <label class="form-label">Search</label>
-                                <input type="text" name="q" class="form-control" value="{{ request.args.get('q', '') }}" placeholder="Make, model, year..." inputmode="search" enterkeyhint="search">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Make</label>
-                                <select name="make" class="form-select">
-                                    <option value="">All Makes</option>
-                                    {% for make in makes %}
-                                    <option value="{{ make }}" {% if request.args.get('make') == make %}selected{% endif %}>{{ make }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Body Style</label>
-                                <select name="body_style" class="form-select">
-                                    <option value="">All Body Styles</option>
-                                    {% for style in body_styles %}
-                                    <option value="{{ style }}" {% if request.args.get('body_style') == style %}selected{% endif %}>{{ style }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Title Status</label>
-                                <select name="title_status" class="form-select">
-                                    <option value="">All Titles</option>
-                                    <option value="clean" {% if title_status == 'clean' %}selected{% endif %}>Clean Title</option>
-                                    <option value="rebuilt" {% if title_status == 'rebuilt' %}selected{% endif %}>Rebuilt Title</option>
-                                    <option value="salvage" {% if title_status == 'salvage' %}selected{% endif %}>Salvage Title</option>
-                                </select>
-                            </div>
-                            <div class="row g-2">
-                                <div class="col-6 col-lg-12 mb-3">
-                                    <label class="form-label">Min Price</label>
-                                    <input type="number" name="min_price" class="form-control" value="{{ request.args.get('min_price', '') }}" placeholder="e.g. 5000" min="0" inputmode="numeric">
-                                </div>
-                                <div class="col-6 col-lg-12 mb-3">
-                                    <label class="form-label">Max Price</label>
-                                    <input type="number" name="max_price" class="form-control" value="{{ request.args.get('max_price', '') }}" placeholder="e.g. 30000" min="0" inputmode="numeric">
-                                </div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Max Mileage</label>
-                                <input type="number" name="max_mileage" class="form-control" value="{{ request.args.get('max_mileage', '') }}" placeholder="e.g. 50000" min="0" inputmode="numeric">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Sort By</label>
-                                <select name="sort" class="form-select">
-                                    <option value="newest" {% if current_sort == 'newest' %}selected{% endif %}>Newest</option>
-                                    <option value="price_asc" {% if current_sort == 'price_asc' %}selected{% endif %}>Price: Low to High</option>
-                                    <option value="price_desc" {% if current_sort == 'price_desc' %}selected{% endif %}>Price: High to Low</option>
-                                    <option value="mileage_asc" {% if current_sort == 'mileage_asc' %}selected{% endif %}>Mileage: Low to High</option>
-                                    <option value="year_desc" {% if current_sort == 'year_desc' %}selected{% endif %}>Year: Newest</option>
-                                    <option value="year_asc" {% if current_sort == 'year_asc' %}selected{% endif %}>Year: Oldest</option>
-                                </select>
-                            </div>
-                            <div class="d-grid gap-2">
-                                <button type="submit" class="btn btn-primary">Apply Filters</button>
-                                <a href="{{ url_for('main.inventory') }}" class="btn btn-outline-secondary">Clear</a>
-                            </div>
-                        </form>
-                    </div>
+
+        <div id="inventory-results" tabindex="-1">
+            <div class="results-head">
+                <h2 role="status">{{ pagination.total }} {{ 'car' if pagination.total == 1 else 'cars' }}{{ ' match' ~ ('es' if pagination.total == 1 else '') if has_filters and is_hub else ' in stock' if is_hub else ' listed' }}</h2>
+                {% if is_hub and has_filters %}
+                <div class="active-filters">
+                    {% if args.get('q') %}
+                    <a class="chip" href="{{ without('q') }}" rel="nofollow">{{ search_chips | join(', ') if search_chips else args.get('q') }} <i class="bi bi-x-lg" aria-hidden="true"></i><span class="visually-hidden">Remove search</span></a>
+                    {% endif %}
+                    {% for key, prefix, kind in [('make', '', ''), ('model', '', ''), ('body_style', '', ''), ('title_status', '', 'title'), ('condition', '', 'title'), ('min_price', 'From ', 'price'), ('max_price', 'Under ', 'price'), ('max_mileage', 'Under ', 'miles')] if args.get(key) %}
+                    {% set value = args.get(key) %}
+                    <a class="chip" href="{{ without(key) }}" rel="nofollow">{{ prefix }}{% if kind == 'price' %}${{ '{:,}'.format(value | int) }}{% elif kind == 'miles' %}{{ '{:,}'.format(value | int) }} miles{% elif key == 'title_status' %}{{ value | title }} title{% elif kind == 'title' %}{{ value | title }}{% else %}{{ value }}{% endif %} <i class="bi bi-x-lg" aria-hidden="true"></i><span class="visually-hidden">Remove filter</span></a>
+                    {% endfor %}
+                    <a class="chip" href="{{ url_for('main.inventory') }}">Clear all</a>
                 </div>
+                {% endif %}
             </div>
 
-            <!-- Results -->
-            <div class="col-lg-9">
-                <div class="d-flex justify-content-between align-items-center mb-3 mb-lg-4">
-                    <p class="mb-0 text-muted">Showing {{ pagination.items | length }} of {{ pagination.total }} vehicles</p>
-                </div>
+            {% if pagination.pages > 1 %}<p class="text-muted">Showing {{ pagination.items | length }} of {{ pagination.total }} vehicles</p>{% endif %}
+            {% if pagination.items %}
+            <div class="inventory-grid">
+                {% for vehicle in pagination.items %}
+                {% with card_eager=loop.index <= 3, card_compare=true %}
+                {% include "_vehicle_card.html" %}
+                {% endwith %}
+                {% endfor %}
+            </div>
+                <!-- Pagination (URLs built in Python — Jinja cannot unpack **kwargs) -->
+                {% if pagination.pages > 1 %}
+                <nav class="mt-5" aria-label="Inventory pagination">
+                    <ul class="pagination justify-content-center">
+                        {% if pagination.has_prev %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ page_url(pagination.prev_num) }}">Previous</a>
+                        </li>
+                        {% endif %}
+                        {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+                            {% if page_num %}
+                                {% if page_num == pagination.page %}
+                                <li class="page-item active"><span class="page-link">{{ page_num }}</span></li>
+                                {% else %}
+                                <li class="page-item"><a class="page-link" href="{{ page_url(page_num) }}">{{ page_num }}</a></li>
+                                {% endif %}
+                            {% else %}
+                            <li class="page-item disabled"><span class="page-link">...</span></li>
+                            {% endif %}
+                        {% endfor %}
+                        {% if pagination.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ page_url(pagination.next_num) }}">Next</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
+            {% else %}
+            <div class="no-results">
+                <h3>No vehicles match that right now</h3>
+                <p>Our lot changes often. Remove a filter, or tell us what you want and we will email you when one is listed.</p>
+                <a href="{{ url_for('main.inventory') }}" class="btn btn-primary">View All Inventory</a>
+            </div>
+            {% if closest_matches %}
+            <h3 class="mb-3">Closest to what you asked for</h3>
+            <div class="inventory-grid">
+                {% for vehicle in closest_matches %}{% include "_vehicle_card.html" %}{% endfor %}
+            </div>
+            {% endif %}
+            {% endif %}
 
                 {% if search_alert_form %}
-                <details id="inventory-search-alert" class="inventory-search-alert card border-0 shadow-sm mb-4">
-                    <summary class="h6 fw-bold m-3">Notify me about new matches</summary>
-                    <div class="card-body">
+                <details id="inventory-search-alert" class="inventory-search-alert mt-4">
+                    <summary class="fw-bold py-3">Notify me about new matches</summary>
+                    <div class="pb-3">
                         <p class="small text-muted mb-0">
                             {% if has_filters %}
                             We will email you when a vehicle matching your current filters is listed.
@@ -207,176 +211,10 @@
                 </details>
                 {% endif %}
 
-                {% if pagination.items %}
-                <div class="inventory-grid" itemscope itemtype="https://schema.org/ItemList">
-                    <meta itemprop="name" content="Used Vehicles for Sale at {{ business_name }}">
-                    {% for vehicle in pagination.items %}
-                    <div class="vehicle-card" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                        <meta itemprop="position" content="{{ loop.index }}">
-                        <meta itemprop="url" content="{{ site_url }}{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}">
-                        <button type="button" class="favorite-btn js-favorite-btn" data-slug="{{ vehicle.slug }}" aria-label="Save {{ vehicle.title }} to favorites"><i class="bi bi-heart"></i></button>
-                        <label class="compare-chip" title="Add to compare">
-                            <input type="checkbox" class="js-compare-checkbox" data-slug="{{ vehicle.slug }}"> <span>Compare</span>
-                        </label>
-                        <a href="{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}" class="text-decoration-none text-dark" itemprop="item" itemscope itemtype="https://schema.org/Car">
-                            <div class="card-img-wrapper">
-                                {% set img = vehicle.primary_image() %}
-                                <img src="{{ vehicle.primary_image_url() }}"
-                                     {% if img and img.srcset %}srcset="{{ img.srcset }}" sizes="(max-width: 575px) 100vw, (max-width: 991px) 50vw, 350px"{% endif %}
-                                     class="card-img-top"
-                                     alt="{{ vehicle.image_alt() }}"
-                                     width="{{ img.width if img and img.width else 600 }}"
-                                     height="{{ img.height if img and img.height else 400 }}"
-                                     loading="{{ 'eager' if loop.first else 'lazy' }}"
-                                     {% if loop.first %}fetchpriority="high"{% endif %}
-                                     decoding="async"
-                                     itemprop="image">
-                                <span class="badge-condition">{{ vehicle.condition | title }}</span>
-                                <div class="vehicle-card-badges">
-                                    {% if vehicle.is_low_mileage %}
-                                    <span class="badge-low-miles" title="Low mileage — {{ format_mileage(vehicle.mileage) }}">
-                                        <span class="badge-low-miles-label">Low Mileage</span>
-                                        <span class="badge-low-miles-value">{{ vehicle.mileage | format_mileage_badge }}</span>
-                                    </span>
-                                    {% endif %}
-                                    <div class="vehicle-card-meta-badges">
-                                        {% if not vehicle.title_status or vehicle.title_status == 'clean' %}
-                                        <span class="badge badge-title-status bg-success">Clean Title</span>
-                                        {% elif vehicle.title_status == 'rebuilt' %}
-                                        <span class="badge badge-title-status bg-warning text-dark">Rebuilt Title</span>
-                                        {% elif vehicle.title_status == 'salvage' %}
-                                        <span class="badge badge-title-status bg-danger">Salvage Title</span>
-                                        {% endif %}
-                                        {% if vehicle.nhtsa_overall_stars %}
-                                        <span class="badge badge-title-status badge-nhtsa-safety" title="NHTSA overall safety rating {{ vehicle.nhtsa_overall_stars }} out of 5">
-                                            <span class="nhtsa-badge-stars" aria-hidden="true">
-                                                {% for i in range(1, 6) %}
-                                                <i class="bi bi-star{{ '-fill' if i <= vehicle.nhtsa_overall_stars else '' }}"></i>
-                                                {% endfor %}
-                                            </span>
-                                            <span class="nhtsa-badge-label">NHTSA {{ vehicle.nhtsa_overall_stars }}/5</span>
-                                        </span>
-                                        {% endif %}
-                                        {% for feature in vehicle.entertainment_feature_list %}
-                                            {% if 'apple carplay' in feature | lower %}
-                                        <span class="badge badge-title-status bg-info text-dark">Apple CarPlay</span>
-                                            {% elif 'android auto' in feature | lower %}
-                                        <span class="badge badge-title-status bg-info text-dark">Android Auto</span>
-                                            {% endif %}
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="card-body p-4">
-                                <h5 class="card-title" itemprop="name">{{ vehicle.title }}</h5>
-                                <p class="quick-specs mb-2">
-                                    <i class="bi bi-speedometer2 me-1"></i> <span itemprop="mileageFromOdometer">{{ format_mileage(vehicle.mileage) }}</span>
-                                    {% if vehicle.drivetrain %}<span class="mx-1">|</span><span itemprop="driveWheelConfiguration">{{ vehicle.drivetrain }}</span>{% endif %}
-                                    {% if vehicle.fuel_type %}<span class="mx-1">|</span><span itemprop="fuelType">{{ vehicle.fuel_type }}</span>{% endif %}
-                                    {% if vehicle.nhtsa_overall_stars %}<span class="mx-1">|</span><span class="nhtsa-inline-rating" title="NHTSA overall rating"><i class="bi bi-shield-check me-1"></i>{{ vehicle.nhtsa_overall_stars }}/5 safety</span>{% endif %}
-                                </p>
-                                {% set schema = true %}
-                                {% include "_price_display.html" %}
-                            </div>
-                        </a>
-                        <p class="px-4 pb-3 mb-0 small text-muted">Interested in this vehicle? <a href="{{ url_for('main.financing', vehicle_id=vehicle.id) }}">Apply securely online</a>. Approval and terms are determined by the lender.</p>
-                    </div>
-                    {% endfor %}
-                </div>
-
-                <!-- Pagination (URLs built in Python — Jinja cannot unpack **kwargs) -->
-                {% if pagination.pages > 1 %}
-                <nav class="mt-5" aria-label="Inventory pagination">
-                    <ul class="pagination justify-content-center">
-                        {% if pagination.has_prev %}
-                        <li class="page-item">
-                            <a class="page-link" href="{{ page_url(pagination.prev_num) }}">Previous</a>
-                        </li>
-                        {% endif %}
-                        {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
-                            {% if page_num %}
-                                {% if page_num == pagination.page %}
-                                <li class="page-item active"><span class="page-link">{{ page_num }}</span></li>
-                                {% else %}
-                                <li class="page-item"><a class="page-link" href="{{ page_url(page_num) }}">{{ page_num }}</a></li>
-                                {% endif %}
-                            {% else %}
-                            <li class="page-item disabled"><span class="page-link">...</span></li>
-                            {% endif %}
-                        {% endfor %}
-                        {% if pagination.has_next %}
-                        <li class="page-item">
-                            <a class="page-link" href="{{ page_url(pagination.next_num) }}">Next</a>
-                        </li>
-                        {% endif %}
-                    </ul>
-                </nav>
-                {% endif %}
-                {% else %}
-                <div class="text-center py-5">
-                    <i class="bi bi-car-front fs-1 text-muted"></i>
-                    <h4 class="mt-3">No vehicles found</h4>
-                    <p class="text-muted">Try adjusting your filters or search criteria.</p>
-                    <a href="{{ url_for('main.inventory') }}" class="btn btn-primary">View All Inventory</a>
-                </div>
-                {% endif %}
-            </div>
         </div>
+        <p class="mt-4 mb-0">Not sure which one fits? Call or text <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">{{ business_phone }}</a> and we will talk it through.{% if not recently_sold %} You can also look through <a href="{{ url_for('main.vehicle_archive') }}">previous listings and VIN records</a>.{% endif %}</p>
     </div>
 </section>
-
-{% if recently_sold %}
-<section class="section-padding border-top" id="recently-sold" aria-labelledby="recently-sold-heading">
-    <div class="container">
-        <h2 class="h4 fw-bold mb-1" id="recently-sold-heading">Recently Sold</h2>
-        <p class="text-muted mb-4">Vehicles we sold in the last six months. These are no longer available, but they show the kind of inventory we stock. Call us if you want something similar.</p>
-        <div class="row g-3">
-            {% for vehicle in recently_sold %}
-            {% set img = vehicle.primary_image() %}
-            <div class="col-6 col-md-4 col-lg-3">
-                <a href="{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}" class="text-decoration-none text-dark d-block h-100 border rounded-3 overflow-hidden bg-white">
-                    <div class="position-relative">
-                        <img src="{{ vehicle.primary_image_url() }}" class="w-100" style="aspect-ratio: 3 / 2; object-fit: cover; filter: grayscale(0.6);" alt="{{ vehicle.image_alt() }}" width="{{ img.width if img and img.width else 600 }}" height="{{ img.height if img and img.height else 400 }}" loading="lazy" decoding="async">
-                        <span class="badge bg-secondary position-absolute top-0 start-0 m-2">Sold</span>
-                    </div>
-                    <div class="p-3">
-                        <h3 class="h6 fw-bold mb-1">{{ vehicle.title }}</h3>
-                        <p class="small text-muted mb-0">{{ vehicle.mileage | format_mileage }}{% if vehicle.sold_at %} &middot; Sold {{ (vehicle.sold_at | to_dealership_time).strftime('%B %Y') }}{% endif %}</p>
-                    </div>
-                </a>
-            </div>
-            {% endfor %}
-        </div>
-        <p class="small mt-3 mb-0"><a href="{{ url_for('main.vehicle_archive') }}">View all previous listings and VIN records</a></p>
-    </div>
-</section>
-{% endif %}
-
-{% if inventory_links %}
-<section class="section-padding border-top">
-    <div class="container">
-        <h2 class="h4 fw-bold mb-3">Browse More Inventory</h2>
-        <ul class="list-unstyled d-flex flex-wrap gap-3 mb-0">
-            {% for link in inventory_links %}
-            <li><a href="{{ link.url }}">{{ link.label }}</a></li>
-            {% endfor %}
-        </ul>
-    </div>
-</section>
-{% endif %}
-
-{% if model_inventory_links %}
-<section class="section-padding border-top">
-    <div class="container">
-        <h2 class="h4 fw-bold mb-3">Shop Current Inventory by Model</h2>
-        <ul class="list-unstyled d-flex flex-wrap gap-3 mb-0">
-            {% for link in model_inventory_links %}
-            <li><a href="{{ link.url }}">{{ link.label }}</a></li>
-            {% endfor %}
-        </ul>
-    </div>
-</section>
-{% endif %}
 
 {% if landing_area %}
 <section class="section-padding bg-light-brand">
@@ -386,7 +224,7 @@
                 <h2 class="fw-bold">Plan your visit from {{ landing_area[0] }}</h2>
                 <p>Our dealership is at {{ business_address }}, {{ business_city }}, {{ business_state }} {{ business_zip }}{% if landing_area[0] != business_city %}, not in {{ landing_area[0] }}{% endif %}. The vehicles above are our current listings at this location.</p>
                 <p>Before traveling, <a href="{{ url_for('main.contact') }}">contact us</a> with the stock number or VIN to confirm availability and arrange a test drive. Ask about title status, available CarFax reports, service records, and any condition notes for the vehicle you want to see.</p>
-                <a class="btn btn-primary" href="https://www.google.com/maps/dir/?api=1&amp;origin={{ (landing_area[0] ~ ', ' ~ landing_area[1]) | urlencode }}&amp;destination={{ (business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode }}" target="_blank" rel="noopener">Directions from {{ landing_area[0] }}</a>
+                <a class="btn btn-accent" href="https://www.google.com/maps/dir/?api=1&amp;origin={{ (landing_area[0] ~ ', ' ~ landing_area[1]) | urlencode }}&amp;destination={{ (business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode }}" target="_blank" rel="noopener">Directions from {{ landing_area[0] }}</a>
                 <a class="btn btn-outline-primary" href="{{ url_for('main.financing') }}">Ask about financing</a>
             </div>
             <div class="col-lg-5">
@@ -403,16 +241,49 @@
 </section>
 {% endif %}
 
+{% if recently_sold %}
+<section class="section-padding bg-light-brand" id="recently-sold" aria-labelledby="recently-sold-heading">
+    <div class="container">
+        <div class="section-head">
+            <div><h2 id="recently-sold-heading">Recently Sold</h2><p class="section-subtitle">Gone, but a good picture of what we stock. Call us if you want something similar.</p></div>
+        </div>
+        <div class="sold-strip" tabindex="0" role="group" aria-label="Recently sold vehicles">
+            {% for vehicle in recently_sold %}
+            {% set img = vehicle.primary_image() %}
+            <a href="{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}" class="plain-link">
+                <img src="{{ vehicle.primary_image_url() }}"{% if img and img.srcset %} srcset="{{ img.srcset }}" sizes="240px"{% endif %} alt="{{ vehicle.image_alt() }}" width="{{ img.width if img and img.width else 600 }}" height="{{ img.height if img and img.height else 400 }}" loading="lazy" decoding="async">
+                <span class="badge bg-secondary">Sold</span>
+                <h3>{{ vehicle.title }}</h3>
+                <p>{{ vehicle.mileage | format_mileage }}{% if vehicle.sold_at %}, sold {{ (vehicle.sold_at | to_dealership_time).strftime('%B %Y') }}{% endif %}</p>
+            </a>
+            {% endfor %}
+        </div>
+        <p class="mt-3 mb-0"><a href="{{ url_for('main.vehicle_archive') }}">View all previous listings and VIN records</a></p>
+    </div>
+</section>
+{% endif %}
+
 {% include "_recently_viewed.html" %}
 
-{% include "_buyer_guides.html" %}
+{% if inventory_links or model_inventory_links %}
+<section class="section-padding">
+    <div class="container split">
+        {% for heading, links in [('Browse More Inventory', inventory_links), ('Shop Current Inventory by Model', model_inventory_links)] if links %}
+        <div>
+            <h2 class="h3 mb-3">{{ heading }}</h2>
+            <ul class="link-columns">{% for link in links %}<li><a href="{{ link.url }}">{{ link.label }}</a></li>{% endfor %}</ul>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
 
 {% if landing_faqs %}
 <section class="section-padding bg-light-brand">
     <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-lg-8">
-                <h2 class="fw-bold mb-4 text-center">Frequently Asked Questions</h2>
+        <div class="row">
+            <div class="col-lg-9">
+                <h2 class="section-title mb-3">Frequently Asked Questions</h2>
                 <div class="accordion" id="landingFaqAccordion">
                     {% for question, answer in landing_faqs %}
                     <div class="accordion-item">
@@ -428,7 +299,7 @@
                              class="accordion-collapse collapse {% if loop.first %}show{% endif %}"
                              aria-labelledby="landing-faq-h-{{ loop.index }}"
                              data-bs-parent="#landingFaqAccordion">
-                            <div class="accordion-body text-muted">{{ answer }}</div>
+                            <div class="accordion-body">{{ answer }}</div>
                         </div>
                     </div>
                     {% endfor %}
@@ -438,4 +309,6 @@
     </div>
 </section>
 {% endif %}
+
+{% include "_buyer_guides.html" %}
 {% endblock %}

@@ -1,4 +1,6 @@
+import math
 import os
+import re
 from uuid import uuid4
 from urllib.parse import urlsplit
 
@@ -7,7 +9,7 @@ from flask import (
     Blueprint, after_this_request, current_app, flash, jsonify, make_response, redirect,
     render_template, request, send_from_directory, url_for as flask_url_for, abort
 )
-from sqlalchemy import case, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
@@ -26,6 +28,7 @@ from app.financing import (
 )
 from app.buyer_guides import published_buyer_guides
 from app.platform import cached_public_response
+from app.smart_search import literal_search, parse_search
 from app.spam_filter import check_lead_spam_for_request
 from app.vehicle_sheet import vehicle_details_print_context
 from app.vin_decode import (
@@ -33,7 +36,8 @@ from app.vin_decode import (
     safety_ratings_from_vehicle,
 )
 from app.utils import (
-    aggregate_rating_data, business_hours, client_ip, dealership_now, format_email_address,
+    LOW_MILEAGE_THRESHOLD, OLDER_VEHICLE_AGE_YEARS, OLDER_VEHICLE_LOW_MILEAGE_THRESHOLD,
+    aggregate_rating_data, business_hours, client_ip, dealership_open_status, dealership_now, format_email_address,
     format_mileage, format_mileage_badge, format_price,
     format_phone_number, notify_new_lead, parse_optional_int, rate_limit_exceeded, sanitize_gsc_tag,
     slugify,
@@ -114,44 +118,41 @@ def _available_body_styles():
     ]
 
 
-def _get_price_tier(price):
-    """Categorize vehicle by price for SEO keyword targeting."""
-    if price < 10000:
-        return {
-            "tier": "Cheap",
-            "keywords": ["cheap", "affordable", "budget", "great deal"],
-            "display": "Cheap"
-        }
-    elif price < 15000:
-        return {
-            "tier": "Affordable",
-            "keywords": ["affordable", "budget-friendly", "under $15k", "great deal"],
-            "display": "Affordable"
-        }
-    elif price < 30000:
-        return {
-            "tier": "Mid-range",
-            "keywords": ["mid-range", "value", "reliable", "popular"],
-            "display": "Mid-range"
-        }
-    else:
-        return {
-            "tier": "Premium",
-            "keywords": ["luxury", "premium", "high-end", "sophisticated"],
-            "display": "Premium"
-        }
+def _brand():
+    """Business name without the legal suffix, for length-limited search titles."""
+    return re.sub(r',?\s+(?:LLC|Inc\.?)$', '', current_app.config['BUSINESS_NAME'])
 
 
-def _get_condition_keywords(vehicle):
-    """Extract condition-based SEO keywords."""
-    keywords = []
-    if vehicle.condition == 'certified':
-        keywords.extend(["certified pre-owned", "CPO", "inspected"])
-    if vehicle.title_status == 'rebuilt':
-        keywords.extend(["rebuilt title", "discounted", "salvage title"])
-    elif vehicle.title_status == 'clean':
-        keywords.extend(["clean title"])
-    return keywords
+def _search_title(text, *suffixes, limit=62):
+    """Longest "text | suffix" that fits a search result; the text itself always stays."""
+    for suffix in suffixes or (_brand(),):
+        candidate = f'{text} | {suffix}'
+        if len(candidate) <= limit:
+            return candidate
+    return text
+
+
+def _snippet(text, limit=160):
+    text = ' '.join(str(text or '').split())
+    if len(text) <= limit:
+        return text
+    return text[:limit - 1].rsplit(' ', 1)[0].rstrip(' ,;:.') + '\u2026'
+
+
+def _vehicle_title_parts(vehicle):
+    """Title facts for a listing, dropping the least useful ones first when too long."""
+    city = current_app.config['BUSINESS_CITY']
+    state = current_app.config['BUSINESS_STATE']
+    facts = f'{vehicle.title}, {format_mileage(vehicle.mileage)}, {format_price(vehicle.display_price)}'
+    for text, suffix in (
+        (facts, f'{_brand()} {city} {state}'),
+        (facts, _brand()),
+        (f'{vehicle.title}, {format_price(vehicle.display_price)}', _brand()),
+    ):
+        candidate = f'{text} | {suffix}'
+        if len(candidate) <= 65:
+            return candidate
+    return f'{vehicle.title}, {format_price(vehicle.display_price)}'
 
 
 RECENTLY_SOLD_DAYS = 183
@@ -241,10 +242,122 @@ def _available_model_landings():
     return [landing for landing in landings if landing['slug'] not in duplicate_slugs]
 
 
+_EQUIPMENT_COLUMNS = (
+    Vehicle.features, Vehicle.exterior_features, Vehicle.interior_features,
+    Vehicle.entertainment_features, Vehicle.mechanical_features, Vehicle.safety_features,
+)
+
+
+def _interpret_search(search):
+    """Parse a search box query against what is actually in stock, or None."""
+    text = ' '.join((search or '').split())
+    if not text:
+        return None
+    public = Vehicle.query.filter_by(status='available', is_coming_soon=False)
+    if public.filter(or_(
+        func.lower(Vehicle.stock_number) == text.lower(),
+        func.lower(Vehicle.vin) == text.lower(),
+    )).first():
+        return literal_search(text)
+    rows = public.with_entities(
+        Vehicle.make, Vehicle.model, Vehicle.body_style, Vehicle.exterior_color,
+    ).distinct().all()
+    return parse_search(
+        text,
+        makes=sorted({row[0] for row in rows if row[0]}),
+        models=sorted({row[1] for row in rows if row[1]}),
+        body_styles=sorted({row[2] for row in rows if row[2]}),
+        colors=sorted({row[3] for row in rows if row[3]}),
+    )
+
+
+def _contains_any(columns, fragments):
+    return or_(*(
+        column.icontains(fragment, autoescape=True)
+        for column in columns for fragment in fragments
+    ))
+
+
+def _color_fragments(color):
+    return tuple({color, color.replace('grey', 'gray'), color.replace('gray', 'grey')})
+
+
+def _apply_parsed_search(query, parsed, explicit):
+    """Add interpreted filters. ``explicit`` names URL filters, which always win."""
+    if parsed.make and 'make' not in explicit:
+        query = query.filter(func.lower(Vehicle.make) == parsed.make.lower())
+    if parsed.model and 'model' not in explicit:
+        query = query.filter(func.lower(Vehicle.model) == parsed.model.lower())
+    if parsed.body_style and 'body_style' not in explicit:
+        query = query.filter(_contains_any((Vehicle.body_style,), parsed.body_patterns))
+    if parsed.title_status and 'title_status' not in explicit:
+        query = query.filter(Vehicle.title_status == parsed.title_status)
+    if parsed.condition and 'condition' not in explicit:
+        query = query.filter(Vehicle.condition == parsed.condition)
+    if parsed.min_price is not None and 'min_price' not in explicit:
+        query = query.filter(Vehicle.display_price >= parsed.min_price)
+    if parsed.max_price is not None and 'max_price' not in explicit:
+        query = query.filter(Vehicle.display_price <= parsed.max_price)
+    if parsed.min_mileage is not None:
+        query = query.filter(Vehicle.mileage >= parsed.min_mileage)
+    if parsed.max_mileage is not None and 'max_mileage' not in explicit:
+        query = query.filter(Vehicle.mileage <= parsed.max_mileage)
+    if parsed.low_mileage:
+        # Same rule as the Low Mileage badge (utils.is_low_mileage).
+        older_than = dealership_now().year - OLDER_VEHICLE_AGE_YEARS
+        query = query.filter(or_(
+            Vehicle.mileage < LOW_MILEAGE_THRESHOLD,
+            and_(Vehicle.year < older_than, Vehicle.mileage < OLDER_VEHICLE_LOW_MILEAGE_THRESHOLD),
+        ))
+    if parsed.year:
+        query = query.filter(Vehicle.year == parsed.year)
+    if parsed.year_min:
+        query = query.filter(Vehicle.year >= parsed.year_min)
+    if parsed.year_max:
+        query = query.filter(Vehicle.year <= parsed.year_max)
+    if parsed.drivetrain:
+        query = query.filter(_contains_any((Vehicle.drivetrain,), parsed.drivetrain_patterns))
+    if parsed.fuel_type:
+        query = query.filter(_contains_any((Vehicle.fuel_type,), parsed.fuel_patterns))
+        if parsed.fuel_type == 'Gasoline':
+            query = query.filter(~Vehicle.fuel_type.icontains('hybrid'))
+    if parsed.transmission == 'Manual':
+        query = query.filter(
+            Vehicle.transmission.icontains('manual'), ~Vehicle.transmission.icontains('auto'),
+        )
+    elif parsed.transmission == 'Automatic':
+        query = query.filter(_contains_any((Vehicle.transmission,), ('automatic', 'cvt', 'dual-clutch')))
+    if parsed.color:
+        query = query.filter(_contains_any((Vehicle.exterior_color,), _color_fragments(parsed.color)))
+    if parsed.interior_color:
+        query = query.filter(
+            _contains_any((Vehicle.interior_color,), _color_fragments(parsed.interior_color)))
+    if parsed.doors:
+        query = query.filter(Vehicle.doors == parsed.doors)
+    if parsed.seats:
+        query = query.filter(Vehicle.passenger_capacity >= parsed.seats)
+    for fragments in parsed.feature_patterns:
+        query = query.filter(_contains_any(_EQUIPMENT_COLUMNS, fragments))
+    for term in parsed.terms:
+        query = query.filter(_contains_any((
+            Vehicle.make, Vehicle.model, Vehicle.trim, Vehicle.year.cast(db.String),
+            Vehicle.stock_number, Vehicle.vin, Vehicle.exterior_color, Vehicle.body_style,
+            *_EQUIPMENT_COLUMNS,
+        ), (term,)))
+    return query
+
+
 def _build_inventory_query(make=None, model=None, body_style=None, title_status=None,
                            min_price=None, max_price=None, max_mileage=None, search=None,
-                           sort='newest', condition=None):
+                           sort='newest', condition=None, parsed=None):
     query = _vehicle_list_query()
+    explicit = {
+        name for name, value in (
+            ('make', make), ('model', model), ('body_style', body_style),
+            ('title_status', title_status), ('condition', condition), ('min_price', min_price),
+            ('max_price', max_price), ('max_mileage', max_mileage),
+        ) if value not in (None, '')
+    }
     if make:
         query = query.filter(Vehicle.make == make)
     if model:
@@ -262,16 +375,9 @@ def _build_inventory_query(make=None, model=None, body_style=None, title_status=
         query = query.filter(Vehicle.display_price <= max_price)
     if max_mileage is not None:
         query = query.filter(Vehicle.mileage <= max_mileage)
-    if search:
-        like = f'%{search.strip()}%'
-        query = query.filter(or_(
-            Vehicle.make.ilike(like),
-            Vehicle.model.ilike(like),
-            Vehicle.trim.ilike(like),
-            Vehicle.year.cast(db.String).ilike(like),
-            Vehicle.stock_number.ilike(like),
-            Vehicle.exterior_color.ilike(like),
-        ))
+    parsed = parsed or _interpret_search(search)
+    if parsed:
+        query = _apply_parsed_search(query, parsed, explicit)
 
     sort_map = {
         'newest': Vehicle.created_at.desc(),
@@ -284,6 +390,76 @@ def _build_inventory_query(make=None, model=None, body_style=None, title_status=
     }
     order = sort_map.get(sort or 'newest', Vehicle.created_at.desc())
     return query.order_by(order)
+
+
+def _closest_matches(parsed, make=None, model=None, body_style=None, min_price=None,
+                     max_price=None, max_mileage=None, limit=3):
+    """Real in-stock vehicles nearest to a search that matched nothing."""
+    make = make or parsed.make
+    model = model or parsed.model
+    fragments = (body_style.lower(),) if body_style else parsed.body_patterns
+    min_price = min_price if min_price is not None else parsed.min_price
+    max_price = max_price if max_price is not None else parsed.max_price
+    max_mileage = max_mileage if max_mileage is not None else parsed.max_mileage
+
+    def distance(vehicle):
+        score = 0.0
+        price = float(vehicle.display_price)
+        if make and vehicle.make.lower() != make.lower():
+            score += 1
+        if model and vehicle.model.lower() != model.lower():
+            score += 0.5
+        if fragments and not any(f in (vehicle.body_style or '').lower() for f in fragments):
+            score += 1
+        if max_price and price > max_price:
+            score += min((price - max_price) / max_price, 3)
+        if min_price and price < min_price:
+            score += min((min_price - price) / min_price, 3)
+        if max_mileage and vehicle.mileage > max_mileage:
+            score += min((vehicle.mileage - max_mileage) / max_mileage, 1)
+        return score
+
+    vehicles = _vehicle_list_query().order_by(Vehicle.created_at.desc()).all()
+    return sorted(vehicles, key=distance)[:limit]
+
+
+_TITLE_STATUS_LABELS = (
+    ('clean', 'Clean title'), ('rebuilt', 'Rebuilt title'), ('salvage', 'Salvage title'),
+)
+
+
+def _inventory_facets():
+    """Counts and ranges over the public stock, for filter controls."""
+    def counts(column):
+        return [
+            (value, count) for value, count in
+            db.session.query(column, func.count(Vehicle.id))
+            .filter(Vehicle.status == 'available', Vehicle.is_coming_soon.is_(False))
+            .group_by(column).order_by(column).all()
+            if value
+        ]
+
+    low, high, mileage, total = (
+        db.session.query(
+            func.min(Vehicle.display_price), func.max(Vehicle.display_price),
+            func.max(Vehicle.mileage), func.count(Vehicle.id),
+        )
+        .filter(Vehicle.status == 'available', Vehicle.is_coming_soon.is_(False))
+        .one()
+    )
+    by_title = dict(counts(Vehicle.title_status))
+    return {
+        'makes': counts(Vehicle.make),
+        'body_styles': counts(Vehicle.body_style),
+        'title_statuses': [
+            (value, label, by_title[value])
+            for value, label in _TITLE_STATUS_LABELS if by_title.get(value)
+        ],
+        'price_min': int(low) if low is not None else None,
+        'price_max': math.ceil(high) if high is not None else None,
+        'mileage_max': mileage,
+        'total': total,
+    }
 
 
 def _pagination_url(page_num, endpoint=None, **extra):
@@ -305,9 +481,10 @@ def _render_inventory(page, make=None, model=None, body_style=None, title_status
     """Shared inventory rendering helper."""
     if landing_canonical:
         landing_canonical = current_app.config['SITE_URL'].rstrip('/') + urlsplit(landing_canonical).path
+    parsed = _interpret_search(search)
     query = _build_inventory_query(
         make, model, body_style, title_status,
-        min_price, max_price, max_mileage, search, sort=sort, condition=condition,
+        min_price, max_price, max_mileage, sort=sort, condition=condition, parsed=parsed,
     )
     if page < 1:
         abort(404)
@@ -321,14 +498,16 @@ def _render_inventory(page, make=None, model=None, body_style=None, title_status
         make, model, body_style, title_status, condition, min_price, max_price, max_mileage, search,
     ))
 
-    link_city = (request.view_args or {}).get('city') or current_app.config['BUSINESS_CITY'].lower().replace(' ', '-')
-    link_state = (request.view_args or {}).get('state') or current_app.config['BUSINESS_STATE'].lower()
-    area = _service_area_map().get(f'{link_city}-{link_state}')
+    home_city = current_app.config['BUSINESS_CITY'].lower().replace(' ', '-')
+    home_state = current_app.config['BUSINESS_STATE'].lower()
+    link_city = (request.view_args or {}).get('city') or home_city
+    link_state = (request.view_args or {}).get('state') or home_state
+    area = _service_area_map().get(f'{link_city}-{link_state}'.lower())
     inventory_links = _inventory_landing_links(
-        *area, makes, body_styles,
+        makes, body_styles,
         _vehicle_list_query().filter_by(title_status='rebuilt').first() is not None,
-    ) if area else []
-    if area and request.endpoint == 'main.inventory' and not has_filters:
+    )
+    if request.endpoint == 'main.inventory' and not has_filters:
         min_price_available, max_price_available, certified_count = (
             db.session.query(
                 db.func.min(Vehicle.display_price),
@@ -342,18 +521,18 @@ def _render_inventory(page, make=None, model=None, body_style=None, title_status
             inventory_links.append({
                 'label': 'Used Cars Under $15,000',
                 'url': url_for('main.inventory_cheap_by_city', max_price=15000,
-                               city=link_city, state=link_state),
+                               city=home_city, state=home_state),
             })
         if max_price_available is not None and max_price_available >= 30000:
             inventory_links.append({
                 'label': 'Used Cars $30,000 and Up',
                 'url': url_for('main.inventory_luxury_by_city', min_price=30000,
-                               city=link_city, state=link_state),
+                               city=home_city, state=home_state),
             })
         if certified_count:
             inventory_links.append({
                 'label': 'Certified Pre-Owned Vehicles',
-                'url': url_for('main.inventory_certified_by_city', city=link_city, state=link_state),
+                'url': url_for('main.inventory_certified_by_city', city=home_city, state=home_state),
             })
     model_inventory_links = [
         {
@@ -376,22 +555,26 @@ def _render_inventory(page, make=None, model=None, body_style=None, title_status
     if landing_meta_title:
         meta_title = landing_meta_title
     elif make and title_status == 'rebuilt':
-        meta_title = f"Rebuilt Title {make} for Sale in {city}, {state} | {biz}"
+        meta_title = _search_title(f"Rebuilt Title {make} for Sale in {city}, {state}")
     elif make:
-        meta_title = f"Used {make} for Sale in {city}, {state} | {biz}"
+        meta_title = _search_title(f"Used {make} for Sale in {city}, {state}")
     elif title_status == 'rebuilt':
-        meta_title = f"Rebuilt Title Cars for Sale in {city}, {state} | {biz}"
+        meta_title = _search_title(f"Rebuilt Title Cars for Sale in {city}, {state}")
     elif body_style:
-        meta_title = f"Used {body_style}s for Sale in {city}, {state} | {biz}"
+        meta_title = _search_title(f"Used {_plural_style(body_style)} for Sale in {city}, {state}")
     else:
         meta_title = f"Used Cars for Sale in {city}, {state} | {biz}"
 
     if landing_meta_description:
         meta_description = landing_meta_description
     else:
-        meta_description = (
-            f"Browse {pagination.total}+ quality used cars, trucks, and SUVs for sale at {biz} "
-            f"in {city}. Financing is available through Lendmark Financial Services. Visit us to apply for a vehicle you are interested in. Eligibility and terms vary."
+        listed = (
+            f"{pagination.total} used vehicle{'s' if pagination.total != 1 else ''} for sale"
+            if pagination.total else "Used cars, trucks, and SUVs"
+        )
+        meta_description = _snippet(
+            f"{listed} at {_brand()} in {city}, {state}. "
+            f"Compare photos, mileage, title status, and advertised out-the-door prices."
         )
 
     if landing_breadcrumb:
@@ -435,14 +618,32 @@ def _render_inventory(page, make=None, model=None, body_style=None, title_status
         'has_filters': bool(has_filters),
     }
 
+    closest_matches = []
+    if parsed and not pagination.total:
+        closest_matches = _closest_matches(
+            parsed, make=make, model=model, body_style=body_style,
+            min_price=min_price, max_price=max_price, max_mileage=max_mileage,
+        )
+
+    # Alerts store structured filters, so hand over what the search box understood.
+    # Anything alerts cannot represent keeps the shopper's own words.
+    alert_query = search or ''
+    if parsed and not (
+        parsed.terms or parsed.features or parsed.color or parsed.interior_color
+        or parsed.drivetrain or parsed.fuel_type or parsed.transmission or parsed.low_mileage
+        or parsed.year or parsed.year_min or parsed.year_max or parsed.doors or parsed.seats
+        or parsed.condition or parsed.min_mileage is not None
+    ):
+        alert_query = parsed.model or ''
+    understood = parsed or parse_search('')
     search_alert_form = InventorySearchAlertForm(
-        make=make or '',
-        body_style=body_style or '',
-        title_status=title_status or '',
-        min_price=min_price,
-        max_price=max_price,
-        max_mileage=max_mileage,
-        search_query=search or '',
+        make=make or understood.make or '',
+        body_style=body_style or understood.body_style or '',
+        title_status=title_status or understood.title_status or '',
+        min_price=min_price if min_price is not None else understood.min_price,
+        max_price=max_price if max_price is not None else understood.max_price,
+        max_mileage=max_mileage if max_mileage is not None else understood.max_mileage,
+        search_query=alert_query,
     ) if not condition else None
     return render_template(
         'inventory.html',
@@ -476,6 +677,9 @@ def _render_inventory(page, make=None, model=None, body_style=None, title_status
         buyer_guides=published_buyer_guides(),
         search_alert_form=search_alert_form,
         has_filters=bool(has_filters),
+        search_chips=parsed.chips if parsed else [],
+        closest_matches=closest_matches,
+        facets=_inventory_facets(),
         recently_sold=(
             _recently_sold_vehicles()
             if request.endpoint == 'main.inventory' and page == 1 and not has_filters and sort == 'newest'
@@ -554,6 +758,7 @@ def inject_globals():
             'business_state': current_app.config.get('BUSINESS_STATE', ''),
             'business_zip': current_app.config.get('BUSINESS_ZIP', ''),
             'business_hours': business_hours(),
+            'open_status': dealership_open_status(),
             'business_latitude': _setting('business_latitude') or current_app.config.get('BUSINESS_LATITUDE', ''),
             'business_longitude': _setting('business_longitude') or current_app.config.get('BUSINESS_LONGITUDE', ''),
             'site_url': current_app.config.get('SITE_URL', ''),
@@ -585,6 +790,7 @@ def inject_globals():
             'business_state': current_app.config.get('BUSINESS_STATE', ''),
             'business_zip': current_app.config.get('BUSINESS_ZIP', ''),
             'business_hours': business_hours(),
+            'open_status': dealership_open_status(),
             'business_latitude': current_app.config.get('BUSINESS_LATITUDE', ''),
             'business_longitude': current_app.config.get('BUSINESS_LONGITUDE', ''),
             'site_url': current_app.config.get('SITE_URL', ''),
@@ -652,19 +858,28 @@ def index():
     breadcrumbs = structured_data_breadcrumb([
         (SiteSetting.get('site_title', current_app.config['BUSINESS_NAME']), current_app.config['SITE_URL'])
     ])
+    facets = _inventory_facets()
+    budget_count = _vehicle_list_query().filter(Vehicle.display_price <= 15000).count()
+    budget_answer = (
+        f"Yes. {budget_count} of our current listings "
+        f"{'is' if budget_count == 1 else 'are'} advertised at $15,000 or less. "
+        "Stock changes as vehicles sell, so check the inventory page or call us for what is here today."
+        if budget_count else
+        "It depends on what is in stock. Nothing is listed at $15,000 or less right now, "
+        "but inventory changes, so check back or call us with your budget."
+    )
     home_faqs = [
         ("Do you offer financing for used cars?",
          f"Yes. {current_app.config['BUSINESS_NAME']} accepts secure online applications for vehicles in its inventory through Lendmark Financial Services. The lender determines eligibility, approval, and loan terms; approval is not guaranteed."),
         ("Does every vehicle come with a CarFax report?",
          "CarFax history reports are available on qualifying vehicles. Contact us for details on a specific car."),
         ("Can I trade in my current vehicle?",
-         "Yes, we accept trade-ins and will give you a fair market value toward your next vehicle purchase."),
+         "Yes, we accept trade-ins. Tell us about your vehicle and we can apply its value toward your purchase."),
         ("What are rebuilt title cars?",
-         "Rebuilt title cars were previously damaged and repaired, then passed state inspection. They are fully road-legal and cost 20-40% less than clean title vehicles."),
-        ("Where is Marshall Auto LLC located?",
-         f"We are located at {current_app.config['BUSINESS_ADDRESS']} in {current_app.config['BUSINESS_CITY']}, {current_app.config['BUSINESS_STATE']}. We serve customers throughout central North Carolina."),
-        ("Do you sell cars under $15,000?",
-         "Yes, we have affordable used cars and rebuilt title vehicles at huge discounts. Browse our inventory or call us to discuss your budget.")
+         "A rebuilt title means the vehicle was previously branded salvage and was later repaired and retitled. The brand stays on the title. Review the title and repair records, get an independent inspection, and ask your insurer and lender about coverage and eligibility before you buy."),
+        (f"Where is {_brand()} located?",
+         f"We are located at {current_app.config['BUSINESS_ADDRESS']} in {current_app.config['BUSINESS_CITY']}, {current_app.config['BUSINESS_STATE']} {current_app.config['BUSINESS_ZIP']}."),
+        ("Do you sell cars under $15,000?", budget_answer),
     ]
     structured_faq = structured_data_faq(home_faqs)
 
@@ -700,6 +915,7 @@ def index():
         meta_description=SiteSetting.get('meta_description'),
         page_type='home',
         areas=areas,
+        facets=facets,
         home_faqs=home_faqs,
         coming_soon=_coming_soon_query().limit(3).all(),
     )
@@ -750,8 +966,8 @@ def inventory_by_model(slug):
         f"in {city}, {state}. Inventory changes as vehicles are sold and added; contact us "
         f"to confirm availability or arrange a test drive."
     )
-    meta_title = f"Used {vehicle_label} for Sale in {city}, {state} | {current_app.config['BUSINESS_NAME']}"
-    meta_description = (
+    meta_title = _search_title(f"Used {vehicle_label} for Sale in {city}, {state}")
+    meta_description = _snippet(
         f"Browse {landing['count']} used {vehicle_label} "
         f"{'for sale' if landing['count'] == 1 else 'listings'} at "
         f"{current_app.config['BUSINESS_NAME']} in {city}, {state}. "
@@ -821,26 +1037,73 @@ def inventory():
     )
 
 
+def _miles_from_dealership(city):
+    """Approximate straight-line miles from a service-area city, or None."""
+    from app.utils import straight_line_miles
+    coordinates = current_app.config.get('SERVICE_AREA_COORDINATES', {}).get(city)
+    if not coordinates or city == current_app.config['BUSINESS_CITY']:
+        return None
+    miles = straight_line_miles(
+        coordinates,
+        (current_app.config.get('BUSINESS_LATITUDE'), current_app.config.get('BUSINESS_LONGITUDE')),
+    )
+    return round(miles) if miles is not None else None
+
+
+def _place_phrase(city_name, state_name):
+    """'in' only for the city we are actually in; every other area is 'near'."""
+    preposition = 'in' if city_name == current_app.config['BUSINESS_CITY'] else 'near'
+    return f'{preposition} {city_name}, {state_name}'
+
+
+def _lot_sentence(city_name):
+    """Where the cars really are, with an approximate distance when known."""
+    cfg = current_app.config
+    lot = f"{cfg['BUSINESS_ADDRESS']} in {cfg['BUSINESS_CITY']}, {cfg['BUSINESS_STATE']}"
+    if city_name == cfg['BUSINESS_CITY']:
+        return f"Our lot is at {lot}."
+    miles = _miles_from_dealership(city_name)
+    if miles is None:
+        return f"Our only lot is at {lot}, not in {city_name}."
+    return (
+        f"Our only lot is at {lot}, roughly {miles} miles from {city_name} in a straight line "
+        f"(the drive is longer)."
+    )
+
+
+def _home_landing_url(endpoint, **values):
+    """Sanford version of a landing page, the one search engines should index.
+
+    The same few vehicles repeated for every make, style, and city would be
+    doorway pages, so other cities stay usable but defer to the home city.
+    """
+    return url_for(
+        endpoint,
+        city=current_app.config['BUSINESS_CITY'].lower().replace(' ', '-'),
+        state=current_app.config['BUSINESS_STATE'].lower(),
+        _external=True, **values,
+    )
+
+
 def _city_landing_faqs(city_name, state_name):
-    biz = current_app.config['BUSINESS_NAME']
+    biz = _brand()
     phone = current_app.config['BUSINESS_PHONE']
-    home_city = current_app.config['BUSINESS_CITY']
+    where = _place_phrase(city_name, state_name)
     return [
-        (f"Where can I buy used cars near {city_name}, {state_name}?",
-         f"{biz} in {home_city} serves {city_name} shoppers with inspected used cars, trucks, and SUVs. "
-         f"Call {phone} to schedule a visit, test drive, or delivery options."),
-        (f"Does {biz} offer financing for buyers in {city_name}?",
-         f"Yes. We offer financing through Lendmark Financial Services. "
-         f"Visit our dealership to complete an application for a vehicle you are interested in. Eligibility, approval, and terms are determined by the lender and may depend on the applicant and vehicle. Call {phone} to arrange your visit."),
-        (f"Can I get a rebuilt title car delivered near {city_name}?",
-         f"Many customers from {city_name} purchase rebuilt title vehicles at a discount. Contact us to "
-         f"confirm availability, inspection details, and pickup or delivery arrangements."),
+        (f"Where can I see {biz}'s cars {where}?",
+         f"{_lot_sentence(city_name)} Call {phone} to confirm a vehicle is available before you travel."),
+        ("Can I apply for financing before I visit?",
+         "Yes. You can apply online for an available vehicle through Lendmark Financial Services. "
+         "The lender determines eligibility, approval, and terms; approval is not guaranteed."),
+        ("Can a vehicle be delivered?",
+         f"Pickup is at our {current_app.config['BUSINESS_CITY']} lot. "
+         f"Call {phone} to ask whether delivery is possible and what it costs."),
     ]
 
 
 @main.route('/inventory/used-cars-for-sale-in-<city>-<state>')
 def inventory_by_city(city, state):
-    """Local SEO landing page: used cars in a specific city."""
+    """Local SEO landing page: used cars in or near a service-area city."""
     slug = f"{city.lower()}-{state.lower()}"
     area = _service_area_map().get(slug)
     if not area:
@@ -849,30 +1112,32 @@ def inventory_by_city(city, state):
     page = request.args.get('page', 1, type=int)
     sort = request.args.get('sort', 'newest')
     city_name, state_name = area
-    biz = current_app.config['BUSINESS_NAME']
-    home_city = current_app.config['BUSINESS_CITY']
-    canonical = url_for('main.inventory_by_city', city=city, state=state, _external=True)
-    h1 = f"Used Cars, Trucks & SUVs for Sale in {city_name}, {state_name}"
+    where = _place_phrase(city_name, state_name)
+    canonical = url_for('main.inventory_by_city', city=city.lower(), state=state.lower(), _external=True)
+    miles = _miles_from_dealership(city_name)
+    distance = f", about {miles} miles away in a straight line" if miles else ''
     intro = (
-        f"Looking for used cars for sale in {city_name}, {state_name}? {biz} in nearby {home_city} "
-        f"helps {city_name} drivers find reliable pre-owned vehicles with transparent pricing, trade-ins, "
-        f"CarFax reports, and rebuilt title inventory. Financing is available through Lendmark Financial Services; visit us to apply for a vehicle you are interested in. Browse online or visit "
-        f"our lot — we regularly work with customers throughout the {city_name} area."
+        f"These are the vehicles on our lot right now. {_lot_sentence(city_name)} "
+        f"Every listing shows its photos, mileage, title status, and advertised out-the-door price. "
+        f"Financing applications go through Lendmark Financial Services, which decides eligibility and terms."
     )
-    meta_title = f"Used Cars for Sale in {city_name}, {state_name} | {biz}"
-    meta_description = (
-        f"Shop used cars, trucks, and SUVs for sale near {city_name}, {state_name}. "
-        f"Financing is available through Lendmark Financial Services. Visit us to apply for a vehicle you are interested in. Eligibility, approval, and terms vary."
+    meta_description = _snippet(
+        f"Used cars for sale {where}. Our lot is in {current_app.config['BUSINESS_CITY']}, "
+        f"{current_app.config['BUSINESS_STATE']}{distance}. See photos, mileage, title status, and prices."
+        if miles else
+        f"Used cars, trucks, and SUVs for sale {where} at {_brand()}. "
+        f"See photos, mileage, title status, and out-the-door prices."
     )
     breadcrumb = structured_data_breadcrumb([
         ("Home", current_app.config['SITE_URL']),
         ("Used Cars for Sale", url_for('main.inventory', _external=True)),
-        (f"Used Cars in {city_name}, {state_name}", canonical)
+        (f"Used Cars {where}", canonical)
     ])
     return _render_inventory(
         page=page, sort=sort,
-        landing_h1=h1, landing_intro=intro,
-        landing_meta_title=meta_title, landing_meta_description=meta_description,
+        landing_h1=f"Used Cars, Trucks & SUVs for Sale {where}", landing_intro=intro,
+        landing_meta_title=_search_title(f"Used Cars for Sale {where}"),
+        landing_meta_description=meta_description,
         landing_breadcrumb=breadcrumb, landing_canonical=canonical,
         landing_faqs=_city_landing_faqs(city_name, state_name),
     )
@@ -895,32 +1160,31 @@ BODY_STYLE_PLURAL_SLUG = {
 }
 
 
-def _inventory_landing_links(city, state, makes, body_styles, has_rebuilt):
-    city_slug = city.lower().replace(' ', '-')
-    state_slug = state.lower()
-    links = []
-    primary_cities = {
-        current_app.config['BUSINESS_CITY'].lower(),
-        'raleigh', 'durham', 'chapel hill', 'cary', 'fayetteville',
-    }
-    categories = []
-    if city.lower() in primary_cities:
-        categories.extend((make, make.lower().replace(' ', '-')) for make in makes
-                          if make.lower().replace(' ', '-') not in BODY_STYLE_SLUG_MAP
-                          and make.lower() != 'cars')
-    categories.extend((style, BODY_STYLE_PLURAL_SLUG[style]) for style in body_styles
-                      if style in BODY_STYLE_PLURAL_SLUG)
-    for label, slug in categories:
-        links.append({
+def _plural_style(style):
+    return style if style.endswith('s') else f'{style}s'
+
+
+def _inventory_landing_links(makes, body_styles, has_rebuilt):
+    """Make, style, and title landing pages for the home city only (see _home_landing_url)."""
+    categories = [
+        (make, make.lower().replace(' ', '-')) for make in makes
+        if make.lower().replace(' ', '-') not in BODY_STYLE_SLUG_MAP and make.lower() != 'cars'
+    ]
+    categories.extend(
+        (_plural_style(style), BODY_STYLE_PLURAL_SLUG[style])
+        for style in body_styles if style in BODY_STYLE_PLURAL_SLUG
+    )
+    links = [
+        {
             'label': f'Used {label}',
-            'url': url_for('main.inventory_by_make_or_body_city', slug=slug,
-                           city=city_slug, state=state_slug, _external=True),
-        })
+            'url': _home_landing_url('main.inventory_by_make_or_body_city', slug=slug),
+        }
+        for label, slug in categories
+    ]
     if has_rebuilt:
         links.append({
             'label': 'Rebuilt Title Vehicles',
-            'url': url_for('main.inventory_rebuilt_by_city', city=city_slug,
-                           state=state_slug, _external=True),
+            'url': _home_landing_url('main.inventory_rebuilt_by_city'),
         })
     return links
 
@@ -951,42 +1215,35 @@ def inventory_by_make_or_body_city(slug, city, state):
                 return redirect(url_for('main.inventory_by_city', city=city, state=state))
             body_style = match
         city_name, state_name = area
-        biz = current_app.config['BUSINESS_NAME']
+        where = _place_phrase(city_name, state_name)
         plural_slug = BODY_STYLE_PLURAL_SLUG.get(body_style, slug.lower())
-        display_plural = 'SUVs' if body_style == 'SUV' else (
-            body_style if body_style.endswith('s') else body_style + 's'
-        )
-        canonical = url_for(
-            'main.inventory_by_make_or_body_city',
-            slug=plural_slug, city=city, state=state, _external=True,
-        )
-        h1 = f"Used {display_plural} for Sale in {city_name}, {state_name}"
+        display_plural = _plural_style(body_style)
+        lower_plural = 'SUVs' if body_style == 'SUV' else display_plural.lower()
+        canonical = _home_landing_url('main.inventory_by_make_or_body_city', slug=plural_slug)
+        heading = f"Used {display_plural} for Sale {where}"
         intro = (
-            f"Browse used {display_plural.lower()} for sale near {city_name}, {state_name}. "
-            f"{biz} offers inspected pre-owned {display_plural.lower()}, trade-ins, CarFax reports, and rebuilt title deals when available. "
-            f"Financing is available through Lendmark Financial Services. Visit us to apply for a vehicle you are interested in."
+            f"The used {lower_plural} we have in stock today. {_lot_sentence(city_name)} "
+            f"Financing applications go through Lendmark Financial Services, which decides eligibility and terms."
         )
-        meta_title = f"Used {display_plural} for Sale in {city_name}, {state_name} | {biz}"
-        meta_description = (
-            f"Shop used {display_plural.lower()} for sale near {city_name}, {state_name}. "
-            f"{biz} offers financing through Lendmark Financial Services. Visit us to apply for a vehicle you are interested in."
-        )
-        breadcrumb = structured_data_breadcrumb([
-            ("Home", current_app.config['SITE_URL']),
-            ("Used Cars for Sale", url_for('main.inventory', _external=True)),
-            (f"Used {display_plural} in {city_name}", canonical),
-        ])
-        faqs = [
-            (f"What used {display_plural.lower()} do you have near {city_name}?",
-             f"Our inventory changes often. Filter by body style online or call {current_app.config['BUSINESS_PHONE']} "
-             f"for the latest {display_plural.lower()} available to {city_name} shoppers."),
-        ]
         return _render_inventory(
             page=page, body_style=body_style, sort=sort,
-            landing_h1=h1, landing_intro=intro,
-            landing_meta_title=meta_title, landing_meta_description=meta_description,
-            landing_breadcrumb=breadcrumb, landing_canonical=canonical,
-            landing_faqs=faqs,
+            landing_h1=heading, landing_intro=intro,
+            landing_meta_title=_search_title(heading),
+            landing_meta_description=_snippet(
+                f"Used {lower_plural} for sale {where} at {_brand()}. "
+                f"See current photos, mileage, title status, and out-the-door prices."
+            ),
+            landing_breadcrumb=structured_data_breadcrumb([
+                ("Home", current_app.config['SITE_URL']),
+                ("Used Cars for Sale", url_for('main.inventory', _external=True)),
+                (f"Used {display_plural}", canonical),
+            ]),
+            landing_canonical=canonical,
+            landing_faqs=[
+                (f"What used {lower_plural} do you have {where}?",
+                 f"The listings above are every one we have for sale right now. Call "
+                 f"{current_app.config['BUSINESS_PHONE']} to confirm availability."),
+            ],
         )
 
     # --- Make branch ---
@@ -998,41 +1255,34 @@ def inventory_by_make_or_body_city(slug, city, state):
         return redirect(url_for('main.inventory', make=make_name))
 
     city_name, state_name = area
-    biz = current_app.config['BUSINESS_NAME']
-    canonical = url_for(
-        'main.inventory_by_make_or_body_city',
-        slug=slug.lower().replace(' ', '-'),
-        city=city, state=state, _external=True,
-    )
-    h1 = f"Used {make_name} for Sale in {city_name}, {state_name}"
-    intro = (
-        f"Shop used {make_name} vehicles for sale near {city_name}, {state_name}. "
-        f"{biz} stocks inspected {make_name} cars, trucks, and SUVs with competitive pricing, including rebuilt title {make_name} models at a discount when available. "
-        f"Financing is available through Lendmark Financial Services. Visit us to apply for a vehicle you are interested in."
-    )
-    meta_title = f"Used {make_name} for Sale in {city_name}, {state_name} | {biz}"
-    meta_description = (
-        f"Shop used {make_name} cars, trucks, and SUVs for sale near {city_name}, {state_name}. "
-        f"Huge discounts on rebuilt title {make_name} vehicles. Ask lenders about eligibility for a specific vehicle; approval and terms vary."
-    )
-    breadcrumb = structured_data_breadcrumb([
-        ("Home", current_app.config['SITE_URL']),
-        ("Used Cars for Sale", url_for('main.inventory', _external=True)),
-        (f"Used {make_name} in {city_name}, {state_name}", canonical)
-    ])
-    faqs = [
-        (f"Do you have used {make_name} inventory for {city_name} buyers?",
-         f"Yes. Browse our current {make_name} listings online or call {current_app.config['BUSINESS_PHONE']} "
-         f"and we will help {city_name} shoppers find the right match."),
-        (f"Can I finance a used {make_name} from {biz}?",
-         "Yes. Apply securely online for an available vehicle from our inventory. Lendmark Financial Services determines vehicle eligibility, approval, and loan terms; approval is not guaranteed."),
-    ]
+    where = _place_phrase(city_name, state_name)
+    canonical = _home_landing_url('main.inventory_by_make_or_body_city', slug=slug.lower())
+    heading = f"Used {make_name} for Sale {where}"
     return _render_inventory(
         page=page, make=make_name, sort=sort,
-        landing_h1=h1, landing_intro=intro,
-        landing_meta_title=meta_title, landing_meta_description=meta_description,
-        landing_breadcrumb=breadcrumb, landing_canonical=canonical,
-        landing_faqs=faqs,
+        landing_h1=heading,
+        landing_intro=(
+            f"The used {make_name} vehicles we have in stock today. {_lot_sentence(city_name)} "
+            f"Financing applications go through Lendmark Financial Services, which decides eligibility and terms."
+        ),
+        landing_meta_title=_search_title(heading),
+        landing_meta_description=_snippet(
+            f"Used {make_name} vehicles for sale {where} at {_brand()}. "
+            f"See current photos, mileage, title status, and out-the-door prices."
+        ),
+        landing_breadcrumb=structured_data_breadcrumb([
+            ("Home", current_app.config['SITE_URL']),
+            ("Used Cars for Sale", url_for('main.inventory', _external=True)),
+            (f"Used {make_name}", canonical),
+        ]),
+        landing_canonical=canonical,
+        landing_faqs=[
+            (f"Do you have a used {make_name} in stock?",
+             f"Any {make_name} we have for sale is listed above. Call "
+             f"{current_app.config['BUSINESS_PHONE']} to confirm availability."),
+            (f"Can I finance a used {make_name}?",
+             "You can apply online for an available vehicle. Lendmark Financial Services determines vehicle eligibility, approval, and loan terms; approval is not guaranteed."),
+        ],
     )
 
 
@@ -1047,38 +1297,37 @@ def inventory_rebuilt_by_city(city, state):
     page = request.args.get('page', 1, type=int)
     sort = request.args.get('sort', 'newest')
     city_name, state_name = area
-    biz = current_app.config['BUSINESS_NAME']
-    canonical = url_for('main.inventory_rebuilt_by_city', city=city, state=state, _external=True)
-    h1 = f"Rebuilt Title Cars for Sale in {city_name}, {state_name}"
-    intro = (
-        f"Save big on rebuilt title cars, trucks, and SUVs near {city_name}, {state_name}. "
-        f"Every rebuilt title vehicle at {biz} is inspected and road-ready after proper repairs and "
-        f"state requirements. Ideal for budget-conscious buyers in the {city_name} area who want more car for less."
-    )
-    meta_title = f"Rebuilt Title Cars for Sale in {city_name}, {state_name} | {biz}"
-    meta_description = (
-        f"Huge discounts on rebuilt title cars for sale near {city_name}, {state_name}. "
-        f"Financing is available through Lendmark Financial Services. Visit us to apply for a specific vehicle; eligibility, approval, and terms vary."
-    )
-    breadcrumb = structured_data_breadcrumb([
-        ("Home", current_app.config['SITE_URL']),
-        ("Used Cars for Sale", url_for('main.inventory', _external=True)),
-        (f"Rebuilt Title Cars in {city_name}, {state_name}", canonical)
-    ])
-    faqs = [
-        (f"Are rebuilt title cars legal to drive in {city_name}, {state_name}?",
-         "Yes. Rebuilt title vehicles that have passed required inspections are fully road-legal. "
-         "We explain title history and help you review CarFax details before you buy."),
-        (f"Why buy a rebuilt title car near {city_name}?",
-         "Rebuilt title vehicles typically cost 20–40% less than comparable clean-title cars, "
-         "making them a strong value option when properly inspected."),
-    ]
+    where = _place_phrase(city_name, state_name)
+    canonical = _home_landing_url('main.inventory_rebuilt_by_city')
+    heading = f"Rebuilt Title Cars for Sale {where}"
     return _render_inventory(
         page=page, title_status='rebuilt', sort=sort,
-        landing_h1=h1, landing_intro=intro,
-        landing_meta_title=meta_title, landing_meta_description=meta_description,
-        landing_breadcrumb=breadcrumb, landing_canonical=canonical,
-        landing_faqs=faqs,
+        landing_h1=heading,
+        landing_intro=(
+            f"Rebuilt-title vehicles were previously branded salvage, then repaired and retitled. "
+            f"Ask us for the title and any repair records on the one you like, and have it inspected "
+            f"independently before you buy. {_lot_sentence(city_name)}"
+        ),
+        landing_meta_title=_search_title(heading),
+        landing_meta_description=_snippet(
+            f"Rebuilt-title cars for sale {where} at {_brand()}. "
+            f"See photos, mileage, and prices, and what to check before buying one."
+        ),
+        landing_breadcrumb=structured_data_breadcrumb([
+            ("Home", current_app.config['SITE_URL']),
+            ("Used Cars for Sale", url_for('main.inventory', _external=True)),
+            ("Rebuilt Title Cars", canonical),
+        ]),
+        landing_canonical=canonical,
+        landing_faqs=[
+            ("Can a rebuilt-title car be driven on the road?",
+             "A vehicle that has been retitled can be registered and insured like any other, subject to "
+             "state requirements. A rebuilt brand is not a certification of safety or condition, so "
+             "arrange an independent inspection."),
+            ("What should I ask before buying a rebuilt-title car?",
+             "Ask what was damaged, what was repaired, and what records exist. Then ask your insurer and "
+             "lender whether they cover or finance rebuilt titles, because not all do."),
+        ],
     )
 
 
@@ -1091,53 +1340,38 @@ def inventory_cheap_by_city(max_price, city, state):
         return redirect(url_for('main.inventory', max_price=max_price))
     
     city_name, state_name = area
-    biz = current_app.config['BUSINESS_NAME']
     page = request.args.get('page', 1, type=int)
     sort = request.args.get('sort', 'newest')
     
-    canonical = url_for(
-        'main.inventory_cheap_by_city',
-        max_price=max_price, city=city, state=state, _external=True,
-    )
-    
-    h1 = f"Cheap Used Cars Under ${max_price:,} for Sale in {city_name}, {state_name}"
-    intro = (
-        f"Looking for an affordable used car? Browse budget-friendly vehicles under ${max_price:,} "
-        f"near {city_name}, {state_name}. {biz} specializes in offering quality pre-owned cars "
-        f"at competitive prices. Financing available through Lendmark Financial Services. "
-        f"Call {current_app.config['BUSINESS_PHONE']} or visit us to find your next affordable car."
-    )
-    
-    meta_title = f"Cheap Used Cars Under ${max_price:,} in {city_name}, {state_name} | {biz}"
-    meta_description = (
-        f"Find affordable used cars under ${max_price:,} in {city_name}, {state_name}. "
-        f"Budget-friendly vehicles with financing options available. Browse {biz} inventory today."
-    )
-    
-    breadcrumb = structured_data_breadcrumb([
-        ("Home", current_app.config['SITE_URL']),
-        ("Used Cars for Sale", url_for('main.inventory', _external=True)),
-        (f"Affordable Cars Under ${max_price:,}", canonical)
-    ])
-    
-    faqs = [
-        (f"What's the cheapest used car you have near {city_name}?",
-         f"Our inventory of vehicles under ${max_price:,} changes frequently. Call {current_app.config['BUSINESS_PHONE']} "
-         f"or browse online to see the latest affordable options available."),
-        (f"Can I get financing for an affordable used car?",
-         "You can apply through Lendmark Financial Services for an available vehicle. "
-         "Eligibility, approval, and loan terms are determined by the lender."),
-        ("What should I look for in a budget car?",
-         "Consider mileage, maintenance history, and mechanical condition. Ask about available "
-         "vehicle history reports and arrange an independent inspection before buying."),
-    ]
-    
+    where = _place_phrase(city_name, state_name)
+    canonical = _home_landing_url('main.inventory_cheap_by_city', max_price=max_price)
+    heading = f"Used Cars Under ${max_price:,} for Sale {where}"
     return _render_inventory(
         page=page, max_price=max_price, sort=sort,
-        landing_h1=h1, landing_intro=intro,
-        landing_meta_title=meta_title, landing_meta_description=meta_description,
-        landing_breadcrumb=breadcrumb, landing_canonical=canonical,
-        landing_faqs=faqs,
+        landing_h1=heading,
+        landing_intro=(
+            f"Every vehicle we have advertised at ${max_price:,} or less. {_lot_sentence(city_name)} "
+            f"Financing applications go through Lendmark Financial Services, which decides eligibility and terms."
+        ),
+        landing_meta_title=_search_title(f"Used Cars Under ${max_price:,} {where}"),
+        landing_meta_description=_snippet(
+            f"Used cars under ${max_price:,} for sale {where} at {_brand()}. "
+            f"See current photos, mileage, title status, and out-the-door prices."
+        ),
+        landing_breadcrumb=structured_data_breadcrumb([
+            ("Home", current_app.config['SITE_URL']),
+            ("Used Cars for Sale", url_for('main.inventory', _external=True)),
+            (f"Used Cars Under ${max_price:,}", canonical),
+        ]),
+        landing_canonical=canonical,
+        landing_faqs=[
+            ("Can I get financing for a lower-priced car?",
+             "You can apply through Lendmark Financial Services for an available vehicle. "
+             "Eligibility, approval, and loan terms are determined by the lender."),
+            ("What should I look for in a budget car?",
+             "Consider mileage, maintenance history, and mechanical condition. Ask about available "
+             "vehicle history reports and arrange an independent inspection before buying."),
+        ],
     )
 
 
@@ -1150,47 +1384,34 @@ def inventory_luxury_by_city(min_price, city, state):
         return redirect(url_for('main.inventory', min_price=min_price))
     
     city_name, state_name = area
-    biz = current_app.config['BUSINESS_NAME']
     page = request.args.get('page', 1, type=int)
     sort = request.args.get('sort', 'newest')
     
-    canonical = url_for(
-        'main.inventory_luxury_by_city',
-        min_price=min_price, city=city, state=state, _external=True,
-    )
-    
-    h1 = f"Used Cars ${min_price:,} and Up for Sale near {city_name}, {state_name}"
-    intro = (
-        f"Browse used vehicles priced ${min_price:,} and above at {biz} in "
-        f"{current_app.config['BUSINESS_CITY']}, {state_name}. Check each listing for its features, "
-        f"mileage, and available history. Call {current_app.config['BUSINESS_PHONE']} to arrange a visit."
-    )
-    
-    meta_title = f"Used Cars ${min_price:,} and Up near {city_name}, {state_name} | {biz}"
-    meta_description = (
-        f"Browse used vehicles priced ${min_price:,} and up at {biz} near {city_name}, "
-        f"{state_name}. See current prices, mileage, photos, and details."
-    )
-    
-    breadcrumb = structured_data_breadcrumb([
-        ("Home", current_app.config['SITE_URL']),
-        ("Used Cars for Sale", url_for('main.inventory', _external=True)),
-        (f"Used Cars ${min_price:,} and Up", canonical)
-    ])
-    
-    faqs = [
-        (f"What vehicles priced ${min_price:,} and up are available?",
-         f"Browse the current listings above or call {current_app.config['BUSINESS_PHONE']} to confirm availability."),
-        ("Can I apply for financing?",
-         "You can apply for an available vehicle through Lendmark Financial Services. Eligibility, approval, and terms are determined by the lender."),
-    ]
-    
+    where = _place_phrase(city_name, state_name)
+    canonical = _home_landing_url('main.inventory_luxury_by_city', min_price=min_price)
+    heading = f"Used Cars ${min_price:,} and Up for Sale {where}"
     return _render_inventory(
         page=page, min_price=min_price, sort=sort,
-        landing_h1=h1, landing_intro=intro,
-        landing_meta_title=meta_title, landing_meta_description=meta_description,
-        landing_breadcrumb=breadcrumb, landing_canonical=canonical,
-        landing_faqs=faqs,
+        landing_h1=heading,
+        landing_intro=(
+            f"Every vehicle we have advertised at ${min_price:,} and above. Check each listing for its "
+            f"features, mileage, and available history. {_lot_sentence(city_name)}"
+        ),
+        landing_meta_title=_search_title(f"Used Cars ${min_price:,} and Up {where}"),
+        landing_meta_description=_snippet(
+            f"Used vehicles priced ${min_price:,} and up {where} at {_brand()}. "
+            f"See current prices, mileage, photos, and details."
+        ),
+        landing_breadcrumb=structured_data_breadcrumb([
+            ("Home", current_app.config['SITE_URL']),
+            ("Used Cars for Sale", url_for('main.inventory', _external=True)),
+            (f"Used Cars ${min_price:,} and Up", canonical),
+        ]),
+        landing_canonical=canonical,
+        landing_faqs=[
+            ("Can I apply for financing?",
+             "You can apply for an available vehicle through Lendmark Financial Services. Eligibility, approval, and terms are determined by the lender."),
+        ],
     )
 
 
@@ -1203,49 +1424,36 @@ def inventory_certified_by_city(city, state):
         return redirect(url_for('main.inventory', condition='certified'))
     
     city_name, state_name = area
-    biz = current_app.config['BUSINESS_NAME']
     page = request.args.get('page', 1, type=int)
     sort = request.args.get('sort', 'newest')
     
-    canonical = url_for(
-        'main.inventory_certified_by_city',
-        city=city, state=state, _external=True,
-    )
-    
-    h1 = f"Certified Pre-Owned Vehicles for Sale in {city_name}, {state_name}"
-    intro = (
-        f"Browse vehicles listed as certified pre-owned near {city_name}, {state_name}, "
-        f"at {biz} in {current_app.config['BUSINESS_CITY']}. Ask about the certification, "
-        f"inspection records, and any warranty for the specific vehicle."
-    )
-    
-    meta_title = f"Certified Pre-Owned Vehicles for Sale in {city_name}, {state_name} | {biz}"
-    meta_description = (
-        f"Browse certified pre-owned listings at {biz} near {city_name}, {state_name}. "
-        f"See current prices, mileage, photos, and vehicle details."
-    )
-    
-    breadcrumb = structured_data_breadcrumb([
-        ("Home", current_app.config['SITE_URL']),
-        ("Used Cars for Sale", url_for('main.inventory', _external=True)),
-        (f"Certified Pre-Owned in {city_name}", canonical)
-    ])
-    
-    faqs = [
-        ("What does 'certified pre-owned' mean?",
-         "Certification requirements vary by program. Ask who certified the vehicle and request the applicable inspection and warranty details."),
-        (f"What's included with a CPO vehicle from {biz}?",
-         "Ask our team about certification documents, available service records, and any warranty for the specific vehicle."),
-        ("Is CPO financing different?",
-         "The lender determines whether a specific vehicle is eligible, along with approval and loan terms."),
-    ]
-    
+    where = _place_phrase(city_name, state_name)
+    canonical = _home_landing_url('main.inventory_certified_by_city')
+    heading = f"Certified Pre-Owned Vehicles for Sale {where}"
     return _render_inventory(
         page=page, condition='certified', sort=sort,
-        landing_h1=h1, landing_intro=intro,
-        landing_meta_title=meta_title, landing_meta_description=meta_description,
-        landing_breadcrumb=breadcrumb, landing_canonical=canonical,
-        landing_faqs=faqs,
+        landing_h1=heading,
+        landing_intro=(
+            f"Vehicles we list as certified pre-owned. Ask about the certification, inspection records, "
+            f"and any warranty for the specific vehicle. {_lot_sentence(city_name)}"
+        ),
+        landing_meta_title=_search_title(f"Certified Pre-Owned Cars {where}"),
+        landing_meta_description=_snippet(
+            f"Certified pre-owned listings {where} at {_brand()}. "
+            f"See current prices, mileage, photos, and vehicle details."
+        ),
+        landing_breadcrumb=structured_data_breadcrumb([
+            ("Home", current_app.config['SITE_URL']),
+            ("Used Cars for Sale", url_for('main.inventory', _external=True)),
+            ("Certified Pre-Owned", canonical),
+        ]),
+        landing_canonical=canonical,
+        landing_faqs=[
+            ("What does 'certified pre-owned' mean?",
+             "Certification requirements vary by program. Ask who certified the vehicle and request the applicable inspection and warranty details."),
+            ("Is CPO financing different?",
+             "The lender determines whether a specific vehicle is eligible, along with approval and loan terms."),
+        ],
     )
 
 
@@ -1257,34 +1465,35 @@ def service_area():
     body_styles = _available_body_styles()
     has_rebuilt = _vehicle_list_query().filter_by(title_status='rebuilt').first() is not None
     area_inventory_links = {
-        city: _inventory_landing_links(city, state, makes, body_styles, has_rebuilt)
-        for city, state in areas
+        current_app.config['BUSINESS_CITY']: _inventory_landing_links(makes, body_styles, has_rebuilt),
     }
     breadcrumbs = structured_data_breadcrumb([
         ("Home", current_app.config['SITE_URL']),
         ("Service Area", url_for('main.service_area', _external=True))
     ])
     faqs = [
-        (f"Does {current_app.config['BUSINESS_NAME']} deliver vehicles?",
-         f"Yes, we regularly serve customers throughout central North Carolina and can arrange delivery or meeting options for many areas. Call {current_app.config['BUSINESS_PHONE']} for details."),
+        (f"Does {_brand()} deliver vehicles?",
+         f"Pickup is at our lot in {current_app.config['BUSINESS_CITY']}. Call {current_app.config['BUSINESS_PHONE']} to ask whether delivery is possible and what it costs."),
         ("Do you offer financing for out-of-town buyers?",
-         "Yes. Visit Marshall Auto to complete a Lendmark Financial Services application for a vehicle you are interested in. The lender determines eligibility, approval, and terms; approval is not guaranteed."),
-        ("Can I buy a rebuilt title car in another city?",
-         "Absolutely. Browse our rebuilt title inventory online and contact us to arrange a test drive or delivery near you.")
+         "You can apply online for an available vehicle through Lendmark Financial Services. The lender determines eligibility, approval, and terms; approval is not guaranteed."),
+        ("Can I see a car before I make the drive?",
+         f"Every listing has photos, mileage, and title status. Call {current_app.config['BUSINESS_PHONE']} with your questions and to confirm the vehicle is still available."),
     ]
     return render_template(
         'service_area.html',
         areas=areas,
         buyer_guides=published_buyer_guides(),
         area_inventory_links=area_inventory_links,
+        area_distances={city: _miles_from_dealership(city) for city, _ in areas},
+        service_faqs=faqs,
         breadcrumbs=breadcrumbs,
         structured_local=structured_data_local_business(),
         structured_website=structured_data_website(),
         structured_faq=structured_data_faq(faqs),
         meta_title=f"Used Cars Serving Central NC | {current_app.config['BUSINESS_NAME']}",
-        meta_description=(
-            f"{current_app.config['BUSINESS_NAME']} serves Sanford, Chapel Hill, Durham, Raleigh, Cary, Apex, "
-            f"Fayetteville, and surrounding NC communities. Browse used cars, trucks, and SUVs by city and ask about financing."
+        meta_description=_snippet(
+            f"{_brand()} is in {current_app.config['BUSINESS_CITY']}, {current_app.config['BUSINESS_STATE']}. "
+            "See distances and directions from Raleigh, Durham, Cary, Fayetteville, Pinehurst, and nearby towns."
         ),
         page_type='service_area',
     )
@@ -1325,10 +1534,9 @@ def vehicle_vin_record(vin):
         else 'no longer available'
     )
     meta_title = f"VIN {normalized_vin} Lookup: {vehicle.title} | {current_app.config['BUSINESS_NAME']}"
-    meta_description = (
-        f"Look up VIN {normalized_vin}, a {vehicle.title} recorded by "
-        f"{current_app.config['BUSINESS_NAME']} as {listing_status}. "
-        f"Review vehicle specifications, listing status, and similar {vehicle.make} vehicles."
+    meta_description = _snippet(
+        f"VIN {normalized_vin}: {vehicle.title}, {listing_status} at {_brand()}. "
+        f"See its specifications and similar {vehicle.make} vehicles."
     )
 
     return render_template(
@@ -1527,11 +1735,9 @@ def vehicle_detail(slug):
     if vehicle.status != 'available':
         flash('This vehicle is no longer available.', 'info')
 
-    from app.pricing import payment_examples
     from app.shopper import appointment_slots, similar_vehicles, vehicle_interest_message
 
     related = similar_vehicles(vehicle)
-    payments = payment_examples(vehicle.display_price)
     slots = appointment_slots()
     interest_message = vehicle_interest_message(vehicle)
     from app.google_reviews import google_reviews_summary
@@ -1564,97 +1770,32 @@ def vehicle_detail(slug):
 
     location_phrase = f" in {current_app.config['BUSINESS_CITY']}, {current_app.config['BUSINESS_STATE']}"
     listing_status = 'for Sale' if vehicle.status == 'available' else ('Sold' if vehicle.status == 'sold' else 'Unavailable')
-    vin_phrase = f" | VIN {vehicle.vin}" if vehicle.vin else ''
-    
-    # Enhanced meta title with price tier keywords
-    if vehicle.status == 'available':
-        price_tier = _get_price_tier(vehicle.display_price)
-        if vehicle.seo_title:
-            meta_title = f"{vehicle.seo_title} | {current_app.config['BUSINESS_NAME']}"
-        else:
-            price_keyword = price_tier["display"]
-            meta_title = (
-                f"{price_keyword} {vehicle.title} ${vehicle.display_price:,.0f} "
-                f"for Sale{location_phrase} | {current_app.config['BUSINESS_NAME']}"
-            )
-    else:
-        meta_title = f"{vehicle.title} {listing_status}{location_phrase} | {current_app.config['BUSINESS_NAME']}"
-    
-    meta_title += vin_phrase
+    place = f"{current_app.config['BUSINESS_CITY']}, {current_app.config['BUSINESS_STATE']}"
+    vin_phrase = f" VIN {vehicle.vin}." if vehicle.vin else ''
+    title_phrase = f"{(vehicle.title_status or 'clean').replace('_', ' ')} title"
 
-    title_phrase = (
-        f"{vehicle.title_status.replace('_', ' ').title()} title" if vehicle.title_status
-        else "clean title"
-    )
-    
-    # Enhanced meta description with price tier and condition keywords
+    # VINs have their own pages, so titles carry the facts shoppers compare instead.
     if vehicle.status == 'available':
-        price_tier = _get_price_tier(vehicle.display_price)
-        condition_kw = _get_condition_keywords(vehicle)
-        condition_phrase = f", {', '.join(condition_kw)}" if condition_kw else ""
-        
-        if vehicle.seo_description:
-            meta_description = vehicle.seo_description
-        else:
-            meta_description = (
-                f"Shop this {vehicle.title} with {vehicle.mileage:,} miles at "
-                f"{current_app.config['BUSINESS_NAME']}{condition_phrase}. "
-                f"Asking: ${vehicle.display_price:,.0f}. "
-                f"{vehicle.condition.title()} condition, {title_phrase}. "
-                f"Financing available through Lendmark Financial Services."
-            )
-    else:
-        meta_description = (
-            f"This {vehicle.title} is {listing_status.lower()} at {current_app.config['BUSINESS_NAME']} "
-            f"in {current_app.config['BUSINESS_CITY']}, {current_app.config['BUSINESS_STATE']}. "
-            "View its listing details and browse similar used cars, trucks, and SUVs currently for sale."
+        meta_title = (
+            _search_title(vehicle.seo_title, limit=70) if vehicle.seo_title
+            else _vehicle_title_parts(vehicle)
         )
-    safety_blurb = nhtsa_safety_seo_blurb(vehicle)
-    if safety_blurb and vehicle.status == 'available' and not vehicle.seo_description:
-        # Keep under common SERP length while adding unique safety context.
-        combined = f"{meta_description} {safety_blurb}"
-        meta_description = combined if len(combined) <= 320 else f"{meta_description[:200].rstrip()}… {safety_blurb}"
-        if len(meta_description) > 320:
-            meta_description = meta_description[:317].rsplit(' ', 1)[0] + '…'
-    if vehicle.vin:
-        meta_description = f"VIN {vehicle.vin}. {meta_description}"
-        if len(meta_description) > 320:
-            meta_description = meta_description[:317].rsplit(' ', 1)[0] + '…'
-    
-    # Enhanced meta keywords with price tier and condition
-    if vehicle.meta_keywords:
-        meta_keywords = vehicle.meta_keywords
+        meta_description = vehicle.seo_description or _snippet(
+            f"{vehicle.title} for sale in {place}: {format_mileage(vehicle.mileage)}, {title_phrase}, "
+            f"{format_price(vehicle.display_price)} out the door.{vin_phrase}"
+            + (f" {nhtsa_safety_seo_blurb(vehicle) or ''}" if vehicle.nhtsa_overall_stars else '')
+        )
     else:
-        price_tier = _get_price_tier(vehicle.display_price)
-        condition_kw = _get_condition_keywords(vehicle)
-        
-        meta_keywords = ', '.join(filter(None, [
-            # Price tier keywords
-            price_tier["keywords"][0] if price_tier["keywords"] else None,
-            f"${vehicle.display_price//1000*1000:,.0f}" if vehicle.display_price else None,
-            
-            # Standard vehicle identifiers
-            str(vehicle.year), vehicle.make, vehicle.model, vehicle.trim,
-            vehicle.body_style, vehicle.exterior_color,
-            
-            # Location
-            current_app.config['BUSINESS_CITY'],
-            current_app.config['BUSINESS_STATE'],
-            
-            # Condition and title
-            vehicle.condition.replace('_', ' ') if vehicle.condition else None,
-            title_phrase,
-            ', '.join(condition_kw) if condition_kw else None,
-            
-            # General
-            'used car for sale',
-            'inventory',
-            
-            # Safety if available
-            'NHTSA safety rating' if vehicle.nhtsa_overall_stars else '',
-            f'{vehicle.nhtsa_overall_stars}-star NHTSA' if vehicle.nhtsa_overall_stars else '',
-            'crash test ratings' if vehicle.nhtsa_overall_rating else '',
-        ]))
+        meta_title = _search_title(f"{vehicle.title} {listing_status}{location_phrase}")
+        meta_description = _snippet(
+            f"{vehicle.title} in {place}, {'now sold' if vehicle.status == 'sold' else 'not currently available'}."
+            f"{vin_phrase} See its details and similar cars for sale."
+        )
+
+    meta_keywords = vehicle.meta_keywords or ', '.join(filter(None, [
+        str(vehicle.year), vehicle.make, vehicle.model, vehicle.trim, vehicle.body_style,
+        vehicle.exterior_color, title_phrase, place, 'used car for sale',
+    ]))
 
     og_image = vehicle.primary_image_url(absolute=True)
 
@@ -1684,7 +1825,6 @@ def vehicle_detail(slug):
         buyer_guides=published_buyer_guides(),
         related=related,
         form=form,
-        payment_examples=payments,
         test_drive_form=test_drive_form,
         alert_form=alert_form,
         interest_message=interest_message,
@@ -1814,6 +1954,42 @@ def api_vehicles_summary():
         }
         for v in ordered
     ]})
+
+
+@main.get('/api/search/suggest')
+def api_search_suggest():
+    """Live search box results: how the words were read, plus matching stock."""
+    search = ' '.join((request.args.get('q') or '').split())[:120]
+    if rate_limit_exceeded(f'search-suggest:{client_ip()}', limit=120, window_seconds=60):
+        response = jsonify(error='Too many searches. Try again shortly.')
+        response.status_code = 429
+        response.headers['Cache-Control'] = 'no-store'
+    else:
+        parsed = _interpret_search(search)
+        query = _build_inventory_query(parsed=parsed)
+        vehicles = query.limit(5).all()
+        response = jsonify({
+            'chips': parsed.chips if parsed else [],
+            'total': query.count(),
+            'vehicles': [
+                {
+                    'title': vehicle.title,
+                    'url': url_for('main.vehicle_detail', slug=vehicle.slug),
+                    'image': (
+                        vehicle.primary_image().variant_url('card') if vehicle.primary_image()
+                        else vehicle.primary_image_url()
+                    ),
+                    'price': format_price(vehicle.display_price),
+                    'mileage': format_mileage(vehicle.mileage),
+                    'title_status': vehicle.title_status or 'clean',
+                }
+                for vehicle in vehicles
+            ],
+            'url': url_for('main.inventory', q=search or None),
+        })
+        response.headers['Cache-Control'] = 'public, max-age=30'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return response
 
 
 @main.route('/saved-vehicles')
@@ -2147,7 +2323,7 @@ def about():
         structured_website=structured_data_website(),
         meta_title=f"About {current_app.config['BUSINESS_NAME']} | Used Car Dealer in {current_app.config['BUSINESS_CITY']}",
         meta_description=(
-            f"Learn about {current_app.config['BUSINESS_NAME']}, a trusted used car dealership in "
+            f"Learn about {current_app.config['BUSINESS_NAME']}, a used car dealership in "
             f"{current_app.config['BUSINESS_CITY']}, {current_app.config['BUSINESS_STATE']} offering quality "
             f"pre-owned vehicles, financing through Lendmark Financial Services, and transparent pricing."
         ),
@@ -2189,6 +2365,7 @@ def financing():
         breadcrumbs=breadcrumbs,
         structured_local=structured_data_local_business(),
         structured_website=structured_data_website(),
+        faqs=faqs,
         structured_faq=structured_data_faq(faqs),
         structured_how_to=structured_data_how_to(
             f"How to Finance a Used Car at {current_app.config['BUSINESS_NAME']}",
@@ -2344,7 +2521,7 @@ def sell_your_car():
     ])
     faqs = [
         ("How do I get an offer for my car?",
-         "Fill out our online appraisal form or visit our dealership. We will evaluate your vehicle and provide a fair cash offer."),
+         "Fill out our online appraisal form or visit our dealership. We will look over your vehicle and follow up about an offer."),
         ("Do you buy cars that are not running?",
          "Yes, we purchase vehicles in any condition, including non-running cars, trucks, and SUVs."),
         ("What paperwork do I need to sell my car?",
@@ -2356,11 +2533,12 @@ def sell_your_car():
         breadcrumbs=breadcrumbs,
         structured_local=structured_data_local_business(),
         structured_website=structured_data_website(),
+        faqs=faqs,
         structured_faq=structured_data_faq(faqs),
         meta_title=f"Sell or Trade In Your Car in {current_app.config['BUSINESS_CITY']}, {current_app.config['BUSINESS_STATE']} | {current_app.config['BUSINESS_NAME']}",
         meta_description=(
             f"Sell your car to {current_app.config['BUSINESS_NAME']} in {current_app.config['BUSINESS_CITY']}, "
-            f"{current_app.config['BUSINESS_STATE']}. Get a fair cash offer, fast payment, and hassle-free paperwork. Trade-ins welcome."
+            f"{current_app.config['BUSINESS_STATE']}. Tell us about your vehicle and we will follow up about an offer. Trade-ins welcome."
         ),
         page_type='sell_your_car',
     )
@@ -2556,34 +2734,30 @@ def sitemap():
         if vehicle.status != 'available' and not vehicle.is_coming_soon
     ]
     pages = [
-        {'loc': url_for('main.index', _external=True), 'priority': '1.00', 'changefreq': 'daily'},
-        {'loc': url_for('main.about', _external=True), 'priority': '0.70', 'changefreq': 'monthly'},
-        {'loc': url_for('main.financing', _external=True), 'priority': '0.80', 'changefreq': 'monthly'},
-        {'loc': url_for('main.sell_your_car', _external=True), 'priority': '0.80', 'changefreq': 'monthly'},
-        {'loc': url_for('main.contact', _external=True), 'priority': '0.80', 'changefreq': 'monthly'},
-        {'loc': url_for('main.service_area', _external=True), 'priority': '0.80', 'changefreq': 'weekly'},
-        {'loc': url_for('main.blog_list', _external=True), 'priority': '0.60', 'changefreq': 'weekly'},
+        {'loc': url_for('main.index', _external=True)},
+        {'loc': url_for('main.about', _external=True)},
+        {'loc': url_for('main.financing', _external=True)},
+        {'loc': url_for('main.sell_your_car', _external=True)},
+        {'loc': url_for('main.contact', _external=True)},
+        {'loc': url_for('main.service_area', _external=True)},
+        {'loc': url_for('main.blog_list', _external=True)},
     ]
     if available_vehicles:
-        pages.append({'loc': url_for('main.inventory', _external=True), 'priority': '0.90', 'changefreq': 'daily', 'lastmod': inventory_lastmod})
+        pages.append({'loc': url_for('main.inventory', _external=True), 'lastmod': inventory_lastmod})
     if coming_soon_vehicles:
-        pages.append({'loc': url_for('main.coming_soon', _external=True), 'priority': '0.70', 'changefreq': 'daily', 'lastmod': inventory_lastmod})
+        pages.append({'loc': url_for('main.coming_soon', _external=True), 'lastmod': inventory_lastmod})
     if archived_vehicles:
-        pages.append({'loc': url_for('main.vehicle_archive', _external=True), 'priority': '0.50', 'changefreq': 'weekly', 'lastmod': inventory_lastmod})
+        pages.append({'loc': url_for('main.vehicle_archive', _external=True), 'lastmod': inventory_lastmod})
 
     for post in BlogPost.query.filter_by(is_published=True).all():
         pages.append({
             'loc': url_for('main.blog_post_detail', slug=post.slug, _external=True),
-            'priority': '0.55',
-            'changefreq': 'monthly',
             'lastmod': (post.updated_at or post.created_at).isoformat() + 'Z',
         })
 
     for landing in _available_model_landings():
         pages.append({
             'loc': url_for('main.inventory_by_model', slug=landing['slug'], _external=True),
-            'priority': '0.70',
-            'changefreq': 'daily',
             'lastmod': landing['lastmod'].isoformat() + 'Z' if landing['lastmod'] else None,
         })
 
@@ -2594,44 +2768,24 @@ def sitemap():
     has_premium = any(vehicle.display_price >= 30000 for vehicle in available_vehicles)
     has_certified = any(vehicle.condition == 'certified' for vehicle in available_vehicles)
 
-    for city, state in current_app.config.get('SERVICE_AREAS', []) if available_vehicles else []:
-        city_slug = city.lower().replace(' ', '-')
-        state_slug = state.lower()
-        pages.append({
-            'loc': url_for('main.inventory_by_city', city=city_slug, state=state_slug, _external=True),
-            'priority': '0.75',
-            'changefreq': 'daily',
-            'lastmod': inventory_lastmod,
-        })
-        for link in _inventory_landing_links(city, state, top_makes, body_styles, has_rebuilt):
-            pages.append({
-                'loc': link['url'],
-                'priority': '0.65',
-                'changefreq': 'weekly',
-                'lastmod': inventory_lastmod,
-            })
-        
+    # One "near" page per service city, but make, style, price, and title pages
+    # only for the city the dealership is in.
+    if available_vehicles:
+        landing_urls = [
+            url_for('main.inventory_by_city', city=city.lower().replace(' ', '-'),
+                    state=state.lower(), _external=True)
+            for city, state in current_app.config.get('SERVICE_AREAS', [])
+        ]
+        landing_urls += [
+            link['url'] for link in _inventory_landing_links(top_makes, body_styles, has_rebuilt)
+        ]
         if has_budget:
-            pages.append({
-                'loc': url_for('main.inventory_cheap_by_city', max_price=15000, city=city_slug, state=state_slug, _external=True),
-                'priority': '0.70',
-                'changefreq': 'daily',
-                'lastmod': inventory_lastmod,
-            })
+            landing_urls.append(_home_landing_url('main.inventory_cheap_by_city', max_price=15000))
         if has_premium:
-            pages.append({
-                'loc': url_for('main.inventory_luxury_by_city', min_price=30000, city=city_slug, state=state_slug, _external=True),
-                'priority': '0.70',
-                'changefreq': 'daily',
-                'lastmod': inventory_lastmod,
-            })
+            landing_urls.append(_home_landing_url('main.inventory_luxury_by_city', min_price=30000))
         if has_certified:
-            pages.append({
-                'loc': url_for('main.inventory_certified_by_city', city=city_slug, state=state_slug, _external=True),
-                'priority': '0.65',
-                'changefreq': 'weekly',
-                'lastmod': inventory_lastmod,
-            })
+            landing_urls.append(_home_landing_url('main.inventory_certified_by_city'))
+        pages.extend({'loc': url, 'lastmod': inventory_lastmod} for url in landing_urls)
 
     for vehicle in vehicles:
         if vehicle.is_coming_soon and vehicle.status == 'available':
@@ -2639,8 +2793,6 @@ def sitemap():
         images = vehicle.ordered_images()[:5]
         pages.append({
             'loc': url_for('main.vehicle_detail', slug=vehicle.slug, _external=True),
-            'priority': '0.70',
-            'changefreq': 'weekly',
             'lastmod': (vehicle.updated_at or vehicle.created_at).isoformat() + 'Z',
             'images': [{'loc': img.absolute_url, 'caption': vehicle.title} for img in images]
         })
@@ -2648,8 +2800,6 @@ def sitemap():
         if is_valid_vin(normalized_vin):
             pages.append({
                 'loc': url_for('main.vehicle_vin_record', vin=normalized_vin, _external=True),
-                'priority': '0.60',
-                'changefreq': 'monthly',
                 'lastmod': (vehicle.updated_at or vehicle.created_at).isoformat() + 'Z',
             })
     for page in pages:
@@ -2664,30 +2814,17 @@ def sitemap():
 @main.route('/robots.txt')
 def robots():
     sitemap_url = current_app.config['SITE_URL'].rstrip('/') + url_for('main.sitemap')
+    # /api/google-reviews fills in reviews while a page renders, so crawlers need it.
+    # It answers with X-Robots-Tag: noindex, so it cannot become a result itself.
     content = f"""User-agent: *
+Allow: /api/google-reviews
+Disallow: /api/
 Disallow: /admin/
-Disallow: /admin/*
 Disallow: /static/uploads/carfax/
 Disallow: /carfax/
 Disallow: /healthz
-Disallow: /api/
 Disallow: /saved-vehicles
 Disallow: /compare
-Allow: /
-Allow: /inventory/
-Allow: /vin/
-Allow: /inventory/used-cars-for-sale-in-*
-Allow: /inventory/used-*-for-sale-in-*
-Allow: /inventory/rebuilt-title-cars-for-sale-in-*
-Allow: /service-area
-Allow: /about
-Allow: /financing
-Allow: /sell-your-car
-Allow: /contact
-Allow: /blog
-Allow: /sitemap.xml
-Allow: /*.txt
-Allow: /indexnow/
 
 Sitemap: {sitemap_url}
 """

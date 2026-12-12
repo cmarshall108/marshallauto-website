@@ -12,112 +12,59 @@
 {% endblock %}
 
 {% block content %}
-<!-- Hero -->
+{% set phone_digits = business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') %}
+{% set directions_url = 'https://www.google.com/maps/dir/?api=1&destination=' ~ ((business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode) %}
 <section class="hero-section">
-    <div class="container">
-        <div class="row align-items-center">
-            <div class="col-12 col-lg-9 col-xl-8 mb-lg-0">
-                <p class="hero-eyebrow">{{ business_city }}, {{ business_state }} &middot; Marshall Auto</p>
-                <h1>{{ site_setting.get('home_hero_title') or ('Used Cars for Sale in ' ~ business_city ~ ', ' ~ business_state) }}</h1>
-                <p class="hero-subtitle mb-3">{{ site_setting.get('home_hero_subtitle') or 'Clean-title and rebuilt-title vehicles. No extra dealer fees.' }}</p>
-                <p class="hero-value-note text-white-50 mb-4">Advertised prices are out-the-door prices.</p>
-                <div class="hero-actions d-flex flex-wrap gap-3 justify-content-lg-start justify-content-center">
-                    <a href="#featured-inventory" class="btn btn-primary btn-lg" data-homepage-cta="browse_inventory">
-                        <i class="bi bi-search me-2"></i>See Available Vehicles
-                    </a>
-                    <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="btn btn-outline-light btn-lg">
-                        <i class="bi bi-telephone-fill me-2"></i>Call Our Cell
-                    </a>
-                    <a href="https://www.google.com/maps/dir/?api=1&amp;destination={{ (business_address ~ ', ' ~ business_city ~ ', ' ~ business_state ~ ' ' ~ business_zip) | urlencode }}"
-                       class="btn btn-outline-light btn-lg" target="_blank" rel="noopener"
-                       aria-label="Get directions to {{ business_name }} at {{ business_address }}, {{ business_city }}, {{ business_state }} {{ business_zip }}">
-                        <i class="bi bi-geo-alt-fill me-2" aria-hidden="true"></i>Get Directions
-                    </a>
+    <div class="container hero-grid">
+        <h1>{{ site_setting.get('home_hero_title') or ('Used Cars for Sale in ' ~ business_city ~ ', ' ~ business_state) }}</h1>
+        <div>
+            <p class="hero-subtitle">{{ site_setting.get('home_hero_subtitle') or 'Clean-title and rebuilt-title vehicles. No extra dealer fees.' }}</p>
+            <form class="smart-search" action="{{ url_for('main.inventory') }}" method="get" role="search" data-smart-search="{{ url_for('main.api_search_suggest') }}">
+                <div class="smart-search-field">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" aria-label="Describe the car you want" placeholder="Describe the car you want" autocomplete="off" enterkeyhint="search" maxlength="120">
+                    <button class="btn btn-accent" type="submit">Search</button>
                 </div>
+            </form>
+            {% if facets and facets.total %}
+            {# Suggestions come from current stock, so each one returns cars. #}
+            <p class="hero-tries">
+                <span>Try</span>
+                {% for style, count in facets.body_styles[:1] %}<a href="{{ url_for('main.inventory', q=style) }}" rel="nofollow">{{ style }}</a>{% endfor %}
+                {% if facets.price_min is not none and facets.price_min < 10000 %}<a href="{{ url_for('main.inventory', q='under $10,000') }}" rel="nofollow">under $10,000</a>{% endif %}
+                {% for make, count in facets.makes[:2] %}<a href="{{ url_for('main.inventory', q=make) }}" rel="nofollow">{{ make }}</a>{% endfor %}
+            </p>
+            {% endif %}
+            <div class="hero-actions">
+                <a href="#featured-inventory" class="btn btn-primary" data-homepage-cta="browse_inventory">See Available Vehicles</a>
+                <a href="tel:{{ phone_digits }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i>Call Our Cell</a>
+                <a class="hero-directions" href="{{ directions_url }}" target="_blank" rel="noopener"
+                   aria-label="Get directions to {{ business_name }} at {{ business_address }}, {{ business_city }}, {{ business_state }} {{ business_zip }}"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i>Get Directions</a>
             </div>
         </div>
     </div>
 </section>
 
-<!-- Featured Inventory -->
-<section class="section-padding bg-light-brand" id="featured-inventory">
+<section class="section-padding" id="featured-inventory" aria-labelledby="featured-title">
     <div class="container">
-        <div class="text-center mb-4">
-            <span class="section-eyebrow">In stock now</span>
-            <h2 class="section-title">Available Vehicles</h2>
-            <p class="section-subtitle mx-auto">Compare photos, mileage, title status, and upfront prices.</p>
-        </div>
-        <div class="inventory-grid" itemscope itemtype="https://schema.org/ItemList">
-            <meta itemprop="name" content="Featured Vehicles at {{ business_name }}">
+        <h2 class="visually-hidden" id="featured-title">Available Vehicles</h2>
+        <div class="inventory-grid">
             {% for vehicle in featured %}
-            <div class="vehicle-card" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                <meta itemprop="position" content="{{ loop.index }}">
-                <meta itemprop="url" content="{{ site_url }}{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}">
-                <button type="button" class="favorite-btn js-favorite-btn" data-slug="{{ vehicle.slug }}" aria-label="Save {{ vehicle.title }} to favorites"><i class="bi bi-heart"></i></button>
-                <a href="{{ url_for('main.vehicle_detail', slug=vehicle.slug) }}" class="text-decoration-none text-dark"
-                   data-homepage-vehicle="{{ vehicle.id }}" data-homepage-vehicle-label="{{ vehicle.title }}">
-                    <div class="card-img-wrapper">
-                        {% set img = vehicle.primary_image() %}
-                        <img src="{{ vehicle.primary_image_url() }}"
-                             {% if img and img.srcset %}srcset="{{ img.srcset }}" sizes="(max-width: 575px) 100vw, (max-width: 991px) 50vw, 350px"{% endif %}
-                             class="card-img-top"
-                             alt="{{ vehicle.image_alt() }}"
-                             width="{{ img.width if img and img.width else 600 }}"
-                             height="{{ img.height if img and img.height else 400 }}"
-                             loading="{{ 'eager' if loop.first else 'lazy' }}"
-                             {% if loop.first %}fetchpriority="high"{% endif %}
-                             decoding="async">
-                        <span class="badge-condition">{{ vehicle.condition | title }}</span>
-                        <div class="vehicle-card-badges">
-                            {% if vehicle.is_low_mileage %}
-                            <span class="badge-low-miles" title="Low mileage — {{ vehicle.mileage | format_mileage }}">
-                                <span class="badge-low-miles-label">Low Mileage</span>
-                                <span class="badge-low-miles-value">{{ vehicle.mileage | format_mileage_badge }}</span>
-                            </span>
-                            {% endif %}
-                            <div class="vehicle-card-meta-badges">
-                                {% if not vehicle.title_status or vehicle.title_status == 'clean' %}
-                                <span class="badge badge-title-status bg-success">Clean Title</span>
-                                {% elif vehicle.title_status == 'rebuilt' %}
-                                <span class="badge badge-title-status bg-warning text-dark">Rebuilt Title</span>
-                                {% elif vehicle.title_status == 'salvage' %}
-                                <span class="badge badge-title-status bg-danger">Salvage Title</span>
-                                {% endif %}
-                                {% for feature in vehicle.entertainment_feature_list %}
-                                    {% if 'apple carplay' in feature | lower %}
-                                <span class="badge badge-title-status bg-info text-dark">Apple CarPlay</span>
-                                    {% elif 'android auto' in feature | lower %}
-                                <span class="badge badge-title-status bg-info text-dark">Android Auto</span>
-                                    {% endif %}
-                                {% endfor %}
-                            </div>
-                        </div>
-                    </div>
-                    <div class="card-body p-4">
-                        <h5 class="card-title">{{ vehicle.title }}</h5>
-                        <p class="quick-specs mb-2">
-                            <i class="bi bi-speedometer2 me-1"></i> {{ vehicle.mileage | format_mileage }}
-                            {% if vehicle.drivetrain %}<span class="mx-1">|</span><i class="bi bi-gear-wide me-1"></i> {{ vehicle.drivetrain }}{% endif %}
-                        </p>
-                        {% include "_price_display.html" %}
-                    </div>
-                </a>
-                <p class="px-4 pb-3 mb-0 small text-muted">Interested in this vehicle? <a href="{{ url_for('main.financing', vehicle_id=vehicle.id) }}">Apply securely online</a>. Approval and terms are determined by the lender.</p>
-            </div>
+            {% with card_eager=loop.index <= 3, card_home=true %}
+            {% include "_vehicle_card.html" %}
+            {% endwith %}
             {% else %}
-            <div class="col-12 text-center text-muted">
-                <p>No vehicles in inventory yet. Check back soon!</p>
+            <div class="card p-4">
+                <h3>Nothing on the lot right now</h3>
+                <p>New vehicles are added as they are ready. Call us and tell us what you are looking for.</p>
+                <a class="btn btn-primary align-self-start" href="tel:{{ phone_digits }}">Call {{ business_phone }}</a>
             </div>
             {% endfor %}
         </div>
-        <div class="text-center mt-5">
+        <div class="after-grid">
             <a href="{{ url_for('main.inventory') }}" class="btn btn-primary btn-lg" data-homepage-cta="view_all_inventory">View All Inventory</a>
-        </div>
-        <details class="search-box homepage-search mt-4">
-            <summary class="homepage-search-summary">
-                <span><i class="bi bi-search me-2" aria-hidden="true"></i>Filter by make, model, or budget</span>
-                <i class="bi bi-chevron-down" aria-hidden="true"></i>
-            </summary>
+            <details class="search-box homepage-search">
+                <summary class="homepage-search-summary"><span>Filter by make, model, or budget</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
             <form action="{{ url_for('main.inventory') }}" method="GET" data-homepage-search>
                 <div class="row g-2">
                     <div class="col-6">
@@ -149,53 +96,55 @@
                     </div>
                 </div>
             </form>
-        </details>
+            </details>
+        </div>
     </div>
 </section>
 
 {% if featured %}
 <a class="financing-banner homepage-financing-banner" href="{{ url_for('main.financing') }}" aria-label="Apply online for vehicle financing.">
-    <span class="financing-banner-kicker">New</span>
     <span class="financing-banner-message">We Now Offer Financing</span>
-    <span class="financing-banner-cta">Apply online <i class="bi bi-arrow-right-circle-fill" aria-hidden="true"></i></span>
+    <span class="financing-banner-cta">Apply online</span>
 </a>
 {% endif %}
 
-<div class="hero-assurances">
-    <div class="container">
-        <div><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Advertised price is the out-the-door price</div>
-        <div><i class="bi bi-cash-stack" aria-hidden="true"></i> No extra fees</div>
-        <div><i class="bi bi-file-earmark-text" aria-hidden="true"></i> History reports on qualifying vehicles</div>
-        <div><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Trade-ins welcome</div>
-        <div><i class="bi bi-calendar-check" aria-hidden="true"></i> Test drives on your schedule</div>
-    </div>
-</div>
-
-{% if coming_soon %}
+{% if featured %}
+{% set example = featured | sort(attribute='display_price') | first %}
 <section class="section-padding">
-    <div class="container">
-        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
-            <div>
-                <h2 class="section-title mb-2">Coming Soon</h2>
-                <p class="section-subtitle mb-0">A first look at vehicles we're getting ready. Ask us for updates.</p>
-            </div>
-            <a href="{{ url_for('main.coming_soon') }}" class="btn btn-outline-primary">See What's Coming</a>
+    <div class="container price-proof">
+        <div>
+            <h2>The price you see is the price you pay.</h2>
+            <p class="section-subtitle">Marshall Auto does not add dealer, documentation, or other extra fees. Here is how that works on a car we have today.</p>
+            <a class="btn btn-outline-primary" href="{{ url_for('main.vehicle_detail', slug=example.slug) }}">See the {{ example.year }} {{ example.make }} {{ example.model }}</a>
         </div>
-        {% set vehicles = coming_soon %}
-        {% include "_coming_soon_cards.html" %}
+        <dl class="price-sheet">
+            <div><dt>{{ example.title }}</dt><dd>{{ example.display_price | format_price }}</dd></div>
+            <div><dt>Dealer fee</dt><dd>$0</dd></div>
+            <div><dt>Documentation fee</dt><dd>$0</dd></div>
+            <div><dt>Out the door</dt><dd>{{ example.display_price | format_price }}</dd></div>
+        </dl>
     </div>
 </section>
 {% endif %}
+
+<section class="hero-assurances" aria-label="What to expect">
+    <div class="container">
+        <div><h3>Every car inspected</h3><p>We inspect every car before we sell it.</p></div>
+        <div><h3>History reports</h3><p>CarFax reports are available on qualifying vehicles.</p></div>
+        <div><h3>Title status up front</h3><p>Clean, rebuilt, or salvage is shown on every vehicle.</p></div>
+        <div><h3>Trade-ins welcome</h3><p><a href="{{ url_for('main.sell_your_car') }}">Tell us about your car</a> and put its value toward the next one.</p></div>
+        <div><h3>Test drives</h3><p>Request a time from any vehicle page, or call us.</p></div>
+    </div>
+</section>
 
 <!-- Reviews -->
 {% set gr = google_reviews or {} %}
 {% if approved_reviews or gr.url or gr.live_enabled %}
 <section id="customer-reviews" class="section-padding"{% if gr.live_enabled %} data-google-reviews-url="{{ url_for('main.google_reviews_live') }}" data-google-review-limit="5"{% endif %}>
     <div class="container">
-        <div class="text-center mb-4">
-            <p class="section-eyebrow mb-2">Google reviews</p>
-            <h2 class="section-title">What Our Customers Say</h2>
-            <p class="section-subtitle mx-auto mb-3" data-google-review-summary>
+        <div class="mb-4">
+                        <h2 class="section-title">What Our Customers Say</h2>
+            <p class="section-subtitle mb-3" data-google-review-summary>
                 {% if gr.rating and gr.count is not none %}
                 <strong>{{ gr.rating }}</strong> out of 5 on Google · {{ gr.count }} review{{ 's' if gr.count != 1 else '' }}
                 {% elif aggregate %}
@@ -205,7 +154,7 @@
                 {% endif %}
             </p>
             {% if gr.url %}
-            <div class="d-flex flex-wrap gap-2 justify-content-center mb-2">
+            <div class="d-flex flex-wrap gap-2 mb-2">
                 <a class="btn btn-primary" href="{{ gr.url }}" target="_blank" rel="noopener noreferrer">
                     <i class="bi bi-google me-1"></i> See all Google reviews
                 </a>
@@ -216,7 +165,7 @@
             {% endif %}
         </div>
         {% if gr.live_enabled %}
-        <p class="google-review-credit text-center mb-3" data-google-review-credit hidden>
+        <p class="google-review-credit mb-3" data-google-review-credit hidden>
             <img class="google-review-mark" src="{{ asset_url('images/google-maps-attribution.png') }}" width="98" height="18" alt="Google Maps" translate="no" loading="lazy">
             <span data-google-review-order hidden>Sorted by relevance · </span>
             <a href="https://www.google.com/intl/en_us/help/terms_maps.html" target="_blank" rel="noopener noreferrer">Maps terms</a> ·
@@ -239,8 +188,8 @@
                         <span class="badge text-bg-light border">{{ review.source }}</span>
                         {% endif %}
                     </div>
-                    {% if review.title %}<h5 class="fw-bold">{{ review.title }}</h5>{% endif %}
-                    <p class="text-muted flex-grow-1">"{{ review.content }}"</p>
+                    {% if review.title %}<h3 class="h5">{{ review.title }}</h3>{% endif %}
+                    <p class="text-muted flex-grow-1">“{{ review.content }}”</p>
                     <p class="mb-0"><strong>— {{ review.author_name }}</strong></p>
                     {% if review.source_url %}
                     <a class="small mt-2" href="{{ review.source_url }}" target="_blank" rel="noopener noreferrer">Read original{% if review.source == 'Google' %} on Google Maps{% endif %}</a>
@@ -272,144 +221,33 @@
 </section>
 {% endif %}
 
-<!-- Why Choose Us -->
-<section class="section-padding ownership-section">
-    <div class="container">
-        <div class="text-center mb-5">
-            <h2 class="section-title">Why Buy From Marshall Auto LLC?</h2>
-            <p class="section-subtitle mx-auto">We make car buying simple, transparent, and stress-free.</p>
-        </div>
-        <div class="row g-4">
-            <div class="col-md-4 text-center">
-                <div class="feature-icon"><i class="bi bi-patch-check-fill"></i></div>
-                <h5 class="fw-bold">No Extra Fees</h5>
-                <p class="text-muted">The price on the vehicle is the out-the-door price. Marshall Auto does not add dealer, documentation, or other extra fees.</p>
-            </div>
-            <div class="col-md-4 text-center">
-                <div class="feature-icon"><i class="bi bi-file-earmark-text"></i></div>
-                <h5 class="fw-bold">CarFax Available</h5>
-                <p class="text-muted">CarFax history reports are available on qualifying vehicles so you can buy with confidence.</p>
-            </div>
-            <div class="col-md-4 text-center">
-                <div class="feature-icon"><i class="bi bi-wrench-adjustable"></i></div>
-                <h5 class="fw-bold">Inspected & Serviced</h5>
-                <p class="text-muted">Our technicians inspect each vehicle and maintain full service records.</p>
-            </div>
-            <div class="col-md-4 text-center">
-                <div class="feature-icon"><i class="bi bi-cash-coin"></i></div>
-                <h5 class="fw-bold">Financing Options</h5>
-                <p class="text-muted">We work with Lendmark and Westlake Financial. Bad, limited, or no credit? You may still get approved; approval is not guaranteed.</p>
-            </div>
-            <div class="col-md-4 text-center">
-                <div class="feature-icon"><i class="bi bi-arrow-left-right"></i></div>
-                <h5 class="fw-bold">Trade-Ins Welcome</h5>
-                <p class="text-muted">Get a fair market offer for your current vehicle and apply it toward your purchase.</p>
-            </div>
-            <div class="col-md-4 text-center">
-                <div class="feature-icon"><i class="bi bi-headset"></i></div>
-                <h5 class="fw-bold">Customer First</h5>
-                <p class="text-muted">No pressure sales, honest answers, and support long after you drive away.</p>
-            </div>
-            <div class="col-md-4 text-center">
-                <div class="feature-icon"><i class="bi bi-calendar-check"></i></div>
-                <h5 class="fw-bold">Easy Test Drives</h5>
-                <p class="text-muted">Schedule a test drive online or call us. We make it convenient for you.</p>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- Service Area / Local SEO -->
-{% if areas %}
+{% if coming_soon %}
 <section class="section-padding bg-light-brand">
     <div class="container">
-        <div class="text-center mb-5">
-            <h2 class="section-title">Used Cars Near You in {{ business_city }}, {{ business_state }}</h2>
-            <p class="section-subtitle mx-auto">{{ business_name }} proudly serves car shoppers throughout central North Carolina. Browse used cars, trucks, and SUVs for sale near your city:</p>
+        <div class="section-head">
+            <div><h2 class="section-title">Coming Soon</h2><p class="section-subtitle">Vehicles we are getting ready. Ask us for updates.</p></div>
+            <a href="{{ url_for('main.coming_soon') }}" class="btn btn-outline-primary">See What's Coming</a>
         </div>
-        <div class="row g-3 justify-content-center">
-            {% for city, state in areas %}
-            <div class="col-6 col-md-4 col-lg-3 text-center">
-                <a href="{{ url_for('main.inventory_by_city', city=city.lower().replace(' ', '-'), state=state.lower()) }}" class="btn btn-outline-primary w-100">{{ city }}, {{ state }}</a>
-            </div>
-            {% endfor %}
-        </div>
-        <div class="text-center mt-4">
-            <a href="{{ url_for('main.service_area') }}" class="fw-semibold">View All Service Areas &rarr;</a>
-        </div>
+        {% set vehicles = coming_soon %}
+        {% include "_coming_soon_cards.html" %}
     </div>
 </section>
 {% endif %}
 
-<!-- FAQ -->
-{% if home_faqs %}
 <section class="section-padding">
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-lg-8">
-                <h2 class="section-title text-center mb-4">Frequently Asked Questions</h2>
-                <div class="accordion" id="homeFaqAccordion">
-                    {% for question, answer in home_faqs %}
-                    <div class="accordion-item">
-                        <h3 class="accordion-header" id="home-faq-h-{{ loop.index }}">
-                            <button class="accordion-button {% if not loop.first %}collapsed{% endif %}" type="button"
-                                    data-bs-toggle="collapse" data-bs-target="#home-faq-{{ loop.index }}"
-                                    aria-expanded="{{ 'true' if loop.first else 'false' }}"
-                                    aria-controls="home-faq-{{ loop.index }}">
-                                {{ question }}
-                            </button>
-                        </h3>
-                        <div id="home-faq-{{ loop.index }}"
-                             class="accordion-collapse collapse {% if loop.first %}show{% endif %}"
-                             aria-labelledby="home-faq-h-{{ loop.index }}"
-                             data-bs-parent="#homeFaqAccordion">
-                            <div class="accordion-body text-muted">{{ answer }}</div>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
+    <div class="container split">
+        <div>
+            <h2 class="section-title">Vehicle Financing</h2>
+            <p>Marshall Auto works with Lendmark Financial Services and Westlake Financial. Buyers with bad, limited, or no credit may still get approved. Every application is reviewed individually, and approval is not guaranteed.</p>
+            <ul class="mb-4">
+                <li class="mb-2">Start with our online form for Lendmark or Westlake Financial.</li>
+                <li class="mb-2">Our team prepares and submits Westlake applications manually.</li>
+                <li class="mb-2">Review the lender's written APR, fees, term, and payment disclosures before signing.</li>
+            </ul>
+            <a href="{{ url_for('main.financing') }}" class="btn btn-accent">Review Financing</a>
         </div>
-    </div>
-</section>
-{% endif %}
-
-{% include "_recently_viewed.html" %}
-
-<!-- CTA -->
-<section class="cta-section text-center">
-    <div class="container">
-        <h2 class="fw-bold mb-3">Ready to Find Your Next Vehicle?</h2>
-        <p class="lead mb-4">Browse our inventory, review financing options, or visit us for a test drive.</p>
-        <div class="d-flex flex-wrap justify-content-center gap-3">
-            <a href="{{ url_for('main.inventory') }}" class="btn btn-primary btn-lg">Shop Now</a>
-            <a href="tel:{{ business_phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" class="btn btn-outline-light btn-lg">
-                <i class="bi bi-telephone-fill me-2"></i>Call Our Cell
-            </a>
-            <a href="{{ url_for('main.contact') }}" class="btn btn-outline-light btn-lg">Contact Us</a>
-        </div>
-    </div>
-</section>
-
-<!-- Financing Preview -->
-<section class="section-padding bg-light-brand">
-    <div class="container">
-        <div class="row align-items-center">
-            <div class="col-lg-6 mb-4 mb-lg-0">
-                <h2 class="section-title">Vehicle Financing</h2>
-                <p class="text-muted mb-4">Marshall Auto works with Lendmark Financial Services and Westlake Financial. Buyers with bad, limited, or no credit may still get approved. Every application is reviewed individually, and approval is not guaranteed.</p>
-                <ul class="list-unstyled mb-4">
-                    <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Start with our online form for Lendmark or Westlake Financial</li>
-                    <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Westlake applications are prepared and submitted manually by our team</li>
-                    <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Bad, limited, or no credit? Ask us about available options</li>
-                    <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Review the lender's written APR, fees, term, and payment disclosures before signing</li>
-                    <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> Trade-ins accepted</li>
-                </ul>
-                <a href="{{ url_for('main.financing') }}" class="btn btn-primary">Review Financing</a>
-            </div>
-            <div class="col-lg-6">
-                <div class="card border-0 shadow p-4">
-                    <h5 class="fw-bold mb-3">Estimate Your Payment</h5>
+        <div>
+            <h3 class="mb-3">Estimate Your Payment</h3>
                     <form id="finance-calculator">
                         <div class="mb-3">
                             <label class="form-label" for="calc-price">Vehicle Price *</label>
@@ -451,9 +289,65 @@
                         </div>
                     </div>
                     <p class="small text-muted mt-3">Illustration only, not a credit decision, offer, or quote. It assumes a fixed APR and equal monthly payments and uses only the advertised out-the-door price less the down payment you enter as the amount financed. Marshall Auto does not add dealer or other extra fees to that price. A lender may still charge its own fees, and insurance is separate. Actual approval and terms are determined by the lender and final contract.</p>
+        </div>
+    </div>
+</section>
+
+<!-- FAQ -->
+{% if home_faqs %}
+<section class="section-padding">
+    <div class="container">
+        <div class="row">
+            <div class="col-lg-9">
+                <h2 class="section-title mb-3">Frequently Asked Questions</h2>
+                <div class="accordion" id="homeFaqAccordion">
+                    {% for question, answer in home_faqs %}
+                    <div class="accordion-item">
+                        <h3 class="accordion-header" id="home-faq-h-{{ loop.index }}">
+                            <button class="accordion-button {% if not loop.first %}collapsed{% endif %}" type="button"
+                                    data-bs-toggle="collapse" data-bs-target="#home-faq-{{ loop.index }}"
+                                    aria-expanded="{{ 'true' if loop.first else 'false' }}"
+                                    aria-controls="home-faq-{{ loop.index }}">
+                                {{ question }}
+                            </button>
+                        </h3>
+                        <div id="home-faq-{{ loop.index }}"
+                             class="accordion-collapse collapse {% if loop.first %}show{% endif %}"
+                             aria-labelledby="home-faq-h-{{ loop.index }}"
+                             data-bs-parent="#homeFaqAccordion">
+                            <div class="accordion-body">{{ answer }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
                 </div>
             </div>
         </div>
+    </div>
+</section>
+{% endif %}
+
+{% include "_recently_viewed.html" %}
+
+<section class="section-padding bg-light-brand" aria-labelledby="visit-title">
+    <div class="container split">
+        <div>
+            <h2 id="visit-title">Come see it in person</h2>
+            <p class="section-subtitle">{{ business_address }}, {{ business_city }}, {{ business_state }} {{ business_zip }}{% if open_status %}. {{ open_status.label }}.{% endif %}</p>
+            <div class="d-flex flex-wrap gap-2 mb-4">
+                <a class="btn btn-accent" href="{{ directions_url }}" target="_blank" rel="noopener">Get directions</a>
+                <a class="btn btn-outline-primary" href="{{ url_for('main.contact') }}">Contact us</a>
+            </div>
+            {% if areas %}
+            <h3>Driving in from out of town?</h3>
+            <p class="mb-0">{% for city, state in areas if city != business_city %}<a href="{{ url_for('main.inventory_by_city', city=city.lower().replace(' ', '-'), state=state.lower()) }}">{{ city }}</a>{% if not loop.last %}, {% endif %}{% endfor %}, and <a href="{{ url_for('main.service_area') }}">more of central North Carolina</a>.</p>
+            {% endif %}
+        </div>
+        <dl class="visit-hours">
+            {% set today = now.strftime('%A') if now else '' %}
+            {% for day, hours in business_hours.items() %}
+            <div{% if day == today %} class="is-today"{% endif %}><dt>{{ day }}</dt><dd>{{ hours }}</dd></div>
+            {% endfor %}
+        </dl>
     </div>
 </section>
 {% include "_buyer_guides.html" %}

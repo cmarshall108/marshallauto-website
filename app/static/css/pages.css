@@ -1,0 +1,120 @@
+/* Secondary public pages (about, contact, financing, guides, records, opt-outs).
+   Tokens and shared components live in public.css; this file only adds what those
+   pages need on top of them. */
+
+/* ---------- Page rhythm ---------- */
+.public-site .page-body { padding-block: clamp(2rem, 5vw, 4rem); }
+.public-site .page-body + .page-body { padding-top: 0; }
+.public-site .prose { max-width: 68ch; }
+.public-site .prose > :last-child { margin-bottom: 0; }
+.public-site .fine-print { color: var(--text-muted); font-size: 0.92rem; line-height: 1.5; max-width: 72ch; }
+.public-site .page-narrow { max-width: 34rem; }
+.public-site .page-cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem clamp(2rem, 6vw, 6rem); align-items: start; }
+.public-site .page-cols-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.public-site .page-cols-main { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); }
+.public-site .page-cols h2, .public-site .page-sub { font-size: clamp(1.4rem, 2.2vw, 1.75rem); margin-bottom: 1rem; }
+.public-site .page-photo { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+.public-site .page-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.public-site .empty-state { max-width: 46rem; }
+
+/* main.css removes underlines everywhere; links inside text need them to be seen. */
+.public-site main :is(p, .blog-post-content, .area-table, .article aside li) a:not(.btn) { text-decoration-line: underline; }
+
+/* Plain list of facts with a rule between each. */
+.public-site .fact-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.public-site .fact-list > * { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.public-site .fact-list h3 { font-size: 1.0625rem; margin: 0 0 0.2rem; }
+.public-site .fact-list p { margin: 0; max-width: 68ch; }
+
+/* ---------- Contact ---------- */
+.public-site .contact-info-card { border: 0; border-radius: 0; padding: 0 !important; height: auto; }
+.public-site .contact-info-card h3 { font-size: 1.0625rem; margin: 0 0 0.25rem; }
+.public-site .contact-info-card .contact-row { padding-block: 1rem; border-top: 1px solid var(--line); }
+.public-site .contact-phones { margin: 0; }
+.public-site .contact-phones > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
+.public-site .contact-phones dt { font-weight: 500; min-width: 3.5rem; }
+.public-site .contact-phones dd { margin: 0; }
+.public-site .contact-phones a { display: inline-block; padding-block: 0.4rem; font-size: 1.2rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.public-site #business-hours { scroll-margin-top: 7rem; }
+.public-site .map-embed { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--mist); }
+
+/* ---------- Service area ---------- */
+.public-site .area-table { width: 100%; border-collapse: collapse; }
+.public-site .area-table :is(th, td) { padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.public-site .area-table :is(th, td):last-child { padding-right: 0; text-align: right; }
+.public-site .area-table thead th { color: var(--text-muted); font-size: 0.92rem; font-weight: 600; vertical-align: bottom; }
+.public-site .area-table tbody th { font-weight: 600; }
+.public-site .area-table td { font-variant-numeric: tabular-nums; }
+.public-site .area-table a { display: inline-block; padding-block: 0.4rem; }
+
+/* ---------- Financing and other long forms ---------- */
+.public-site .form-page { max-width: 62rem; }
+.public-site .form-section { padding-block: 2rem; border-top: 1px solid var(--line); }
+.public-site .form-section > h2 { font-size: clamp(1.35rem, 2.2vw, 1.65rem); margin-bottom: 1rem; }
+.public-site .form-section h3 { font-size: 1.1rem; margin: 1rem 0 0; }
+.public-site .form-section .form-text { color: var(--text-muted); }
+.public-site .form-section .form-check { padding-left: 2rem; max-width: 72ch; }
+.public-site .form-section .form-check-input { width: 1.25rem; height: 1.25rem; margin-left: -2rem; margin-top: 0.2rem; border-color: var(--line-strong); }
+.public-site .form-section summary { padding-block: 0.6rem; font-weight: 600; color: var(--ink); }
+.public-site .input-group-text { background: var(--mist); border-color: var(--line-strong); color: var(--ink); }
+.public-site .notice { padding: 1rem 1.25rem; border-radius: var(--radius); background: var(--mist); color: var(--bs-body-color); }
+.public-site .notice > :last-child { margin-bottom: 0; }
+.public-site .notice p { max-width: 80ch; }
+.public-site .estimate-range { color: var(--ink); font-size: clamp(1.9rem, 4vw, 2.6rem); font-stretch: 118%; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums; margin: 0 0 0.5rem; }
+
+/* ---------- Compare ---------- */
+.public-site[data-page-type="compare"] .compare-bar a { display: none; }
+.public-site .compare-scroll { overflow-x: auto; border-block: 1px solid var(--line); }
+.public-site .compare-scroll:has(> #compare-table[style*="none"]) { display: none; }
+.public-site #compare-table { --compare-label: 11rem; width: 100%; min-width: calc(var(--compare-label) + 26rem); margin: 0; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.public-site #compare-table :is(th, td) { padding: 0.8rem 1rem; border: 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--bs-body-color); overflow-wrap: break-word; white-space: pre-line; }
+.public-site #compare-table tr:last-child > * { border-bottom: 0; }
+.public-site #compare-table th[scope="row"] { position: sticky; left: 0; z-index: 1; width: var(--compare-label); min-width: 0; padding-left: 0; background: #fff; border-right: 1px solid var(--line); box-shadow: none; color: var(--text-muted); font-size: 0.95rem; font-weight: 600; }
+.public-site #compare-table td img { display: block; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius) !important; background: var(--mist); }
+.public-site #compare-table tr:nth-child(2) td { color: var(--ink); font-size: 1.5rem; font-stretch: 118%; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+
+
+/* ---------- Guides ---------- */
+.public-site .post-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 2.5rem 2rem; }
+.public-site .post-list img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 1rem; }
+.public-site .post-list h2 { font-size: 1.25rem; font-stretch: 100%; letter-spacing: -0.01em; line-height: 1.25; margin-bottom: 0.4rem; }
+.public-site .post-list p { margin: 0 0 0.4rem; }
+.public-site .post-list time { color: var(--text-muted); font-size: 0.92rem; }
+.public-site .article { max-width: 44rem; }
+.public-site .article .ratio img { border-radius: var(--radius); background: var(--mist); }
+.public-site .blog-post-content { overflow-wrap: break-word; }
+.public-site .blog-post-content h2 { font-size: clamp(1.4rem, 2.4vw, 1.75rem); margin: 2.25rem 0 0.75rem; }
+.public-site .blog-post-content h3 { margin: 1.75rem 0 0.5rem; }
+.public-site .blog-post-content > :first-child { margin-top: 0; }
+.public-site .blog-post-content li { margin-bottom: 0.4rem; }
+.public-site .blog-post-content img { max-width: 100%; height: auto; border-radius: var(--radius); }
+.public-site .blog-post-content table { display: block; max-width: 100%; overflow-x: auto; }
+.public-site .article aside { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+.public-site .article aside h2 { font-size: 1.3rem; margin-bottom: 0.75rem; }
+
+/* ---------- Vehicle records ---------- */
+.public-site .record-list { list-style: none; margin: 0 0 2rem; padding: 0; border-top: 1px solid var(--line); }
+.public-site .record-list li { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+.public-site .record-list h2 { font-size: 1.15rem; font-stretch: 100%; letter-spacing: -0.01em; line-height: 1.3; margin-bottom: 0.2rem; }
+.public-site .record-list p { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.public-site .record-facts dd { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.public-site .record-head h1 { font-size: clamp(1.7rem, 3.4vw, 2.6rem); max-width: 28ch; overflow-wrap: anywhere; }
+.public-site .record-photo { aspect-ratio: 4 / 3; object-fit: cover; background: var(--mist); }
+
+@media (max-width: 991.98px) {
+    .public-site .page-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 575.98px) {
+    /* Long titles wrap under the trail instead of scrolling sideways. */
+    .public-site .page-head .breadcrumb { flex-wrap: wrap; overflow: visible; white-space: normal; }
+    .public-site .page-head .breadcrumb-item { white-space: normal; overflow-wrap: anywhere; }
+    .public-site .article-head .breadcrumb-item.active { display: none; }
+    /* Two cars stay readable beside the pinned label column; the rest scrolls. */
+    .public-site #compare-table { --compare-label: 6.5rem; min-width: calc(var(--compare-label) + 25rem); }
+    .public-site #compare-table:has(td:nth-child(4)) { min-width: calc(var(--compare-label) + 30rem); }
+    .public-site #compare-table :is(th, td) { padding: 0.7rem 0.75rem; }
+    .public-site #compare-table th[scope="row"] { font-size: 0.875rem; padding-right: 0.5rem; }
+    .public-site #compare-table tr:nth-child(2) td { font-size: 1.2rem; }
+    .public-site #compare-table .btn { padding-inline: 0.6rem; }
+    .public-site .area-table :is(th, td) { padding-right: 0.6rem; }
+}
