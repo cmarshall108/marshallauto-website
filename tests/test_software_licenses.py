@@ -25,7 +25,7 @@ from flask import g
 
 from app import create_app, db
 from app import software, software_billing
-from app.models import User, utcnow
+from app.models import BlogPost, User, utcnow
 from app.software_models import FOREVER, SoftwareCustomer, SoftwareLicense, SoftwareOrder, SoftwareRelease
 from config import TestingConfig
 
@@ -925,6 +925,28 @@ class MigrationTests(unittest.TestCase):
             valid, ended = connection.execute(sa.select(licenses.c.paid_until).order_by(licenses.c.id)).scalars()
             self.assertEqual(valid, FOREVER)
             self.assertLess(ended, utcnow())
+
+    def test_the_gallardo_post_is_published_once_and_keeps_later_edits(self):
+        post = importlib.import_module('migrations.versions.z0b1c2d3e4f5_add_gallardo_clutch_post')
+        app = create_app(TestingConfig)
+        with app.app_context():
+            db.create_all()
+            with db.engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+                post.upgrade()
+            found = BlogPost.query.one()
+            page = app.test_client().get(f'/blog/{post.SLUG}').get_data(as_text=True)
+            text = BeautifulSoup(page, 'html.parser').find(class_='blog-post-content')
+            self.assertIn('2.42', text.get_text())
+            self.assertEqual({link['href'] for link in text.find_all('a')}, {'/software', '/contact'})
+            self.assertLessEqual(len(found.seo_description), 160)
+            found.title = 'Edited'
+            db.session.commit()
+            with db.engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+                post.upgrade()
+            db.session.expire_all()
+            self.assertEqual([row.title for row in BlogPost.query.all()], ['Edited'])
+            db.session.remove()
+            db.drop_all()
 
     def test_the_migration_makes_the_tables_of_the_models(self):
         migration = importlib.import_module('migrations.versions.x8f9a0b1c2d3_add_software_licenses')
