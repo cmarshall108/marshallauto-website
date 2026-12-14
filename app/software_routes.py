@@ -40,6 +40,9 @@ SCREENSHOTS = (
      'Pump starts and running time, learned gear positions, and how often each gear was engaged.'),
     ('engine-live', 'Engine live values',
      'Speed, load, temperatures, timing and fuel trims, with a trace of the last minute. Record and save them.'),
+    ('engine-graphs', 'The same values as graphs',
+     'Fuel trims, bank against bank, oxygen sensors, air and load, and warm-up, each on its own graph with a reading at '
+     'any moment.'),
     ('oxygen-sensors', 'Air, throttle and oxygen sensors',
      'Filter by group. The fewer values are watched, the faster they refresh.'),
     ('unit-values', 'Measured values inside each unit',

@@ -237,7 +237,7 @@ class AccountTests(SoftwareTestCase):
         self.assertIn('$299 <small>once', page)
         self.assertNotIn('a year', page)
         self.assertIn('$99', page)
-        self.assertEqual(len(re.findall(r'-800\.webp\?v=\d+ 800w', page)), 13)
+        self.assertEqual(len(re.findall(r'-800\.webp\?v=\d+ 800w', page)), 14)
         self.assertLess(page.index('connect-800'), page.index('fault-codes-800'))
         self.assertIn('paid once', self.client.get('/software/terms').get_data(as_text=True))
         self.assertIn('href="/software"', self.client.get('/').get_data(as_text=True))
