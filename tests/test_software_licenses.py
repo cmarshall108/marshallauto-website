@@ -927,23 +927,28 @@ class MigrationTests(unittest.TestCase):
             self.assertLess(ended, utcnow())
 
     def test_the_gallardo_post_is_published_once_and_keeps_later_edits(self):
-        post = importlib.import_module('migrations.versions.z0b1c2d3e4f5_add_gallardo_clutch_post')
+        post, shorter = (importlib.import_module(f'migrations.versions.{name}') for name in (
+            'z0b1c2d3e4f5_add_gallardo_clutch_post', 'a1c2d3e4f5b6_shorten_gallardo_clutch_post'))
         app = create_app(TestingConfig)
+
+        def run():
+            with db.engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+                post.upgrade()
+                shorter.upgrade()
+            db.session.expire_all()
+
         with app.app_context():
             db.create_all()
-            with db.engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
-                post.upgrade()
+            run()
             found = BlogPost.query.one()
+            self.assertEqual((found.title, found.content), (shorter.TITLE, shorter.CONTENT))
+            self.assertLessEqual(len(found.seo_description), 160)
             page = app.test_client().get(f'/blog/{post.SLUG}').get_data(as_text=True)
             text = BeautifulSoup(page, 'html.parser').find(class_='blog-post-content')
-            self.assertIn('2.42', text.get_text())
             self.assertEqual({link['href'] for link in text.find_all('a')}, {'/software', '/contact'})
-            self.assertLessEqual(len(found.seo_description), 160)
             found.title = 'Edited'
             db.session.commit()
-            with db.engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
-                post.upgrade()
-            db.session.expire_all()
+            run()
             self.assertEqual([row.title for row in BlogPost.query.all()], ['Edited'])
             db.session.remove()
             db.drop_all()
