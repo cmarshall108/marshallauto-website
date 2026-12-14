@@ -493,7 +493,7 @@ so nothing comes back: staff record lender decisions by hand.
 ### Setup
 
 1. Run `flask db upgrade` (migration `w7e8f9a0b1c2`).
-2. Set `MAIL_SERVER` and the other `MAIL_*` settings. `SEND_LEAD_EMAIL` is not needed.
+2. Set `RESEND_API_KEY`, or `MAIL_SERVER` and the other `MAIL_*` settings. `SEND_LEAD_EMAIL` is not needed.
 3. In DealerCenter, find the lead email address under Settings, Lead Generation.
 4. In **Admin → DealerCenter** (administrators only), save the address and turn it on.
 5. Send a test lead, confirm it appears in DealerCenter, and delete it there.
@@ -571,8 +571,8 @@ rolled back; `flask software-licenses` does the same once.
    keys first.
 3. **Email.** At [resend.com](https://resend.com) add and verify the domain `marshallautosanford.com`, then put an API
    key with sending access into `RESEND_API_KEY`. Messages come from `MAIL_DEFAULT_SENDER`, or `BUSINESS_EMAIL` if that
-   is empty. Without the key there are no password resets, no emailed license keys and no renewal notices. Only the
-   software's emails go this way: the rest of the site keeps using `MAIL_SERVER`.
+   is empty. Without the key there are no password resets, no emailed license keys and no renewal notices. The
+   rest of the site's email goes the same way; `MAIL_SERVER` is only used when there is no Resend key.
    `flask software-mail-test you@example.com` sends a test message.
 4. **Sales tax.** Ask an accountant whether the license is taxable where it is sold. `STRIPE_AUTOMATIC_TAX=true` lets
    Stripe Tax work it out, once it is set up in Stripe.
@@ -800,10 +800,12 @@ time for worker exits, out-of-memory kills, disk exhaustion, and connection rese
 | `TEXTBELT_API_KEY` | Textbelt API key for test-drive confirmation texts, financing alerts, and monthly new-car outreach texts |
 | `OUTREACH_ENABLED` | Monthly new-car outreach to lead contacts (`true`/`false`, default true) |
 | `OUTREACH_SEND_SMS` | Send monthly outreach by SMS when Textbelt is configured (default true) |
-| `OUTREACH_SEND_EMAIL` | Send monthly outreach by email when SMTP is configured (default true) |
+| `RESEND_API_KEY` | Sends all outgoing email through resend.com. The free plan stops at 100 a day |
+| `SEND_LEAD_EMAIL` | Send lead notices, inventory alerts and the monthly outreach by email (default false) |
+| `OUTREACH_SEND_EMAIL` | Send monthly outreach by email when email is configured (default true) |
 | `OUTREACH_MIN_DAYS` | Minimum days between outreach to the same contact (default `28`) |
 | `OUTREACH_VEHICLE_LIMIT` | How many newest vehicles to mention (default `5`) |
-| `OUTREACH_DRY_RUN` | Log-only monthly outreach without calling Textbelt/SMTP (default false) |
+| `OUTREACH_DRY_RUN` | Log-only monthly outreach without sending texts or emails (default false) |
 | `DATABASE_URL` | Database connection string (defaults to SQLite) |
 | `ADMIN_USERNAME` | Admin login username |
 | `ADMIN_PASSWORD` | Admin login password |

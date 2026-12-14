@@ -18,7 +18,6 @@ from datetime import timedelta
 from email.message import EmailMessage
 from pathlib import Path
 
-import requests
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from flask import current_app
@@ -31,7 +30,7 @@ from app.models import utcnow
 from app.software_models import (
     SoftwareCustomer, SoftwareDevice, SoftwareLicense, SoftwareLicenseVin, SoftwareRelease,
 )
-from app.utils import to_dealership_time
+from app.utils import deliver_email, mail_ready, mail_sender, to_dealership_time
 
 KEY_PREFIX = 'LAMBO'
 KEY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'  # no 0, 1, I, O: they are misread
@@ -353,62 +352,23 @@ def site_link(endpoint, **values):
 
 # ------------------------------ EMAIL ------------------------------
 
-RESEND_URL = 'https://api.resend.com/emails'
-
-
-def _sender():
-    config = current_app.config
-    return config.get('MAIL_DEFAULT_SENDER') or config.get('BUSINESS_EMAIL')
-
-
-def mail_ready():
-    config = current_app.config
-    return bool((config.get('RESEND_API_KEY') or config.get('MAIL_SERVER')) and _sender())
-
-
 def send_mail(to, subject, body):
-    """Through Resend if its key is set, otherwise through the mail server. True if it was taken."""
+    """True if the message was taken."""
     config = current_app.config
     if not mail_ready():
         current_app.logger.warning('Software email not sent, RESEND_API_KEY is not set: %s', subject)
         return False
-    text = f'{body.strip()}\n\n{config["BUSINESS_NAME"]}\n{config["SITE_URL"]}\n'
-    if config.get('RESEND_API_KEY'):
-        return _send_with_resend(to, subject, text)
     message = EmailMessage()
     message['Subject'] = subject
-    message['From'] = _sender()
+    message['From'] = mail_sender()
     message['To'] = to
-    message.set_content(text)
-    kind = smtplib.SMTP_SSL if config.get('MAIL_USE_SSL') else smtplib.SMTP
+    message.set_content(f'{body.strip()}\n\n{config["BUSINESS_NAME"]}\n{config["SITE_URL"]}\n')
     try:
-        with kind(config['MAIL_SERVER'], config.get('MAIL_PORT', 587), timeout=15) as smtp:
-            if config.get('MAIL_USE_TLS', True) and not config.get('MAIL_USE_SSL'):
-                smtp.starttls()
-            if config.get('MAIL_USERNAME') and config.get('MAIL_PASSWORD'):
-                smtp.login(config['MAIL_USERNAME'], config['MAIL_PASSWORD'])
-            smtp.send_message(message)
+        deliver_email(message)
     except (OSError, smtplib.SMTPException) as exc:
         current_app.logger.error('Software email "%s" failed: %s', subject, exc)
         return False
     return True
-
-
-def _send_with_resend(to, subject, text):
-    config, sender = current_app.config, _sender()
-    if '<' not in sender:
-        sender = f'{config["BUSINESS_NAME"].replace(",", "")} <{sender}>'
-    try:
-        answer = requests.post(
-            RESEND_URL, timeout=15, allow_redirects=False,
-            headers={'Authorization': f'Bearer {config["RESEND_API_KEY"]}'},
-            json={'from': sender, 'to': [to], 'subject': subject, 'text': text})
-    except requests.RequestException as exc:
-        current_app.logger.error('Software email "%s" failed: %s', subject, type(exc).__name__)
-        return False
-    if not answer.ok:  # for example a domain that is not verified at Resend yet
-        current_app.logger.error('Resend refused "%s": %s %s', subject, answer.status_code, answer.text[:300])
-    return answer.ok
 
 
 def send_license_mail(license_):

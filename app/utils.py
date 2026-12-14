@@ -9,6 +9,7 @@ import smtplib
 import subprocess
 import sys
 import tempfile
+import time
 import warnings
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -17,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import phonenumbers
 import bleach
+import requests
 from flask import current_app, request
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
@@ -900,8 +902,68 @@ def sanitize_gsc_tag(raw):
     return ''
 
 
+RESEND_URL = 'https://api.resend.com/emails'
+
+
+class EmailRefused(smtplib.SMTPException):
+    """Resend did not take the message. `code` is its name for the reason."""
+
+    def __init__(self, status, code='', detail=''):
+        super().__init__(f'Resend answered {status} {code}: {detail}'.strip())
+        self.code = code
+
+    @property
+    def over_quota(self):
+        return self.code in ('daily_quota_exceeded', 'monthly_quota_exceeded')
+
+
+def mail_sender():
+    config = current_app.config
+    return config.get('MAIL_DEFAULT_SENDER') or config.get('BUSINESS_EMAIL') or ''
+
+
+def mail_ready():
+    config = current_app.config
+    return bool((config.get('RESEND_API_KEY') or config.get('MAIL_SERVER')) and mail_sender())
+
+
 def deliver_email(message):
-    """Send one message through the configured mail server. Raises if it was not accepted."""
+    """Send one plain text message through Resend, or through the mail server if there is no Resend key.
+
+    Raises OSError or smtplib.SMTPException if it was not accepted.
+    """
+    if current_app.config.get('RESEND_API_KEY'):
+        _deliver_with_resend(message)
+    else:
+        _deliver_with_smtp(message)
+
+
+def _deliver_with_resend(message):
+    config = current_app.config
+    sender = str(message['From'])
+    if '<' not in sender and config.get('BUSINESS_NAME'):
+        sender = f'{config["BUSINESS_NAME"].replace(",", "")} <{sender}>'
+    body = {'from': sender, 'to': [str(message['To'])], 'subject': str(message['Subject']),
+            'text': message.get_content()}
+    if message['List-Unsubscribe']:
+        body['headers'] = {'List-Unsubscribe': str(message['List-Unsubscribe'])}
+    for wait in (1, 2, None):
+        answer = requests.post(
+            RESEND_URL, json=body, timeout=10, allow_redirects=False,
+            headers={'Authorization': f'Bearer {config["RESEND_API_KEY"]}'})
+        if answer.status_code == 200:
+            return
+        try:
+            reason = answer.json()
+            code, detail = str(reason.get('name') or ''), str(reason.get('message') or '')[:200]
+        except (ValueError, AttributeError):
+            code = detail = ''
+        if code != 'rate_limit_exceeded' or wait is None:
+            raise EmailRefused(answer.status_code, code, detail)
+        time.sleep(wait)  # too many in one second, which the monthly outreach can reach
+
+
+def _deliver_with_smtp(message):
     config = current_app.config
     server, port = config.get('MAIL_SERVER'), config.get('MAIL_PORT', 587)
     use_ssl = config.get('MAIL_USE_SSL', False)
@@ -924,18 +986,14 @@ def deliver_email(message):
 
 
 def notify_new_lead(lead):
-    """Optionally email staff about a new lead when SMTP is configured."""
-    if not current_app.config.get('SEND_LEAD_EMAIL'):
-        return
-    server = current_app.config.get('MAIL_SERVER')
+    """Optionally email staff about a new lead when email is configured."""
     recipient = current_app.config.get('BUSINESS_EMAIL')
-    sender = current_app.config.get('MAIL_DEFAULT_SENDER') or recipient
-    if not server or not recipient or not sender:
+    if not current_app.config.get('SEND_LEAD_EMAIL') or not mail_ready() or not recipient:
         return
     try:
         msg = EmailMessage()
         msg['Subject'] = f"New lead from {lead.name}"
-        msg['From'] = sender
+        msg['From'] = mail_sender()
         msg['To'] = recipient
         body = (
             f"Name: {lead.name}\n"
@@ -1243,18 +1301,14 @@ def delete_local_video_file(video_url):
 
 def send_lead_confirmation(lead):
     """Optionally email the customer a confirmation their message was received."""
-    if not current_app.config.get('SEND_LEAD_EMAIL'):
-        return
-    server = current_app.config.get('MAIL_SERVER')
-    sender = current_app.config.get('MAIL_DEFAULT_SENDER') or current_app.config.get('BUSINESS_EMAIL')
-    if not server or not sender or not lead.email:
+    if not current_app.config.get('SEND_LEAD_EMAIL') or not mail_ready() or not lead.email:
         return
     try:
         msg = EmailMessage()
         business_name = current_app.config.get('BUSINESS_NAME', 'our dealership')
         business_phone = current_app.config.get('BUSINESS_PHONE', '')
         msg['Subject'] = f"We received your message — {business_name}"
-        msg['From'] = sender
+        msg['From'] = mail_sender()
         msg['To'] = lead.email
         body = (
             f"Hi {lead.name.split(' ')[0] if lead.name else 'there'},\n\n"

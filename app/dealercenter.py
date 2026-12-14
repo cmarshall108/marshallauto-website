@@ -27,7 +27,7 @@ from sqlalchemy import or_
 
 from app import db
 from app.models import FinancingApplication, FinancingApplicationEvent, Lead, SiteSetting, utcnow
-from app.utils import deliver_email, normalize_phone_e164, to_dealership_time
+from app.utils import deliver_email, mail_ready, mail_sender, normalize_phone_e164, to_dealership_time
 
 # The login link on https://www.dealercenter.com/ as checked on 2026-12-12.
 DEALERCENTER_URL = 'https://app.dealercenter.net/apps/report/home'
@@ -189,14 +189,9 @@ def load_settings():
         enabled=saved.get(ENABLED_KEY) == '1',
         send_leads=saved.get(LEADS_KEY) == '1',
         send_financing=saved.get(FINANCING_KEY) == '1',
-        mail_ready=bool(config.get('MAIL_SERVER') and _sender()),
+        mail_ready=mail_ready(),
         dry_run=bool(config.get('DEALERCENTER_DRY_RUN')),
     )
-
-
-def _sender():
-    config = current_app.config
-    return config.get('MAIL_DEFAULT_SENDER') or config.get('BUSINESS_EMAIL') or ''
 
 
 def last_results():
@@ -314,7 +309,7 @@ def build_email(adf, *, recipient, subject):
     """The ADF document is the whole body, the standard's simple email option."""
     message = EmailMessage()
     message['Subject'] = _header(subject)
-    message['From'] = _header(_sender())
+    message['From'] = _header(mail_sender())
     message['To'] = email_address(recipient)
     short_lines = all(len(line) < 990 for line in adf.splitlines())
     message.set_content(adf, cte='7bit' if short_lines else 'quoted-printable')

@@ -271,7 +271,7 @@ class Config:
     SOFTWARE_LEASE_PRIVATE_KEY = (os.environ.get('SOFTWARE_LEASE_PRIVATE_KEY') or '').strip()
     SOFTWARE_RELEASE_PUBLIC_KEY = (os.environ.get('SOFTWARE_RELEASE_PUBLIC_KEY') or '').strip()
     SOFTWARE_RELEASE_TOKEN = (os.environ.get('SOFTWARE_RELEASE_TOKEN') or '').strip()
-    # Sends the software's emails (resend.com). The rest of the site uses MAIL_SERVER.
+    # Sends all of the site's emails (resend.com). Without it they go through MAIL_SERVER.
     RESEND_API_KEY = (os.environ.get('RESEND_API_KEY') or '').strip()
     STRIPE_SECRET_KEY = (os.environ.get('STRIPE_SECRET_KEY') or '').strip()
     STRIPE_WEBHOOK_SECRET = (os.environ.get('STRIPE_WEBHOOK_SECRET') or '').strip()

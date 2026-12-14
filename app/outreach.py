@@ -6,7 +6,6 @@ opt-out state for texts and emails.
 """
 from __future__ import annotations
 
-import smtplib
 from datetime import timedelta
 from email.message import EmailMessage
 
@@ -16,7 +15,10 @@ from sqlalchemy import or_
 from app import db
 from app.models import InventoryAlert, Lead, OutreachContact, Vehicle, VehicleHoldRequest, utcnow
 from app.spam_filter import MANUAL_CLEAR_MARKER, dealer_solicitation_reason
-from app.utils import format_email_address, format_phone_number, normalize_phone_e164
+from app.utils import (
+    EmailRefused, deliver_email, format_email_address, format_phone_number, mail_ready, mail_sender,
+    normalize_phone_e164,
+)
 
 
 def _new_unsubscribe_token():
@@ -213,7 +215,8 @@ def _due_contacts(min_days):
                 OutreachContact.last_outreach_at <= cutoff,
             ),
         )
-        .order_by(OutreachContact.id.asc())
+        # Whoever has waited longest for an email comes first, in case the daily limit is reached.
+        .order_by(OutreachContact.last_email_at.asc().nullsfirst(), OutreachContact.id.asc())
         .all()
     )
 
@@ -253,7 +256,8 @@ def _sms_body(contact, vehicles):
 
 def _email_body(contact, vehicles):
     business = current_app.config.get('BUSINESS_NAME', 'Marshall Auto')
-    phone = current_app.config.get('BUSINESS_PHONE', '')
+    config = current_app.config
+    phone = config.get('BUSINESS_PHONE', '')
     lines = [
         f"Hi {contact.first_name},",
         '',
@@ -278,6 +282,8 @@ def _email_body(contact, vehicles):
         f"Stop texts and emails anytime: {_unsubscribe_url(contact)}",
         '',
         f"— {business}",
+        f"{config['BUSINESS_ADDRESS']}, {config['BUSINESS_CITY']}, "
+        f"{config['BUSINESS_STATE']} {config['BUSINESS_ZIP']}",
     ])
     return '\n'.join(lines)
 
@@ -289,32 +295,24 @@ def _send_email(contact, vehicles):
         current_app.logger.info('Outreach email dry-run to %s', contact.email)
         return True
 
-    server = current_app.config.get('MAIL_SERVER')
-    sender = current_app.config.get('MAIL_DEFAULT_SENDER') or current_app.config.get('BUSINESS_EMAIL')
-    if not current_app.config.get('SEND_LEAD_EMAIL') or not server or not sender:
+    if not current_app.config.get('SEND_LEAD_EMAIL') or not mail_ready():
         current_app.logger.info('Outreach email skipped (mail not configured): %s', contact.email)
         return False
 
     business = current_app.config.get('BUSINESS_NAME', 'Marshall Auto')
     message = EmailMessage()
     message['Subject'] = f"New cars at {business}"
-    message['From'] = sender
+    message['From'] = mail_sender()
     message['To'] = contact.email
     message['List-Unsubscribe'] = f'<{_unsubscribe_url(contact)}>'
     message.set_content(_email_body(contact, vehicles))
     try:
-        port = current_app.config.get('MAIL_PORT', 587)
-        use_tls = current_app.config.get('MAIL_USE_TLS', True)
-        use_ssl = current_app.config.get('MAIL_USE_SSL', False)
-        username = current_app.config.get('MAIL_USERNAME') or None
-        password = current_app.config.get('MAIL_PASSWORD') or None
-        smtp_cls = smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
-        with smtp_cls(server, port, timeout=10) as smtp:
-            if not use_ssl and use_tls:
-                smtp.starttls()
-            if username and password:
-                smtp.login(username, password)
-            smtp.send_message(message)
+        deliver_email(message)
+    except EmailRefused as exc:
+        if exc.over_quota:
+            raise
+        current_app.logger.error('Outreach email failed for %s: %s', contact.email, exc)
+        return False
     except Exception as exc:
         current_app.logger.error('Outreach email failed for %s: %s', contact.email, exc)
         return False
@@ -367,9 +365,14 @@ def process_monthly_outreach(*, force=False):
                 did_sms = True
                 sms_sent += 1
         if send_email and contact.email_opt_in and contact.email:
-            if _send_email(contact, vehicles):
+            try:
+                did_email = _send_email(contact, vehicles)
+            except EmailRefused as exc:
+                # Every further message would be refused too. The rest are first in line next time.
+                current_app.logger.error('Outreach emails stopped after %s: %s', email_sent, exc)
+                send_email = False
+            if did_email:
                 contact.last_email_at = now
-                did_email = True
                 email_sent += 1
         if did_sms or did_email:
             contact.last_outreach_at = now

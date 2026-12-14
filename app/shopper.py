@@ -338,17 +338,15 @@ def _alert_match(alert):
 
 def _send_alert(alert, vehicle):
     from email.message import EmailMessage
-    import smtplib
+    from app.utils import deliver_email, mail_ready, mail_sender
 
-    server = current_app.config.get('MAIL_SERVER')
-    sender = current_app.config.get('MAIL_DEFAULT_SENDER') or current_app.config.get('BUSINESS_EMAIL')
-    if not current_app.config.get('SEND_LEAD_EMAIL') or not server or not sender:
+    if not current_app.config.get('SEND_LEAD_EMAIL') or not mail_ready():
         current_app.logger.info('Inventory alert queued without email: %s', alert.customer_email)
         return True
     link = url_for('main.vehicle_detail', slug=vehicle.slug, _external=True)
     message = EmailMessage()
     message['Subject'] = f"Marshall Auto alert: {vehicle.title}"
-    message['From'] = sender
+    message['From'] = mail_sender()
     message['To'] = alert.customer_email
     message.set_content(
         f"Hello {alert.customer_name},\n\n"
@@ -359,14 +357,7 @@ def _send_alert(alert, vehicle):
         "Reply to this email or call the dealership to ask about the vehicle.\n"
     )
     try:
-        with smtplib.SMTP(server, current_app.config.get('MAIL_PORT', 587), timeout=10) as smtp:
-            if current_app.config.get('MAIL_USE_TLS', True):
-                smtp.starttls()
-            username = current_app.config.get('MAIL_USERNAME')
-            password = current_app.config.get('MAIL_PASSWORD')
-            if username and password:
-                smtp.login(username, password)
-            smtp.send_message(message)
+        deliver_email(message)
     except Exception as exc:
         current_app.logger.error('Inventory alert email failed: %s', exc)
         return False

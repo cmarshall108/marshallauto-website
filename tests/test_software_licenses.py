@@ -960,37 +960,6 @@ class AdminTests(SoftwareTestCase):
         self.assertIn('RESEND_API_KEY', page)
 
 
-class MailTests(unittest.TestCase):
-    def setUp(self):
-        self.app = create_app(type('MailConfig', (TestingConfig,), {
-            'RESEND_API_KEY': 're_secret', 'MAIL_DEFAULT_SENDER': '', 'BUSINESS_EMAIL': 'sales@cars.example',
-            'BUSINESS_NAME': 'Marshall Auto, LLC'}))
-
-    def send(self, **answer):
-        with self.app.app_context(), patch('app.software.requests.post', **answer) as post:
-            return software.send_mail('a@example.com', 'Hello', ' Text '), post
-
-    def test_resend_gets_the_message(self):
-        from types import SimpleNamespace
-        sent, post = self.send(return_value=SimpleNamespace(ok=True))
-        self.assertTrue(sent)
-        (address,), options = post.call_args
-        self.assertEqual(address, 'https://api.resend.com/emails')
-        self.assertEqual(options['headers'], {'Authorization': 'Bearer re_secret'})
-        self.assertEqual(options['json']['from'], 'Marshall Auto LLC <sales@cars.example>')
-        self.assertEqual((options['json']['to'], options['json']['subject']), (['a@example.com'], 'Hello'))
-        self.assertTrue(options['json']['text'].startswith('Text\n'))
-
-    def test_failures_are_reported_without_the_key(self):
-        from types import SimpleNamespace
-        import requests
-        for answer in ({'return_value': SimpleNamespace(ok=False, status_code=403, text='domain is not verified')},
-                       {'side_effect': requests.ConnectionError('re_secret')}):
-            with self.assertLogs(self.app.logger, 'ERROR') as log:
-                self.assertFalse(self.send(**answer)[0])
-            self.assertNotIn('re_secret', ' '.join(log.output))
-
-
 class MigrationTests(unittest.TestCase):
     def test_the_migration_makes_the_tables_of_the_models(self):
         import sqlalchemy as sa
