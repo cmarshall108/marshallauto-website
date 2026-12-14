@@ -2,7 +2,7 @@
 {% macro shot(name, alt, sizes, eager=false) %}
 {% set base = 'images/software/' ~ name %}
 <a href="{{ asset_url(base ~ '-1600.webp') }}" target="_blank" rel="noopener" aria-label="{{ alt }}: open the full-size picture">
-    <img src="{{ asset_url(base ~ '-800.webp') }}" srcset="{{ asset_url(base ~ '-800.webp') }} 800w, {{ asset_url(base ~ '-1600.webp') }} 1600w" sizes="{{ sizes }}" width="800" height="{{ 297 if name == 'e-gear' else 431 }}" alt="{{ alt }}"{% if eager %} fetchpriority="high"{% else %} loading="lazy"{% endif %}>
+    <img src="{{ asset_url(base ~ '-800.webp') }}" srcset="{{ asset_url(base ~ '-800.webp') }} 800w, {{ asset_url(base ~ '-1600.webp') }} 1600w" sizes="{{ sizes }}" width="800" height="{{ 447 if name == 'e-gear' else 431 }}" alt="{{ alt }}"{% if eager %} fetchpriority="high"{% else %} loading="lazy"{% endif %}>
 </a>
 {% endmacro %}
 {# A label on a photo: a line from the label to the thing it names. Coordinates are in a 2000 x 1500 photo. #}
@@ -47,7 +47,7 @@
     <div class="container">
         <div class="section-head"><div>
             <h2 id="sw-tour" class="section-title">What you see when it is plugged in</h2>
-            <p class="section-subtitle">Most of these were taken while connected to our own 2007 Spyder. Select one to see it full size.</p>
+            <p class="section-subtitle">The values in these pictures were read from our own 2007 Spyder. Select one to see it full size.</p>
         </div></div>
         <div class="sw-shots">
             {% for name, heading, text in screenshots[1:] %}

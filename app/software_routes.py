@@ -30,10 +30,10 @@ SCREENSHOTS = (
     ('connect', 'Connects in three steps',
      'Pick the adapter, pick its type, and see which pins of the diagnostic socket are used.'),
     ('fault-codes', 'Fault codes from every unit that answers',
-     'Engine, ABS/ESP, lights, instruments, comfort, steering column and spoiler, each with its stored codes and '
+     'Engine, ABS/ESP, lights, instruments, comfort, steering column, roof and spoiler, each with its stored codes and '
      'what they mean.'),
     ('e-gear', 'E-gear clutch wear in millimeters',
-     'Clutch wear, engagement point, hydraulic pressure and battery voltage on one page, with the raw data behind them.'),
+     'Clutch wear, how much of the clutch is left, engagement point, hydraulic pressure and battery voltage on one page.'),
     ('e-gear-counters', 'The gearbox’s own history',
      'Pump starts and running time, learned gear positions, and how often each gear was engaged.'),
     ('engine-live', 'Engine live values',
@@ -45,9 +45,9 @@ SCREENSHOTS = (
     ('identification', 'Part numbers and codings',
      'Every unit’s part number, software and coding, saved as a spreadsheet.'),
     ('service-functions', 'Service functions',
-     'Output tests, gearbox bleeding, service reset and remote matching. Each says what it does and what can go wrong first.'),
+     'Output tests, gear engagement, gearbox bleeding, service reset and remote learning. Each says what it does and what can go wrong first.'),
     ('code-lookup', 'Fault code lookup',
-     'More than 460 documented meanings, searchable without the car, each with its source.'),
+     'More than 620 documented meanings, searchable by code or by word, without the car.'),
 )
 
 
