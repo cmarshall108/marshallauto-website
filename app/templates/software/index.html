@@ -23,11 +23,14 @@
     <svg viewBox="0 0 2000 1500" aria-hidden="true">{{ caller() }}</svg>
 </div>
 {% endmacro %}
+{% block meta_keywords_block %}
+<meta name="keywords" content="Lamborghini Gallardo diagnostic software, Gallardo scan tool, e-gear clutch wear, Leonardo diagnostic tool alternative, LaRA diagnostic, LaRA-AS, TEXA, TEXA IDC6, KKL VAG-COM 409.1">
+{% endblock %}
 {% block content %}
 <section class="page-head">
     <div class="container sw-hero">
         <div>
-            <h1>Diagnostics for the Gallardo</h1>
+            <h1>Diagnostics for the Lamborghini Gallardo</h1>
             <p>LamboDiag reads the control units of the 2003&ndash;2008 Lamborghini Gallardo: fault codes, e-gear clutch wear, live values and service functions, on your own computer.</p>
             <p class="sw-price">${{ price }} once, one VIN included</p>
             <div class="page-actions">
@@ -150,6 +153,31 @@
             </div>
         </div>
         <p class="fine-print mt-4">LamboDiag is an independent product of Marshall Auto, LLC. It is not affiliated with, endorsed by or supported by Automobili Lamborghini S.p.A. Lamborghini and Gallardo are trademarks of their owner. See the <a href="{{ url_for('software.terms') }}">license terms</a>.</p>
+    </div>
+</section>
+
+<section class="section-padding" id="compare" aria-labelledby="sw-compare">
+    <div class="container">
+        <div class="section-head"><div>
+            <h2 id="sw-compare" class="section-title">Compared with Leonardo, LaRA and TEXA IDC6</h2>
+            <p class="section-subtitle">Looking at testers for a Gallardo? These three are built for dealers and workshops. LamboDiag is built for one car.</p>
+        </div></div>
+        <div class="table-responsive"><table class="sw-table sw-compare">
+            <thead><tr><th scope="col">Tester</th><th scope="col">What it is</th><th scope="col">Suits</th></tr></thead>
+            <tbody>
+                <tr><th scope="row">LamboDiag</th><td>Software for your own Windows, macOS or Linux computer, used with a KKL cable. ${{ price }} once, updates included.</td><td>Someone who looks after a 2003&ndash;2008 Gallardo</td></tr>
+                {% for name, what, suits in other_tools %}
+                <tr><th scope="row">{{ name }}</th><td>{{ what }}</td><td>{{ suits }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table></div>
+        <h2 class="h3 mt-5 mb-3">Questions about Gallardo diagnostic tools</h2>
+        <div class="fact-list prose">
+            {% for question, answer in questions %}
+            <div><h3>{{ question }}</h3><p>{{ answer }}</p></div>
+            {% endfor %}
+        </div>
+        <p class="fine-print mt-4 mb-0">Leonardo, LaRA and TEXA IDC6 are products and names of their owners. LamboDiag is not made, endorsed or supported by any of them.</p>
     </div>
 </section>
 {% endblock %}

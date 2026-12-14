@@ -15,7 +15,9 @@ from app import software, software_billing
 from app.models import utcnow
 from app.software import PLATFORMS, SoftwareError
 from app.software_models import SoftwareCustomer, SoftwareDevice, SoftwareOrder, SoftwareRelease
-from app.utils import is_safe_redirect, rate_limit_exceeded
+from app.utils import (
+    is_safe_redirect, rate_limit_exceeded, structured_data_breadcrumb, structured_data_faq, structured_data_software,
+)
 
 software_bp = Blueprint('software', __name__)
 API = '/api/software/v1'
@@ -49,6 +51,38 @@ SCREENSHOTS = (
     ('code-lookup', 'Fault code lookup',
      'More than 620 documented meanings, searchable by code or by word, without the car.'),
 )
+
+# The other testers people look for when they need one for a Gallardo. (name, what it is, who it suits)
+OTHER_TOOLS = (
+    ('Leonardo', 'A tablet tester made for supercars of several makes, sold with its own hardware. '
+                 'Its software license is renewed each year.',
+     'A workshop that works on Ferrari, Maserati and Lamborghini'),
+    ('LaRA (LaRA-AS)', 'The tester Lamborghini supplied to its dealers. It needs its own interface, cables and key.',
+     'Lamborghini dealers of that time'),
+    ('TEXA IDC6', 'Workshop software for many makes, used with TEXA’s own interfaces. '
+                  'Supercars, Lamborghini among them, are an add-on.',
+     'A workshop that sees every kind of car'),
+)
+
+
+def _questions(price):
+    """Shown on the page and given to search engines in the same words."""
+    return (
+        ('Is LamboDiag an alternative to Leonardo for a Gallardo?',
+         'For a 2003 to 2008 Gallardo, yes, for the jobs shown on this page: fault codes, live values, e-gear clutch '
+         f'wear and service functions. It runs on your own computer and costs ${price} once. Leonardo also covers other '
+         'makes and newer cars, so it suits a workshop that needs those.'),
+        ('Is this the LaRA software from Lamborghini?',
+         'No. LaRA was Lamborghini’s own tester for its dealers. LamboDiag is our own program for the same cars. It '
+         'contains no Lamborghini software and needs no dealer access.'),
+        ('Do I need TEXA IDC6 to read e-gear clutch wear?',
+         'No. LamboDiag reads the clutch wear, the engagement point and the hydraulic pressure from the Gallardo’s '
+         'e-gear control unit through a KKL cable, and estimates how much of the clutch is left.'),
+        ('Which Gallardo diagnostic tool should I choose?',
+         'If you look after one Gallardo from 2003 to 2008, LamboDiag is made for exactly that. If you need a 2009 or '
+         'later car, other makes, key programming or airbag work, choose a workshop tester and ask its maker whether '
+         'your model year is covered.'),
+    )
 
 
 # ------------------------------ CUSTOMER SESSION ------------------------------
@@ -118,10 +152,21 @@ def _prices():
 
 @software_bp.get('/software')
 def index():
-    return _page(
-        'index', 'LamboDiag: Gallardo Diagnostic Software', screenshots=SCREENSHOTS, **_prices(),
-        meta_description='Diagnostic software for the 2003-2008 Lamborghini Gallardo: fault codes, e-gear clutch wear, '
-                         'live values and service functions on Windows, macOS and Linux.')
+    prices = _prices()
+    questions = _questions(prices['price'])
+    description = ('Gallardo diagnostic software for 2003-2008 cars, an alternative to Leonardo, LaRA and TEXA IDC6. '
+                   f"Fault codes, e-gear clutch wear, live data. ${prices['price']} once.")
+    return render_template(
+        'software/index.html', screenshots=SCREENSHOTS, other_tools=OTHER_TOOLS, questions=questions, **prices,
+        meta_title='LamboDiag Gallardo Diagnostics: Leonardo, LaRA, TEXA Alternative',
+        meta_description=description,
+        structured_page=structured_data_software(
+            'LamboDiag', description, url=software.site_link('software.index'), price=prices['price'],
+            systems=PLATFORMS.values(),
+            image=software.site_link('static', filename='images/software/e-gear-1600.webp')),
+        structured_faq=structured_data_faq(questions),
+        breadcrumbs=structured_data_breadcrumb([
+            ('Home', software.site_link('main.index')), ('Diagnostic Software', software.site_link('software.index'))]))
 
 
 @software_bp.get('/software/terms')

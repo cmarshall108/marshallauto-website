@@ -1625,6 +1625,31 @@ def structured_data_faq(questions):
     }
 
 
+def structured_data_software(name, description, *, url, price, systems, image):
+    """A program we sell for a single payment."""
+    seller = {"@type": "Organization", "name": current_app.config['BUSINESS_NAME'],
+              "url": current_app.config['SITE_URL']}
+    return {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": name,
+        "description": description,
+        "url": url,
+        "image": image,
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": ', '.join(systems),
+        "publisher": seller,
+        "offers": {
+            "@type": "Offer",
+            "price": f"{price:.2f}",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock",
+            "url": url,
+            "seller": seller,
+        },
+    }
+
+
 def structured_data_how_to(name, steps, description=None, total_time=None):
     data = {
         "@context": "https://schema.org",

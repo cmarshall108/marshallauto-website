@@ -16,6 +16,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
+from bs4 import BeautifulSoup
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -241,6 +242,24 @@ class AccountTests(SoftwareTestCase):
         self.assertIn('paid once', self.client.get('/software/terms').get_data(as_text=True))
         self.assertIn('href="/software"', self.client.get('/').get_data(as_text=True))
         self.assertIn('/software<', self.client.get('/sitemap.xml').get_data(as_text=True))
+
+    def test_the_page_can_be_found_by_the_names_of_other_testers(self):
+        page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
+        description = page.find('meta', attrs={'name': 'description'})['content']
+        visible = page.find('main').get_text(' ', strip=True)
+        for name in ('Leonardo', 'LaRA', 'TEXA'):
+            for text in (page.title.string, description, visible):
+                self.assertIn(name, text)
+        self.assertLessEqual(len(page.title.string), 66)
+        self.assertLessEqual(len(description), 160)
+        self.assertIn('not made, endorsed or supported by any of them', visible)
+        data = {item['@type']: item for item in (
+            json.loads(tag.string) for tag in page.find_all('script', type='application/ld+json'))}
+        self.assertEqual(data['SoftwareApplication']['offers']['price'], '299.00')
+        self.assertEqual(data['SoftwareApplication']['url'], 'https://cars.example/software')
+        for question in data['FAQPage']['mainEntity']:  # the same words as on the page
+            self.assertIn(question['name'], visible)
+            self.assertIn(question['acceptedAnswer']['text'], visible)
 
     def test_every_screenshot_exists(self):
         from app.software_routes import SCREENSHOTS

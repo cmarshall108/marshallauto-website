@@ -31,6 +31,9 @@
 .public-site .sw-inline .form-control { max-width: 22rem; }
 .public-site .sw-state { font-weight: 700; color: var(--good); }
 .public-site .sw-state.is-off { color: #a3271c; }
+.public-site .sw-compare :is(th, td) { vertical-align: top; overflow-wrap: normal; }
+.public-site .sw-compare :is(th, td):last-child { text-align: left; width: 30%; }
+.public-site .sw-compare tbody th { color: var(--ink); font-weight: 700; white-space: nowrap; }
 /* Photos with labels drawn over them */
 .public-site .sw-hardware { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.75rem clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
 .public-site .sw-photo { position: relative; border-radius: var(--radius); overflow: hidden; line-height: 0; }
@@ -54,6 +57,11 @@
     .public-site .sw-hero, .public-site .sw-plans { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 767.98px) {
+    .public-site .sw-compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .public-site .sw-compare :is(tbody, tr, th, td), .public-site .sw-compare :is(th, td):last-child { display: block; width: auto; padding: 0; border: 0; }
+    .public-site .sw-compare tr { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+    .public-site .sw-compare td:last-child { margin-top: 0.35rem; color: var(--text-muted); }
+    .public-site .sw-compare td:last-child::before { content: "Suits: "; }
     .public-site .sw-shots { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
 }
 .public-site .bg-light-brand .notice { background: var(--surface); }
