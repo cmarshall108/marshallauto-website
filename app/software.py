@@ -45,6 +45,7 @@ PLATFORMS = {
     'linux-x64': 'Linux (64-bit)',
 }
 DOWNLOAD_LINK_SECONDS = 15 * 60
+FREE_KEYS_AT_ONCE = 50
 
 
 class SoftwareError(Exception):
@@ -103,6 +104,33 @@ def create_license(customer, **fields):
     license_ = SoftwareLicense(customer=customer, key=new_key(), **fields)
     db.session.add(license_)
     db.session.flush()
+    return license_
+
+
+def create_free_licenses(count, note=None):
+    """Ordinary licenses to give away, with no customer and no order. The caller commits."""
+    batch = secrets.token_hex(8)
+    return [create_license(None, free_batch=batch, note=note) for _ in range(count)]
+
+
+def claim_license(customer, key):
+    """Put a free key into a customer's account, which then has its downloads, cars and computers."""
+    try:
+        license_ = find_license(key, lock=True)
+    except SoftwareError:
+        raise SoftwareError(
+            'unknown_key', 404, 'This license key is not known. Please check it for a typing mistake.') from None
+    if customer.license:
+        raise SoftwareError('has_license', 409, 'Your account already has a license, and it can hold only one.')
+    if license_.customer:
+        raise SoftwareError('claimed', 409, 'This license key already belongs to another account.')
+    require_valid(license_)
+    license_.customer = customer
+    try:
+        db.session.commit()
+    except IntegrityError:  # another key, entered by the same customer a moment ago
+        db.session.rollback()
+        raise SoftwareError('has_license', 409, 'Your account already has a license, and it can hold only one.') from None
     return license_
 
 

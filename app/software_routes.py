@@ -412,6 +412,25 @@ def checkout_done():
     return _back()
 
 
+@software_bp.post('/software/claim')
+@customer_required
+def claim():
+    """A license key we gave away."""
+    customer = current_customer()
+    if _limited(f'claim:{customer.id}', 10, 600):
+        return _back()
+    if request.form.get('agree') != '1':
+        flash('Please accept the license terms first.', 'danger')
+        return _back()
+    try:
+        software.claim_license(customer, request.form.get('key'))
+        flash('The license is in your account now. Download the app below and enter the same key there.', 'success')
+    except SoftwareError as exc:
+        db.session.rollback()
+        flash(exc.message, 'danger')
+    return _back()
+
+
 @software_bp.post('/software/vins')
 @customer_required
 def add_vin():

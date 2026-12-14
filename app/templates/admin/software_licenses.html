@@ -3,7 +3,7 @@
 {% block content %}
 <div class="mb-4">
     <h2 class="fw-bold mb-1">Software Licenses</h2>
-    <p class="text-muted mb-0">{{ valid }} valid, {{ income | format_currency }} paid in the last 12 months before fees and refunds.</p>
+    <p class="text-muted mb-0">{{ valid }} valid{{ ', ' ~ valid_free ~ ' of them free keys' if valid_free }}, {{ income | format_currency }} paid in the last 12 months before fees and refunds.</p>
 </div>
 {% if missing %}
 <div class="alert alert-warning">
@@ -13,7 +13,7 @@
 {% endif %}
 <div class="table-card p-3 p-md-4 mb-4">
     <form method="GET" class="d-flex gap-2 mb-3">
-        <input type="search" name="q" class="form-control" value="{{ search }}" placeholder="Name, email, license key or VIN" aria-label="Search licenses">
+        <input type="search" name="q" class="form-control" value="{{ search }}" placeholder="Name, email, license key, VIN or note" aria-label="Search licenses">
         <button class="btn btn-primary">Search</button>
     </form>
     <div class="table-responsive"><table class="table align-middle">
@@ -22,7 +22,7 @@
         <tr>
             <td>{{ customer.name }}<div class="small text-muted">{{ customer.email }}</div></td>
             {% if license %}
-            <td>{{ 'Withdrawn' if license.status != 'active' else 'Valid' if license.is_valid else 'Ended' }}<div class="small text-muted">{{ license.key }}</div></td>
+            <td>{{ 'Withdrawn' if license.status != 'active' else 'Valid' if license.is_valid else 'Ended' }}{{ ', free key' if license.free_batch }}<div class="small text-muted">{{ license.key }}</div></td>
             <td>{{ 'No end' if license.is_permanent else license.paid_until.strftime('%m/%d/%Y') }}</td>
             <td>{{ license.vins|length }} of {{ license.vin_slots }}</td>
             <td>{{ license.active_devices|length }}</td>
@@ -30,6 +30,34 @@
             {% else %}<td colspan="5" class="text-muted">No license</td>{% endif %}
         </tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-4">No software accounts{{ ' match' if search }}.</td></tr>{% endfor %}</tbody>
     </table></div>
+</div>
+<div class="table-card p-3 p-md-4 mb-4" id="free-keys">
+    <h3 class="h5">Free license keys</h3>
+    <p class="text-muted">Keys to give away. Each is a full license with one VIN and no end, and counts as no sale. Whoever gets one creates an account at {{ signup_link }}, enters the key there and downloads the app.</p>
+    <form method="POST" action="{{ url_for('admin.software_free_keys') }}" class="row g-3 align-items-end mb-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-md-2"><label class="form-label" for="free-count">How many</label><input type="number" id="free-count" name="count" class="form-control" min="1" max="{{ free_limit }}" value="10" required></div>
+        <div class="col-md-7"><label class="form-label" for="free-note">Note (optional)</label><input id="free-note" name="note" class="form-control" maxlength="255" placeholder="Who or what they are for"></div>
+        <div class="col-md-3"><button class="btn btn-primary w-100">Create free keys</button></div>
+    </form>
+    {% if to_hand_out %}
+    <div class="mb-4">
+        <label class="form-label" for="free-list">{{ to_hand_out|length }} unused key{{ '' if to_hand_out|length == 1 else 's' }}{{ ' for ' ~ to_hand_out[0].note if to_hand_out[0].note }}</label>
+        <textarea id="free-list" class="form-control font-monospace mb-2" rows="{{ [to_hand_out|length, 12]|min }}" readonly>{{ to_hand_out|map(attribute='key')|join('\n') }}</textarea>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="free-copy">Copy all</button>
+    </div>
+    {% endif %}
+    <div class="table-responsive"><table class="table align-middle">
+        <thead><tr><th>Key</th><th>Note</th><th>Created</th><th>Used</th><th></th></tr></thead>
+        <tbody>{% for license in free_keys %}<tr>
+            <td class="text-nowrap">{{ license.key }}{% if not license.is_valid %}<div class="small text-danger">{{ 'Withdrawn' if license.status != 'active' else 'Ended' }}</div>{% endif %}</td>
+            <td class="text-break">{{ license.note or '' }}</td>
+            <td class="text-nowrap">{{ (license.created_at | to_dealership_time).strftime('%m/%d/%Y') }}<div class="small"><a href="{{ url_for('admin.software_licenses', batch=license.free_batch, _anchor='free-keys') }}">Show batch</a></div></td>
+            <td>{% if license.is_used %}{{ license.customer.name if license.customer else 'In the app, no account yet' }}<div class="small text-muted">{% if license.customer %}{{ license.customer.email }}, {% endif %}{{ license.active_devices|length }} computer{{ '' if license.active_devices|length == 1 else 's' }}, {{ license.vins|length }} of {{ license.vin_slots }} VIN{{ '' if license.vin_slots == 1 else 's' }}</div>{% else %}<span class="text-muted">Not yet</span>{% endif %}</td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.software_license', license_id=license.id) }}">Open</a></td>
+        </tr>{% else %}<tr><td colspan="5" class="text-center text-muted py-4">No free keys{{ ' match' if search }}.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="text-muted small mb-0">To take a key back, open it and choose Withdraw license.</p>
 </div>
 <div class="table-card p-3 p-md-4 mb-4">
     <h3 class="h5">Give a license without payment</h3>
@@ -53,4 +81,18 @@
         </tr>{% else %}<tr><td colspan="5" class="text-center text-muted py-4">No versions yet. The release workflow sends them.</td></tr>{% endfor %}</tbody>
     </table></div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+    var button = document.getElementById('free-copy'), list = document.getElementById('free-list');
+    if (!button) return;
+    button.addEventListener('click', function () {
+        function done(copied) { button.textContent = copied ? 'Copied' : 'Press Ctrl+C or Cmd+C to copy'; }
+        list.select();
+        if (!navigator.clipboard) return done(document.execCommand('copy'));
+        navigator.clipboard.writeText(list.value).then(function () { done(true); }, function () { done(false); });
+    });
+})();
+</script>
 {% endblock %}

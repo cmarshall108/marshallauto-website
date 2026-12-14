@@ -9,7 +9,8 @@ from app import db
 from app.admin import admin_bp, admin_role_required
 from app.models import utcnow
 from app.software import (
-    PLATFORMS, SoftwareError, create_license, register_vin, send_license_mail, software_ready, version_tuple,
+    FREE_KEYS_AT_ONCE, PLATFORMS, SoftwareError, create_free_licenses, create_license, register_vin,
+    send_license_mail, site_link, software_ready, version_tuple,
 )
 from app.software_models import (
     FOREVER, SoftwareCustomer, SoftwareDevice, SoftwareLicense, SoftwareLicenseVin, SoftwareOrder, SoftwareRelease,
@@ -18,8 +19,8 @@ from app.software_models import (
 
 def _log(action, license_):
     current_app.logger.warning(
-        'Software license %s (%s): %s by %s', license_.public_id, license_.customer.email, action,
-        current_user.username)
+        'Software license %s (%s): %s by %s', license_.public_id,
+        license_.customer.email if license_.customer else 'free key', action, current_user.username)
 
 
 def _license(license_id):
@@ -34,25 +35,31 @@ def _back(license_):
 @admin_role_required
 def software_licenses():
     search = (request.args.get('q') or '').strip()
-    query = SoftwareCustomer.query.outerjoin(SoftwareLicense)
+    matches = []
     if search:
         like = f'%{search.lower()}%'
-        query = query.filter(or_(
+        matches.append(or_(
             func.lower(SoftwareCustomer.email).like(like), func.lower(SoftwareCustomer.name).like(like),
-            func.lower(SoftwareLicense.key).like(like),
+            func.lower(SoftwareLicense.key).like(like), func.lower(SoftwareLicense.note).like(like),
             SoftwareLicense.vins.any(func.lower(SoftwareLicenseVin.vin).like(like))))
-    customers = query.order_by(SoftwareCustomer.created_at.desc()).limit(200).all()
+    customers = SoftwareCustomer.query.outerjoin(SoftwareLicense).filter(*matches).order_by(
+        SoftwareCustomer.created_at.desc()).limit(200).all()
+    free_keys = SoftwareLicense.query.outerjoin(SoftwareCustomer).filter(
+        SoftwareLicense.free_batch.is_not(None), *matches).order_by(SoftwareLicense.id.desc()).limit(200).all()
     income = db.session.query(func.coalesce(func.sum(SoftwareOrder.amount_cents), 0)).filter(
         SoftwareOrder.status == SoftwareOrder.PAID,
         SoftwareOrder.paid_at > utcnow() - timedelta(days=365)).scalar()
-    licenses = SoftwareLicense.query.all()
+    licenses = [license_ for license_ in SoftwareLicense.query.order_by(SoftwareLicense.id) if license_.is_valid]
+    batch = request.args.get('batch')
     releases = sorted(
         SoftwareRelease.query.all(), key=lambda release: (version_tuple(release.version), release.platform),
         reverse=True)
     return render_template(
         'admin/software_licenses.html', customers=customers, search=search, missing=software_ready(),
-        releases=releases[:24], platforms=PLATFORMS, income=income / 100,
-        valid=sum(license_.is_valid for license_ in licenses))
+        releases=releases[:24], platforms=PLATFORMS, income=income / 100, valid=len(licenses),
+        valid_free=sum(license_.free_batch is not None for license_ in licenses), free_keys=free_keys,
+        to_hand_out=[license_ for license_ in licenses if batch and license_.free_batch == batch and not license_.is_used],
+        free_limit=FREE_KEYS_AT_ONCE, signup_link=site_link('software.signup'))
 
 
 @admin_bp.post('/software/grant')
@@ -73,6 +80,23 @@ def software_grant():
     send_license_mail(license_)
     flash(f'{email} has a license.', 'success')
     return _back(license_)
+
+
+@admin_bp.post('/software/free-keys')
+@admin_role_required
+def software_free_keys():
+    """Several licenses to give away, for people who may not have an account yet."""
+    count = request.form.get('count', type=int) or 0
+    if not 1 <= count <= FREE_KEYS_AT_ONCE:
+        flash(f'Enter a number of keys from 1 to {FREE_KEYS_AT_ONCE}.', 'danger')
+        return redirect(url_for('admin.software_licenses', _anchor='free-keys'))
+    note = (request.form.get('note') or '').strip()[:255] or None
+    batch = create_free_licenses(count, note)[0].free_batch
+    db.session.commit()
+    current_app.logger.warning(
+        'Software: %s free keys made by %s, batch %s (%s)', count, current_user.username, batch, note or 'no note')
+    flash(f"{count} free license key{'' if count == 1 else 's'} created.", 'success')
+    return redirect(url_for('admin.software_licenses', batch=batch, _anchor='free-keys'))
 
 
 @admin_bp.get('/software/<int:license_id>')

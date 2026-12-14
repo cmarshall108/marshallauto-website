@@ -28,7 +28,9 @@
         <p>Please <a href="{{ url_for('main.contact') }}">contact us</a>.</p>
         {% elif not processing %}
         <h2>{{ 'Your license has ended' if license and not license.is_valid else 'Buy LamboDiag' }}</h2>
-        {% if license %}
+        {% if not license %}
+        <p>Did we give you a license key? <a href="#claim">Enter it here</a> instead.</p>
+        {% else %}
         {% set until = (license.paid_until | to_dealership_time).strftime('%B %d, %Y') %}
         <p class="prose">{{ 'Your license runs until ' ~ until ~ '. Buying it keeps' if license.is_valid else 'It ended on ' ~ until ~ '. Buying it again brings back' }} the same key with {{ license.vins|length }} registered car{{ '' if license.vins|length == 1 else 's' }} and {{ license.vin_slots }} VIN{{ '' if license.vin_slots == 1 else 's' }} in all.</p>
         {% endif %}
@@ -43,6 +45,25 @@
             <p class="fine-print mt-3 mb-0">You pay on Stripe&rsquo;s secure page by card or from a US bank account. Please check <a href="{{ url_for('software.index') }}#sw-fits">what you need and what has been tested</a> first.</p>
         </form>
         {% endif %}
+    </div>
+    {% endif %}
+
+    {% if not license %}
+    <div class="sw-panel" id="claim">
+        <h2>Have a license key from us?</h2>
+        <p>If we gave you a key, enter it here. You do not pay anything.</p>
+        <form method="POST" action="{{ url_for('software.claim') }}">
+            {{ csrf }}
+            <label class="form-label" for="claim-key">License key</label>
+            <div class="sw-inline mb-3">
+                <input id="claim-key" name="key" class="form-control" maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="LAMBO-XXXXX-XXXXX-XXXXX-XXXXX" required>
+            </div>
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="claim-agree" name="agree" value="1" required>
+                <label class="form-check-label" for="claim-agree">I accept the <a href="{{ url_for('software.terms') }}" target="_blank">license terms</a>.</label>
+            </div>
+            <button class="btn btn-primary">Use this key</button>
+        </form>
     </div>
     {% endif %}
 

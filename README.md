@@ -557,6 +557,11 @@ ends what it paid for, and a new purchase brings back the same key with its VINs
 admin page, for example for a trial. `app/alert_worker.py` finds payments of the last three days that are missing here,
 for example after a deploy was rolled back; `flask software-licenses` does the same once.
 
+**Free keys.** The admin page makes up to 50 license keys at once to give away, with a note on who they are for. They
+are ordinary licenses without an order, so they never count as income, and `free_batch` marks them. Such a key belongs
+to no account at first, and the app takes it right away. To get the download, the person creates an account and enters
+the key on the account page. The admin page lists every free key and whether it has been used; open one to withdraw it.
+
 Until December 14, 2026 the license cost $299 a year. Migration `y9a0b1c2d3e4` gives every license that was valid then no
 end, and the worker cancels its subscription in Stripe, so that nobody is charged again.
 

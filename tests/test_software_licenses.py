@@ -791,6 +791,42 @@ class ManyAtOnceTests(unittest.TestCase):
             self.assertEqual((active, codes.count(200)), (3, 3), codes)
 
 
+    def test_a_free_key_goes_to_one_of_those_who_enter_it_at_the_same_moment(self):
+        with TemporaryDirectory() as folder:
+            config = type('FileConfig', (TestingConfig,), {
+                'SQLALCHEMY_DATABASE_URI': f'sqlite:///{folder}/site.db',
+                'UPLOAD_FOLDER': f'{folder}/public', 'PRIVATE_UPLOAD_FOLDER': f'{folder}/private'})
+            app = create_app(config)
+            with app.app_context():
+                db.create_all()
+                people = [SoftwareCustomer(email=f'{n}@example.com', name='A', password_hash='x') for n in range(8)]
+                db.session.add_all(people)
+                key = software.create_free_licenses(1)[0].key
+                db.session.commit()
+                numbers = [person.id for person in people]
+            start, results = threading.Barrier(len(numbers)), []
+
+            def claim(number):
+                with app.app_context():
+                    customer = db.session.get(SoftwareCustomer, number)
+                    start.wait()
+                    try:
+                        software.claim_license(customer, key)
+                        results.append('yes')
+                    except software.SoftwareError as exc:
+                        results.append(exc.code)
+
+            threads = [threading.Thread(target=claim, args=(number,)) for number in numbers]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            with app.app_context():
+                self.assertIn(SoftwareLicense.query.one().customer_id, numbers)
+                db.engine.dispose()
+            self.assertEqual(sorted(results), ['claimed'] * 7 + ['yes'])
+
+
 class ReleaseTests(SoftwareTestCase):
     def publish(self, version='0.2.0', content=b'new app', platform='macos-arm64', token=TOKEN, seed=RELEASE_SEED,
                 sent=None, **fields):
@@ -900,6 +936,136 @@ class AdminTests(SoftwareTestCase):
         self.assertEqual(self.staff.get(path).status_code, 200)
         self.assertIn('owner@example.com', self.staff.get('/admin/software?q=owner').get_data(as_text=True))
 
+    def free_keys(self, count=3, note='Forum', staff=None):
+        answer = (staff or self.staff).post('/admin/software/free-keys', data={'count': count, 'note': note})
+        return answer, SoftwareLicense.query.order_by(SoftwareLicense.id).all()
+
+    def claim(self, key, client=None, **data):
+        page = (client or self.client).post(
+            '/software/claim', data={'key': key, 'agree': '1', **data}, follow_redirects=True)
+        db.session.expire_all()
+        return page.get_data(as_text=True)
+
+    def test_admin_makes_free_keys_to_copy(self):
+        answer, keys = self.free_keys(3, '  Forum giveaway ')
+        self.assertEqual((answer.status_code, len(keys), len({each.key for each in keys})), (302, 3, 3))
+        for each in keys:
+            self.assertRegex(each.key, r'^LAMBO(-[2-9A-HJ-NP-Z]{5}){4}$')
+            self.assertEqual((each.note, each.vin_slots, each.customer), ('Forum giveaway', 1, None))
+            self.assertTrue(each.is_valid and each.is_permanent and not each.is_used)
+        self.assertEqual(len({each.free_batch for each in keys}), 1)
+        page = BeautifulSoup(self.staff.get(answer.location).get_data(as_text=True), 'html.parser')
+        self.assertEqual(page.find(id='free-list').text.split(), [each.key for each in keys])
+        self.assertIn('Forum giveaway', page.find(id='free-keys').find('table').text)
+        self.assertIsNone(BeautifulSoup(
+            self.staff.get('/admin/software').get_data(as_text=True), 'html.parser').find(id='free-list'))
+        self.free_keys(1, '')
+        self.assertEqual(len({each.free_batch for each in SoftwareLicense.query.all()}), 2)
+
+    def test_free_keys_have_a_limit(self):
+        for count in ('0', '-1', str(software.FREE_KEYS_AT_ONCE + 1), '1000000', 'many', ''):
+            self.assertEqual(self.free_keys(count)[1], [], count)
+        self.assertEqual(len(self.free_keys(software.FREE_KEYS_AT_ONCE)[1]), software.FREE_KEYS_AT_ONCE)
+
+    def test_only_an_admin_makes_free_keys(self):
+        seller, customer = self.app.test_client(), self.app.test_client()
+        for target in ('app.admin.requires_two_factor', 'app.two_factor.requires_two_factor'):
+            each = patch(target, return_value=False)
+            each.start()
+            self.addCleanup(each.stop)
+        seller.post('/admin/login', data={'username': 'seller', 'password': 'admin-password-long'})
+        self.assertEqual(seller.get('/admin/dashboard').status_code, 200)
+        self.sign_up(client=customer)
+        for client, target in ((seller, '/admin/dashboard'), (customer, '/admin/login'),
+                               (self.app.test_client(), '/admin/login')):
+            answer, keys = self.free_keys(staff=client)
+            self.assertIn(target, answer.location)
+            self.assertEqual(keys, [])
+        self.assertEqual(self.staff.get('/admin/software/free-keys').status_code, 405)
+
+    def test_free_keys_need_the_forms_token(self):
+        self.app.config['WTF_CSRF_ENABLED'] = True
+        self.assertEqual(self.free_keys()[1], [])
+        page = BeautifulSoup(self.staff.get('/admin/software').get_data(as_text=True), 'html.parser')
+        token = page.find(id='free-keys').find('input', attrs={'name': 'csrf_token'})['value']
+        self.staff.post('/admin/software/free-keys', data={'count': 2, 'csrf_token': token})
+        self.assertEqual(SoftwareLicense.query.count(), 2)
+
+    def test_free_keys_are_no_sale(self):
+        self.buy()
+        self.free_keys(2)
+        self.assertEqual((SoftwareOrder.query.count(), len(self.stripe.sessions), SoftwareCustomer.query.count()), (1, 1, 1))
+        page = self.staff.get('/admin/software').get_data(as_text=True)
+        self.assertIn('3 valid, 2 of them free keys, $299.00 paid', page)
+
+    def test_the_app_takes_a_free_key_like_a_paid_one(self):
+        free = self.free_keys(1)[1][0]
+        lease = self.lease(self.api('/activate', free))
+        self.assertEqual((lease['vins'], lease['vin_slots'], lease['permanent']), ([], 1, True))
+        self.assertEqual(self.lease(self.api('/vins', free, vin=VIN))['vins'], [VIN])
+        self.refused(self.api('/vins', free, vin=VIN2), 402, 'no_vin_slot')
+        for letter in 'bc':
+            self.lease(self.api('/activate', free, device=letter * 64))
+        self.refused(self.api('/activate', free, device='d' * 64), 409, 'device_limit')
+        self.assertEqual(self.lease(self.api('/refresh', free))['vins'], [VIN])
+        self.assertIn('In the app, no account yet', self.staff.get('/admin/software').get_data(as_text=True))
+
+    def test_a_free_key_is_claimed_on_the_account_page(self):
+        first, second = self.free_keys(2)[1]
+        self.lease(self.api('/activate', first))  # already used in the app, which goes on
+        customer = self.sign_up()
+        self.assertIn('action="/software/claim"', self.client.get('/software/account').get_data(as_text=True))
+        self.claim(first.key, agree='')
+        self.assertIsNone(customer.license)
+        self.assertIn('not known', self.claim('LAMBO-22222-22222-22222-22222'))
+        page = self.claim(first.key.lower().replace('-', ' '))
+        self.assertEqual(customer.license, first)
+        self.assertIn(first.key, page)
+        self.assertIn('Workshop', page)
+        self.assertNotIn('action="/software/claim"', page)
+        self.assertEqual(self.lease(self.api('/refresh', first))['license'], first.public_id)
+        self.assertIn('already has a license', self.claim(second.key))
+        self.assertIsNone(second.customer)
+        other = self.app.test_client()
+        thief = self.sign_up('other@example.com', other)
+        self.assertIn('another account', self.claim(first.key, other))
+        self.assertEqual((first.customer, thief.license), (customer, None))
+        admin = self.staff.get(f'/admin/software?batch={first.free_batch}').get_data(as_text=True)
+        self.assertEqual(
+            BeautifulSoup(admin, 'html.parser').find(id='free-list').text.split(), [second.key])  # what is left
+        self.assertIn('owner@example.com', admin)
+
+    def test_a_paid_key_cannot_be_claimed(self):
+        paid = self.buy()
+        other = self.app.test_client()
+        thief = self.sign_up('other@example.com', other)
+        self.assertIn('another account', self.claim(paid.key, other))
+        self.assertEqual((paid.customer.email, thief.license), ('owner@example.com', None))
+
+    def test_a_free_key_can_be_withdrawn(self):
+        free = self.free_keys(1)[1][0]
+        path = f'/admin/software/{free.id}'
+        self.assertIn('In no account yet', self.staff.get(path).get_data(as_text=True))
+        self.api('/activate', free)
+        self.staff.post(path, data={'action': 'status'})
+        self.refused(self.api('/refresh', free), 403, 'revoked')
+        self.refused(self.api('/activate', free, device='b' * 64), 403, 'revoked')
+        customer = self.sign_up()
+        self.assertIn('withdrawn', self.claim(free.key))
+        self.assertIsNone(customer.license)
+        self.assertIn('Withdrawn', self.staff.get('/admin/software').get_data(as_text=True))
+        self.staff.post(path, data={'action': 'status'})
+        self.claim(free.key)
+        self.assertEqual(customer.license, free)
+
+    def test_free_keys_are_found_by_key_and_note(self):
+        forum = self.free_keys(1, 'Forum')[1][0]
+        club = self.free_keys(1, 'Club')[1][1]
+        for search in ('club', club.key[6:17].lower()):
+            page = self.staff.get(f'/admin/software?q={search}').get_data(as_text=True)
+            self.assertIn(club.key, page)
+            self.assertNotIn(forum.key, page)
+
     def test_the_admin_page_says_what_is_not_set_up(self):
         page = self.staff.get('/admin/software').get_data(as_text=True)
         self.assertIn('STRIPE_SECRET_KEY', page)
@@ -953,11 +1119,49 @@ class MigrationTests(unittest.TestCase):
             db.session.remove()
             db.drop_all()
 
+    def test_free_keys_fit_beside_the_licenses_already_sold(self):
+        tables, free = (importlib.import_module(f'migrations.versions.{name}') for name in (
+            'x8f9a0b1c2d3_add_software_licenses', 'b2d3e4f5a6b7_add_free_license_keys'))
+        engine = sa.create_engine('sqlite://')
+        with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+            tables.upgrade()
+            licenses, vins = SoftwareLicense.__table__, db.metadata.tables['software_license_vins']
+            row = {'key': 'K1', 'public_id': '1', 'customer_id': 1, 'status': 'active', 'paid_until': FOREVER,
+                   'vin_slots': 2, 'stripe_subscription_id': 'sub_1', 'note': 'ours'}
+            connection.execute(licenses.insert().values(row))
+            connection.execute(vins.insert().values(license_id=1, vin=VIN))
+
+            def kept():
+                names = [licenses.c[name] for name in row]
+                self.assertEqual(dict(connection.execute(sa.select(*names)).mappings().one()), row)
+                self.assertEqual(connection.execute(sa.select(vins.c.license_id, vins.c.vin)).all(), [(1, VIN)])
+                self.assertEqual(sa.inspect(connection).get_foreign_keys('software_license_vins')[0]['referred_table'],
+                                 'software_licenses')
+
+            free.upgrade()
+            free.upgrade()  # on a database that already has it
+            kept()
+            for same in ('key', 'public_id', 'customer_id', 'stripe_subscription_id'):
+                again = {'key': 'K2', 'public_id': '2', 'customer_id': 2, 'stripe_subscription_id': 'sub_2'}
+                with self.assertRaises(sa.exc.IntegrityError, msg=same), connection.begin_nested():
+                    connection.execute(licenses.insert().values(again | {same: row[same]}))
+            for number in (2, 3):
+                connection.execute(licenses.insert().values(key=f'K{number}', public_id=str(number), free_batch='b'))
+            with self.assertRaises(RuntimeError):
+                free.downgrade()
+            connection.execute(licenses.delete().where(licenses.c.id > 1))
+            free.downgrade()
+            kept()
+            columns = {column['name']: column['nullable'] for column in sa.inspect(connection).get_columns('software_licenses')}
+            self.assertEqual((columns['customer_id'], 'free_batch' in columns), (False, False))
+
     def test_the_migration_makes_the_tables_of_the_models(self):
         migration = importlib.import_module('migrations.versions.x8f9a0b1c2d3_add_software_licenses')
+        free = importlib.import_module('migrations.versions.b2d3e4f5a6b7_add_free_license_keys')
         engine = sa.create_engine('sqlite://')
         with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
             migration.upgrade()
+            free.upgrade()
             inspector = sa.inspect(connection)
             names = [name for name in inspector.get_table_names() if name.startswith('software_')]
             self.assertEqual(len(names), 6)

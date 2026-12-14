@@ -50,7 +50,10 @@ class SoftwareCustomer(db.Model):
 
 
 class SoftwareLicense(db.Model):
-    """One license per customer. A new purchase after a refund brings the same one back."""
+    """One license per customer. A new purchase after a refund brings the same one back.
+
+    A free key has no customer until someone enters it on their account page. The app takes it either way.
+    """
     __tablename__ = 'software_licenses'
 
     ACTIVE = 'active'
@@ -60,7 +63,7 @@ class SoftwareLicense(db.Model):
     public_id = db.Column(db.String(32), unique=True, nullable=False, default=lambda: secrets.token_hex(12))
     key = db.Column(db.String(40), unique=True, nullable=False, index=True)
     customer_id = db.Column(
-        db.Integer, db.ForeignKey('software_customers.id', ondelete='CASCADE'), unique=True, nullable=False)
+        db.Integer, db.ForeignKey('software_customers.id', ondelete='CASCADE'), unique=True, nullable=True)
     status = db.Column(db.String(16), nullable=False, default=ACTIVE)
     # FOREVER, unless the payment was returned or we set an earlier day on the admin page.
     paid_until = db.Column(db.DateTime, nullable=False, default=FOREVER)
@@ -68,6 +71,8 @@ class SoftwareLicense(db.Model):
     # Only on licenses sold by the year, until process_licenses() has stopped the subscription.
     stripe_subscription_id = db.Column(db.String(64), unique=True, nullable=True)
     note = db.Column(db.String(255), nullable=True)
+    # Only on free keys: the same for all that were made together. Nobody paid, so there is no order.
+    free_batch = db.Column(db.String(16), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     customer = db.relationship('SoftwareCustomer', back_populates='license')
@@ -85,6 +90,11 @@ class SoftwareLicense(db.Model):
     @property
     def is_valid(self):
         return self.status == self.ACTIVE and utcnow() < self.paid_until
+
+    @property
+    def is_used(self):
+        """Entered in an account or in the app, even if that computer has been released since."""
+        return bool(self.customer_id or self.devices)
 
     @property
     def usable_vins(self):
