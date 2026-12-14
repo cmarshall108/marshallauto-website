@@ -30,7 +30,7 @@ cryptography>=46,<49
 qrcode>=8,<9
 pypdf>=5.1,<7
 reportlab>=4.2,<5
-# Software licenses (Stripe checkout and renewals)
+# Software licenses (Stripe checkout)
 stripe>=17.1,<18
 # Photo highlights (local OpenCV worker). Loose pins for broader Python/wheel support.
 numpy>=1.26,<3

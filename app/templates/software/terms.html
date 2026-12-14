@@ -4,19 +4,17 @@
 {% block form %}
 <div class="prose">
     <h2>What you buy</h2>
-    <p>A license to use LamboDiag for one year on up to {{ device_limit }} of your computers, with one Gallardo registered by its VIN. More VINs cost ${{ vin_price }} each, paid once, and stay on the license while it is valid. A registered VIN cannot be exchanged. The software is licensed, not sold, and remains the property of Marshall Auto, LLC.</p>
-    <h2>Price and automatic renewal</h2>
-    <p><strong>The license costs ${{ price }} a year and renews automatically each year until you cancel.</strong> We charge the card or bank account you paid with. We email you about 30 days before each renewal with the date and the price.</p>
-    <h2>How to cancel</h2>
-    <p><strong>Choose &ldquo;Turn off renewal&rdquo; on your <a href="{{ url_for('software.account') }}">account page</a>, or write to <a href="mailto:{{ business_email }}">{{ business_email }}</a>, before the renewal date.</strong> The license then stays valid to the end of the year you paid for and you are not charged again.</p>
-    <h2>If a renewal is not paid</h2>
-    <p>If a payment is declined we try it again for {{ grace_days }} days. After that the license expires and the software stops running. A new purchase brings back the same license key with its registered cars.</p>
+    <p>A license to use LamboDiag, without an end date, on up to {{ device_limit }} of your computers, with one Gallardo registered by its VIN. More VINs cost ${{ vin_price }} each, paid once, and stay on the license. A registered VIN cannot be exchanged. The software is licensed, not sold, and remains the property of Marshall Auto, LLC.</p>
+    <h2>Price</h2>
+    <p><strong>The license costs ${{ price }}, paid once.</strong> It is not a subscription: it does not renew, and we do not charge you again. Updates we publish for LamboDiag are included.</p>
+    <h2>If a payment is returned</h2>
+    <p>If the payment for the license is refunded or taken back through your bank, the license ends and the software stops running. If it was for an extra VIN, that VIN is removed. A new purchase brings back the same license key with its registered cars.</p>
     <h2>Checking the license</h2>
     <p>The software sends your license key, the VIN of the connected car, the computer&rsquo;s name and an identifier made from its hardware to our website. It needs to reach us at least once every {{ lease_days }} days. We use this only to check the license and support you.</p>
     <h2>What you may not do</h2>
     <p>Share or resell the license key, copy the software to others, change it, or work around the license check.</p>
     <h2>Safety and liability</h2>
-    <p>LamboDiag talks to the control units of a car. Some functions make the car move parts or change what is stored in them. Read each warning and follow it. The software is provided &ldquo;as is&rdquo;, without warranty of any kind, and you use it at your own risk. To the extent the law allows, Marshall Auto, LLC is not liable for damage to a vehicle or any other loss from using it, and its total liability is limited to what you paid in the last twelve months.</p>
+    <p>LamboDiag talks to the control units of a car. Some functions make the car move parts or change what is stored in them. Read each warning and follow it. The software is provided &ldquo;as is&rdquo;, without warranty of any kind, and you use it at your own risk. To the extent the law allows, Marshall Auto, LLC is not liable for damage to a vehicle or any other loss from using it, and its total liability is limited to what you paid for the license.</p>
     <p>The software is a help for people who work on cars. It does not replace the factory service manual or a qualified technician, and an empty fault list does not prove that a system is safe.</p>
     <h2>Not connected with Lamborghini</h2>
     <p>LamboDiag is an independent product. It is not affiliated with, endorsed by or supported by Automobili Lamborghini S.p.A. or Audi AG. Their names are trademarks of their owners and are used only to say which cars the software works with.</p>

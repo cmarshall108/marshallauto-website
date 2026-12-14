@@ -6,10 +6,10 @@
 <h2 class="fw-bold mb-1">{{ license.customer.name }}</h2>
 <p class="text-muted">{{ license.customer.email }}{{ '' if license.customer.email_verified_at else ' (not confirmed)' }} &middot; {{ license.key }}</p>
 <div class="table-card p-3 p-md-4 mb-4">
-    <p>{{ 'Withdrawn' if license.status != 'active' else 'Payment failing, being retried' if license.in_grace else 'Valid' if license.is_valid else 'Expired' }}. {{ 'Renews by itself.' if license.renews else 'Does not renew.' }}{% if license.stripe_subscription_id %} Stripe subscription {{ license.stripe_subscription_id }}.{% endif %}</p>
+    <p>{{ 'Withdrawn' if license.status != 'active' else 'Ended' if not license.is_valid else 'Valid, without an end' if license.is_permanent else 'Valid' }}.{% if license.stripe_subscription_id %} Sold by the year: Stripe subscription {{ license.stripe_subscription_id }} is still being stopped.{% endif %}</p>
     <form method="POST" class="row g-3 align-items-end">
         {{ csrf }}<input type="hidden" name="action" value="terms">
-        <div class="col-md-3"><label class="form-label" for="paid_until">Paid until</label><input type="date" id="paid_until" name="paid_until" class="form-control" value="{{ license.paid_until.strftime('%Y-%m-%d') }}" required></div>
+        <div class="col-md-3"><label class="form-label" for="paid_until">Valid until (empty: no end)</label><input type="date" id="paid_until" name="paid_until" class="form-control" value="{{ '' if license.is_permanent else license.paid_until.strftime('%Y-%m-%d') }}"></div>
         <div class="col-md-2"><label class="form-label" for="vin_slots">VINs allowed</label><input type="number" id="vin_slots" name="vin_slots" class="form-control" min="1" max="1000" value="{{ license.vin_slots }}" required></div>
         <div class="col-md-5"><label class="form-label" for="note">Note</label><input id="note" name="note" class="form-control" maxlength="255" value="{{ license.note or '' }}"></div>
         <div class="col-md-2"><button class="btn btn-primary w-100">Save</button></div>

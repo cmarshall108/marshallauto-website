@@ -539,7 +539,7 @@ application or sign a separate authorization for that lender.
 ## Software licenses
 
 `/software` sells LamboDiag, our diagnostic software for the 2003-2008 Gallardo. Customers sign up there, pay
-through Stripe, and get a license key, downloads and a page to manage their cars, computers and renewal. The app
+through Stripe, and get a license key, downloads and a page to manage their cars and computers. The app
 checks its license against `/api/software/v1`. Staff manage it under **Admin → Software Licenses** (admins only).
 
 Customer accounts are separate from staff accounts: another table (`software_customers`), another sign-in page and
@@ -547,31 +547,32 @@ another session entry. A customer is never a signed-in `User`.
 
 | Rule | Setting |
 |---|---|
-| $299 a year with one VIN, renewed by Stripe | `SOFTWARE_PRICE_CENTS` |
+| $299 once, with one VIN | `SOFTWARE_PRICE_CENTS` |
 | $99 once for each extra VIN | `SOFTWARE_VIN_PRICE_CENTS` |
 | 3 computers for each license | `SOFTWARE_DEVICE_LIMIT` |
 | The app works offline for 14 days | `SOFTWARE_LEASE_DAYS` |
-| A declined renewal is retried for 7 days, then the license expires and the subscription is cancelled | `SOFTWARE_GRACE_DAYS` |
 
-A new purchase after expiry brings back the same key with its VINs. A full refund or a dispute in Stripe ends what it
-paid for. `app/alert_worker.py` announces renewals 30 days ahead (North Carolina G.S. 75-41 asks for 15 to 45) and
-ends unpaid licenses, and finds payments of the last three days that are missing here, for example after a deploy was
-rolled back; `flask software-licenses` does the same once.
+A license has no end; `paid_until` is then `FOREVER` in `app/software_models.py`. A full refund or a dispute in Stripe
+ends what it paid for, and a new purchase brings back the same key with its VINs. Staff can set an earlier day on the
+admin page, for example for a trial. `app/alert_worker.py` finds payments of the last three days that are missing here,
+for example after a deploy was rolled back; `flask software-licenses` does the same once.
+
+Until December 14, 2026 the license cost $299 a year. Migration `y9a0b1c2d3e4` gives every license that was valid then no
+end, and the worker cancels its subscription in Stripe, so that nobody is charged again.
 
 ### Setup
 
 1. **Keys.** In the app's repository run `python scripts/make_keys.py`, and copy the lines of `keys/website.env` into
    this site's `.env`. Keep a copy of the `keys` folder in a password manager.
 2. **Stripe.** Create an account, then put its secret key into `STRIPE_SECRET_KEY`. Under Payment methods switch on
-   cards and ACH Direct Debit. Under Billing → Customer portal save the settings once. Under Developers → Webhooks
-   add the endpoint `https://marshallautosanford.com/software/stripe/webhook` for `checkout.session.completed`,
-   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `invoice.paid`,
-   `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`,
+   cards and ACH Direct Debit. Under Developers → Webhooks add the endpoint
+   `https://marshallautosanford.com/software/stripe/webhook` for `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded`,
    `charge.dispute.created` and `charge.dispute.closed`, and put its signing secret into `STRIPE_WEBHOOK_SECRET`. Try it all with Stripe's test
    keys first.
 3. **Email.** At [resend.com](https://resend.com) add and verify the domain `marshallautosanford.com`, then put an API
    key with sending access into `RESEND_API_KEY`. Messages come from `MAIL_DEFAULT_SENDER`, or `BUSINESS_EMAIL` if that
-   is empty. Without the key there are no password resets, no emailed license keys and no renewal notices. The
+   is empty. Without the key there are no password resets and no emailed license keys. The
    rest of the site's email goes the same way; `MAIL_SERVER` is only used when there is no Resend key.
    `flask software-mail-test you@example.com` sends a test message.
 4. **Sales tax.** Ask an accountant whether the license is taxable where it is sold. `STRIPE_AUTOMATIC_TAX=true` lets

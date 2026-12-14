@@ -267,7 +267,7 @@ def create_app(config_class=None):
             # Buying starts with a form here that leads to Stripe's page, which 'self' would block.
             response.headers['Content-Security-Policy'] = CONTENT_SECURITY_POLICY.replace(
                 "form-action 'self';",
-                "form-action 'self' https://checkout.stripe.com https://billing.stripe.com;")
+                "form-action 'self' https://checkout.stripe.com;")
         if request.path.startswith('/static/uploads/carfax/'):
             response.headers['Cache-Control'] = 'private, no-store'
             response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'

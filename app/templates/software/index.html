@@ -29,7 +29,7 @@
         <div>
             <h1>Diagnostics for the Gallardo</h1>
             <p>LamboDiag reads the control units of the 2003&ndash;2008 Lamborghini Gallardo: fault codes, e-gear clutch wear, live values and service functions, on your own computer.</p>
-            <p class="sw-price">${{ price }} a year, one VIN included</p>
+            <p class="sw-price">${{ price }} once, one VIN included</p>
             <div class="page-actions">
                 {% if software_customer() %}
                 <a class="btn btn-accent btn-lg" href="{{ url_for('software.account') }}">Go to your account</a>
@@ -129,14 +129,14 @@
         <div class="sw-plans">
             <div class="sw-plan sw-plan-main">
                 <h3>LamboDiag license</h3>
-                <p class="sw-amount">${{ price }} <small>a year</small></p>
+                <p class="sw-amount">${{ price }} <small>once</small></p>
                 <ul>
                     <li>One Gallardo, registered by its VIN</li>
-                    <li>All updates while the license is valid</li>
+                    <li>Updates included</li>
                     <li>Windows, macOS and Linux, on up to {{ device_limit }} computers</li>
                     <li>Works without internet for up to {{ lease_days }} days at a time</li>
                 </ul>
-                <p class="fine-print">Renews each year at ${{ price }} until you cancel. Turn renewal off on your account page at any time; the license then runs to the end of the year you paid for. We email you 30 days before each renewal.</p>
+                <p class="fine-print">You pay once. There is no subscription, and the license does not run out.</p>
                 <a class="btn btn-accent btn-lg" href="{{ url_for('software.account' if software_customer() else 'software.signup') }}">Buy LamboDiag</a>
             </div>
             <div class="sw-plan">
@@ -144,7 +144,7 @@
                 <p class="sw-amount">${{ vin_price }} <small>once per VIN</small></p>
                 <ul>
                     <li>Adds one more VIN to your license</li>
-                    <li>Stays on the license as long as it is valid</li>
+                    <li>Stays on your license for good</li>
                     <li>Bought on your account page whenever you need it</li>
                 </ul>
             </div>

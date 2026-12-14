@@ -12,7 +12,7 @@ from app.software import (
     PLATFORMS, SoftwareError, create_license, register_vin, send_license_mail, software_ready, version_tuple,
 )
 from app.software_models import (
-    SoftwareCustomer, SoftwareDevice, SoftwareLicense, SoftwareLicenseVin, SoftwareOrder, SoftwareRelease,
+    FOREVER, SoftwareCustomer, SoftwareDevice, SoftwareLicense, SoftwareLicenseVin, SoftwareOrder, SoftwareRelease,
 )
 
 
@@ -52,8 +52,7 @@ def software_licenses():
     return render_template(
         'admin/software_licenses.html', customers=customers, search=search, missing=software_ready(),
         releases=releases[:24], platforms=PLATFORMS, income=income / 100,
-        valid=sum(license_.is_valid for license_ in licenses),
-        renewing=sum(license_.is_valid and license_.renews for license_ in licenses))
+        valid=sum(license_.is_valid for license_ in licenses))
 
 
 @admin_bp.post('/software/grant')
@@ -68,11 +67,11 @@ def software_grant():
     if customer.license:
         flash('This customer already has a license. Change it here.', 'info')
         return _back(customer.license)
-    license_ = create_license(customer, utcnow() + timedelta(days=365), note='Granted without payment')
+    license_ = create_license(customer, note='Granted without payment')
     db.session.commit()
-    _log('granted for a year', license_)
+    _log('granted', license_)
     send_license_mail(license_)
-    flash(f'{email} has a license for one year.', 'success')
+    flash(f'{email} has a license.', 'success')
     return _back(license_)
 
 
@@ -90,22 +89,21 @@ def software_license_change(license_id):
         revoke = license_.status == SoftwareLicense.ACTIVE
         license_.status = SoftwareLicense.REVOKED if revoke else SoftwareLicense.ACTIVE
         _log('withdrawn' if revoke else 'restored', license_)
-        flash('The license is withdrawn. A subscription in Stripe keeps running: cancel it there.' if revoke
-              else 'The license is restored.', 'success')
+        flash('The license is withdrawn.' if revoke else 'The license is restored.', 'success')
     elif action == 'terms':
         try:
-            until = datetime.strptime(request.form.get('paid_until') or '', '%Y-%m-%d')
+            chosen = request.form.get('paid_until')
+            until = min(FOREVER, datetime.strptime(chosen, '%Y-%m-%d')) if chosen else FOREVER
             slots = int(request.form.get('vin_slots') or 0)
         except ValueError:
             until, slots = None, 0
         if until is None or not 1 <= slots <= 1000:
-            flash('Enter a date and a number of VINs from 1 to 1000.', 'danger')
+            flash('Enter a valid date, or none, and a number of VINs from 1 to 1000.', 'danger')
             return _back(license_)
-        if until.date() != license_.paid_until.date():  # the time of day stays as Stripe gave it
-            license_.paid_until = until
+        license_.paid_until = until
         license_.vin_slots = slots
         license_.note = (request.form.get('note') or '').strip()[:255] or None
-        _log(f'set to {until:%Y-%m-%d} with {slots} VINs', license_)
+        _log(f"set to {chosen or 'no end'} with {slots} VINs", license_)
         flash('Saved.', 'success')
     elif action == 'add_vin':
         try:

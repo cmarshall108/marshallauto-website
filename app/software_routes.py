@@ -111,8 +111,7 @@ def _page(template, title, status=200, **values):
 def _prices():
     config = current_app.config
     return {'price': config['SOFTWARE_PRICE_CENTS'] // 100, 'vin_price': config['SOFTWARE_VIN_PRICE_CENTS'] // 100,
-            'device_limit': config['SOFTWARE_DEVICE_LIMIT'], 'lease_days': config['SOFTWARE_LEASE_DAYS'],
-            'grace_days': config['SOFTWARE_GRACE_DAYS']}
+            'device_limit': config['SOFTWARE_DEVICE_LIMIT'], 'lease_days': config['SOFTWARE_LEASE_DAYS']}
 
 
 # ------------------------------ PUBLIC PAGES ------------------------------
@@ -161,7 +160,7 @@ Please confirm this email address for your LamboDiag account:
 
 {link}
 
-License keys and renewal notices are sent here. If you did not create an account, ignore this message.
+License keys are sent here. If you did not create an account, ignore this message.
 ''')
 
 
@@ -329,7 +328,7 @@ def checkout():
     if _limited(f'checkout:{customer.id}', 10, 600):
         return _back()
     if kind == SoftwareOrder.LICENSE and request.form.get('agree') != '1':
-        flash('Please accept the license terms and the yearly renewal first.', 'danger')
+        flash('Please accept the license terms first.', 'danger')
         return _back()
     try:
         quantity = int(request.form.get('quantity') or 1)
@@ -365,41 +364,6 @@ def checkout_done():
     else:
         flash('Thank you. Your payment is being processed. This page shows it as soon as it arrives; a bank payment '
               'takes up to four working days.', 'info')
-    return _back()
-
-
-@software_bp.post('/software/renewal')
-@customer_required
-def set_renewal():
-    license_, renews = current_customer().license, request.form.get('renews') == '1'
-    if license_ and license_.stripe_subscription_id:
-        try:
-            software_billing.turn_renewal(license_, renews)
-        except Exception:
-            current_app.logger.exception('Renewal of license %s not changed', license_.id)
-            db.session.rollback()
-            flash('This could not be changed right now. Please try again.', 'danger')
-        else:
-            until = f'{software.day(license_.paid_until)}'
-            flash(f'Your license renews on {until}.' if renews else
-                  'Your license has ended, and you will not be charged again.' if not license_.is_valid else
-                  f'Renewal is off. Your license stays valid until {until}, and you will not be charged again.',
-                  'success')
-    return _back()
-
-
-@software_bp.post('/software/billing')
-@customer_required
-def billing():
-    customer = current_customer()
-    if customer.stripe_customer_id:
-        try:
-            page = software_billing.gateway().portal(
-                customer.stripe_customer_id, software.site_link('software.account'))
-            return redirect(page['url'], code=303)
-        except Exception:
-            current_app.logger.exception('Billing page for customer %s not opened', customer.id)
-            flash('The billing page could not be opened. Please try again.', 'danger')
     return _back()
 
 

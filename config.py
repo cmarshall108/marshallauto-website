@@ -263,8 +263,6 @@ class Config:
     SOFTWARE_VIN_PRICE_CENTS = int(os.environ.get('SOFTWARE_VIN_PRICE_CENTS', '9900'))
     SOFTWARE_DEVICE_LIMIT = int(os.environ.get('SOFTWARE_DEVICE_LIMIT', '3'))
     SOFTWARE_LEASE_DAYS = int(os.environ.get('SOFTWARE_LEASE_DAYS', '14'))  # use without internet
-    SOFTWARE_GRACE_DAYS = int(os.environ.get('SOFTWARE_GRACE_DAYS', '7'))  # while a renewal is retried
-    SOFTWARE_NOTICE_DAYS = 30  # before a renewal; the law asks for 15 to 45
     # Outside instance/, which is copied at every deploy and goes into the backups.
     SOFTWARE_RELEASES_DIR = os.environ.get('SOFTWARE_RELEASES_DIR') or os.path.join(basedir, 'software_releases')
     SOFTWARE_RELEASES_KEPT = 3  # versions whose files are kept, for each platform

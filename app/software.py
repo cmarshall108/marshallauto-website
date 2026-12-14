@@ -30,7 +30,7 @@ from app.models import utcnow
 from app.software_models import (
     SoftwareCustomer, SoftwareDevice, SoftwareLicense, SoftwareLicenseVin, SoftwareRelease,
 )
-from app.utils import deliver_email, mail_ready, mail_sender, to_dealership_time
+from app.utils import deliver_email, mail_ready, mail_sender
 
 KEY_PREFIX = 'LAMBO'
 KEY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'  # no 0, 1, I, O: they are misread
@@ -98,9 +98,9 @@ def version_tuple(text):
 
 # ------------------------------ LICENSES ------------------------------
 
-def create_license(customer, paid_until, **fields):
+def create_license(customer, **fields):
     """A license with a key of its own. The caller commits."""
-    license_ = SoftwareLicense(customer=customer, key=new_key(), paid_until=paid_until, **fields)
+    license_ = SoftwareLicense(customer=customer, key=new_key(), **fields)
     db.session.add(license_)
     db.session.flush()
     return license_
@@ -126,7 +126,7 @@ def require_valid(license_):
     if license_.status != SoftwareLicense.ACTIVE:
         raise SoftwareError('revoked', 403, 'This license has been withdrawn. Please contact Marshall Auto.')
     if not license_.is_valid:
-        raise SoftwareError('expired', 402, 'This license has expired. Buy it again on our website to reinstate it.')
+        raise SoftwareError('expired', 402, 'This license has ended. Buy it again on our website to bring it back.')
 
 
 def register_vin(license_, vin, *, typed):
@@ -188,11 +188,6 @@ def touch_device(device, *, name='', platform='', app_version=''):
 
 # ------------------------------ LEASES ------------------------------
 
-def day(moment):
-    """A stored UTC time as the date it is at the dealership."""
-    return f'{to_dealership_time(moment):%B %d, %Y}'
-
-
 def _unix(moment):
     return calendar.timegm(moment.timetuple())
 
@@ -207,7 +202,7 @@ def _lease_key():
 
 def make_lease(license_, device):
     now = utcnow()
-    until = min(now + timedelta(days=current_app.config['SOFTWARE_LEASE_DAYS']), license_.access_until)
+    until = min(now + timedelta(days=current_app.config['SOFTWARE_LEASE_DAYS']), license_.paid_until)
     payload = b64u(json.dumps({
         'v': 1,
         'license': license_.public_id,
@@ -217,7 +212,8 @@ def make_lease(license_, device):
         'paid_until': _unix(license_.paid_until),
         'issued': _unix(now),
         'lease_until': _unix(until),
-        'renews': bool(license_.renews),
+        'permanent': license_.is_permanent,
+        'renews': False,  # read by versions up to 0.4.0
     }, separators=(',', ':')).encode())
     return f'{payload}.{b64u(_lease_key().sign(b"lambodiag-lease-v1." + payload.encode()))}'
 
@@ -383,8 +379,7 @@ Thank you for buying LamboDiag. Your license key is:
 2. Open it, enter the key and connect it to the car. The first Gallardo you connect is
    registered to the license once you confirm it.
 
-The license is paid until {day(license_.paid_until)}. It renews each year until you turn that
-off, which you can do at any time on the same page.
+You paid once and the license stays yours. There is no subscription and nothing to renew.
 ''')
 
 
@@ -402,7 +397,7 @@ def software_ready():
     elif test_key_refused():
         missing.append('STRIPE_SECRET_KEY is a test key: with it, a test card would buy a license. Use the live key.')
     if not config.get('STRIPE_WEBHOOK_SECRET'):
-        missing.append('STRIPE_WEBHOOK_SECRET: renewals and refunds are not noticed.')
+        missing.append('STRIPE_WEBHOOK_SECRET: refunds and disputes are not noticed.')
     if len(b64u_decode(config.get('SOFTWARE_LEASE_PRIVATE_KEY'))) != 32:
         missing.append('SOFTWARE_LEASE_PRIVATE_KEY: the app cannot be activated.')
     if len(b64u_decode(config.get('SOFTWARE_RELEASE_PUBLIC_KEY'))) != 32:
@@ -410,6 +405,5 @@ def software_ready():
     if len(config.get('SOFTWARE_RELEASE_TOKEN') or '') < 32:
         missing.append('SOFTWARE_RELEASE_TOKEN: the release workflow cannot send builds.')
     if not mail_ready():
-        missing.append('RESEND_API_KEY: no license keys, password resets or renewal notices are emailed. '
-                       'North Carolina requires the renewal notice.')
+        missing.append('RESEND_API_KEY: no license keys or password resets are emailed.')
     return missing

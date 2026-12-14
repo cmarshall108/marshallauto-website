@@ -3,7 +3,7 @@
 {% block content %}
 <div class="mb-4">
     <h2 class="fw-bold mb-1">Software Licenses</h2>
-    <p class="text-muted mb-0">{{ valid }} valid, {{ renewing }} set to renew, {{ income | format_currency }} paid in the last 12 months before fees and refunds.</p>
+    <p class="text-muted mb-0">{{ valid }} valid, {{ income | format_currency }} paid in the last 12 months before fees and refunds.</p>
 </div>
 {% if missing %}
 <div class="alert alert-warning">
@@ -17,13 +17,13 @@
         <button class="btn btn-primary">Search</button>
     </form>
     <div class="table-responsive"><table class="table align-middle">
-        <thead><tr><th>Customer</th><th>License</th><th>Paid until</th><th>VINs</th><th>Computers</th><th></th></tr></thead>
+        <thead><tr><th>Customer</th><th>License</th><th>Valid until</th><th>VINs</th><th>Computers</th><th></th></tr></thead>
         <tbody>{% for customer in customers %}{% set license = customer.license %}
         <tr>
             <td>{{ customer.name }}<div class="small text-muted">{{ customer.email }}</div></td>
             {% if license %}
-            <td>{{ 'Withdrawn' if license.status != 'active' else 'Payment failing' if license.in_grace else 'Valid' if license.is_valid else 'Expired' }}<div class="small text-muted">{{ license.key }}</div></td>
-            <td>{{ license.paid_until.strftime('%m/%d/%Y') }}<div class="small text-muted">{{ 'Renews' if license.renews else 'Does not renew' }}</div></td>
+            <td>{{ 'Withdrawn' if license.status != 'active' else 'Valid' if license.is_valid else 'Ended' }}<div class="small text-muted">{{ license.key }}</div></td>
+            <td>{{ 'No end' if license.is_permanent else license.paid_until.strftime('%m/%d/%Y') }}</td>
             <td>{{ license.vins|length }} of {{ license.vin_slots }}</td>
             <td>{{ license.active_devices|length }}</td>
             <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.software_license', license_id=license.id) }}">Open</a></td>
@@ -33,7 +33,7 @@
 </div>
 <div class="table-card p-3 p-md-4 mb-4">
     <h3 class="h5">Give a license without payment</h3>
-    <p class="text-muted">For ourselves or as a courtesy. It lasts one year and does not renew. The person needs an account on the website first.</p>
+    <p class="text-muted">For ourselves or as a courtesy. It has no end; open it to set one. The person needs an account on the website first.</p>
     <form method="POST" action="{{ url_for('admin.software_grant') }}" class="d-flex gap-2">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="email" name="email" class="form-control" placeholder="Email address of the account" aria-label="Email address of the account" required>

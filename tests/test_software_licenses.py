@@ -1,7 +1,8 @@
-"""Diagnostic software: accounts, checkout, renewals, refunds, leases, releases and the app's API."""
+"""Diagnostic software: accounts, checkout, refunds, leases, releases and the app's API."""
 import base64
 import hashlib
 import hmac
+import importlib
 import io
 import json
 import os
@@ -14,6 +15,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+import sqlalchemy as sa
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from flask import g
@@ -21,14 +25,13 @@ from flask import g
 from app import create_app, db
 from app import software, software_billing
 from app.models import User, utcnow
-from app.software_models import SoftwareCustomer, SoftwareLicense, SoftwareOrder, SoftwareRelease
+from app.software_models import FOREVER, SoftwareCustomer, SoftwareLicense, SoftwareOrder, SoftwareRelease
 from config import TestingConfig
 
 LEASE_SEED, RELEASE_SEED = bytes(range(32)), bytes(range(32, 64))
 TOKEN = 'release-token-' + 'x' * 32
 DEVICE = 'a' * 64
 VIN, VIN2 = 'ZHWGU22T07LA00001', 'ZHWGE11S14LA00002'
-YEAR = 365 * 86400
 
 
 def public(seed):
@@ -72,10 +75,6 @@ class FakeStripe:
         found = self.subscriptions[subscription_id]
         return {**found, 'latest_invoice': self.invoices[found['latest_invoice']]}
 
-    def set_renewal(self, subscription_id, renews):
-        self.subscriptions[subscription_id]['cancel_at_period_end'] = not renews
-        return self.subscriptions[subscription_id]
-
     def cancel_subscription(self, subscription_id):
         if self.cancel_fails:
             raise RuntimeError('Stripe is down')
@@ -97,12 +96,9 @@ class FakeStripe:
     def payment_intent(self, intent_id):
         return {'id': intent_id, 'status': self.intents.get(intent_id, 'succeeded'), 'latest_charge': {'receipt_url': 'https://pay.stripe.com/receipt'}}
 
-    def portal(self, customer_id, return_url):
-        return {'url': 'https://billing.stripe.com/p'}
-
-    # What a customer or the calendar does
-    def _invoice(self, reason, status, amount=29900):
-        invoice = {'id': self._new('in'), 'status': status, 'billing_reason': reason, 'amount_due': amount,
+    # What a customer does
+    def _invoice(self, status, amount=29900):
+        invoice = {'id': self._new('in'), 'status': status, 'amount_due': amount,
                    'amount_paid': amount if status == 'paid' else 0, 'hosted_invoice_url': 'https://invoice.stripe.com/i'}
         invoice['payments'] = {'data': [{'payment': {'payment_intent': 'pi_' + invoice['id']}}]}
         self.invoices[invoice['id']] = invoice
@@ -112,28 +108,18 @@ class FakeStripe:
         session = self.sessions[session_id]
         params = session['params']
         session |= {'status': 'complete', 'payment_status': 'paid' if money_arrives else 'unpaid'}
-        if params['mode'] == 'subscription':
-            invoice = self._invoice('subscription_create', 'paid' if money_arrives else 'open')
+        if params['mode'] == 'subscription':  # opened while the license was sold by the year
+            invoice = self._invoice('paid' if money_arrives else 'open')
             subscription = {
                 'id': self._new('sub'), 'status': 'active', 'customer': params['customer'],
-                'cancel_at_period_end': False, 'cancel_at': None, 'latest_invoice': invoice['id'],
-                'items': {'data': [{'current_period_end': int(time.time()) + YEAR}]}}
+                'latest_invoice': invoice['id']}
             self.subscriptions[subscription['id']] = subscription
-            session |= {'invoice': invoice['id'], 'subscription': subscription['id']}
+            session |= {'invoice': invoice['id'], 'subscription': subscription['id'], 'amount_total': 29900}
         else:
             item = params['line_items'][0]
             session |= {'payment_intent': self._new('pi'),
                         'amount_total': item['price_data']['unit_amount'] * item['quantity']}
         return session
-
-    def next_year(self, subscription_id, *, paid):
-        """Stripe moves the dates on first, and charges afterwards."""
-        subscription = self.subscriptions[subscription_id]
-        subscription['items']['data'][0]['current_period_end'] += YEAR
-        invoice = self._invoice('subscription_cycle', 'paid' if paid else 'open')
-        subscription['latest_invoice'] = invoice['id']
-        subscription['status'] = 'active' if paid else 'past_due'
-        return {**invoice, 'parent': {'subscription_details': {'subscription': subscription_id}}}
 
 
 class SoftwareTestCase(unittest.TestCase):
@@ -199,6 +185,27 @@ class SoftwareTestCase(unittest.TestCase):
         db.session.refresh(customer)
         return customer.license
 
+    def yearly_order(self, email='owner@example.com'):
+        """A checkout opened before the license was paid for once."""
+        customer = self.sign_up(email)
+        customer.stripe_customer_id = 'cus_old'
+        session = self.stripe.create_session({'mode': 'subscription', 'customer': 'cus_old'})
+        order = SoftwareOrder(customer=customer, kind='license', amount_cents=29900, stripe_session_id=session['id'])
+        db.session.add(order)
+        db.session.commit()
+        return order
+
+    def yearly_license(self):
+        """A license as the earlier version left it: paid for one year, with a subscription."""
+        order = self.yearly_order()
+        session = self.stripe.pay(order.stripe_session_id)
+        license_ = software.create_license(
+            order.customer, paid_until=utcnow() + timedelta(days=364), stripe_subscription_id=session['subscription'])
+        order.status, order.paid_at, order.stripe_invoice_id = 'paid', utcnow(), session['invoice']
+        order.stripe_payment_intent = 'pi_' + session['invoice']
+        db.session.commit()
+        return license_
+
     def webhook(self, kind, subject, secret='whsec_test'):
         payload = json.dumps({'id': 'evt_1', 'object': 'event', 'type': kind, 'data': {'object': subject}})
         stamp = int(time.time())
@@ -226,11 +233,12 @@ class SoftwareTestCase(unittest.TestCase):
 class AccountTests(SoftwareTestCase):
     def test_public_pages(self):
         page = self.client.get('/software').get_data(as_text=True)
-        self.assertIn('$299 a year', page)
+        self.assertIn('$299 <small>once', page)
+        self.assertNotIn('a year', page)
         self.assertIn('$99', page)
         self.assertEqual(len(re.findall(r'-800\.webp\?v=\d+ 800w', page)), 13)
         self.assertLess(page.index('connect-800'), page.index('fault-codes-800'))
-        self.assertIn('renews automatically each year', self.client.get('/software/terms').get_data(as_text=True))
+        self.assertIn('paid once', self.client.get('/software/terms').get_data(as_text=True))
         self.assertIn('href="/software"', self.client.get('/').get_data(as_text=True))
         self.assertIn('/software<', self.client.get('/sitemap.xml').get_data(as_text=True))
 
@@ -244,8 +252,7 @@ class AccountTests(SoftwareTestCase):
     def test_account_pages_need_a_customer(self):
         for path in ('/software/account', '/software/download/1', '/software/checkout/done'):
             self.assertIn('/software/login', self.client.get(path).location, path)
-        for path in ('/software/checkout', '/software/vins', '/software/renewal', '/software/billing',
-                     '/software/computers/1/release', '/software/verify'):
+        for path in ('/software/checkout', '/software/vins', '/software/computers/1/release', '/software/verify'):
             self.assertIn('/software/login', self.client.post(path).location, path)
 
     def test_customers_are_not_staff_and_staff_are_not_customers(self):
@@ -342,18 +349,28 @@ class BillingTests(SoftwareTestCase):
     def test_buying_gives_one_license_with_one_vin(self):
         license_ = self.buy()
         self.assertRegex(license_.key, r'^LAMBO(-[2-9A-HJ-NP-Z]{5}){4}$')
-        self.assertTrue(license_.is_valid and license_.renews)
+        self.assertTrue(license_.is_valid and license_.is_permanent)
         self.assertEqual(license_.vin_slots, 1)
-        self.assertAlmostEqual((license_.paid_until - utcnow()).days, 364, delta=1)
         params = next(iter(self.stripe.sessions.values()))['params']
         self.assertEqual(params['line_items'][0]['price_data']['unit_amount'], 29900)
-        self.assertEqual(params['line_items'][0]['price_data']['recurring'], {'interval': 'year'})
+        self.assertEqual(params['mode'], 'payment')
+        self.assertNotIn('recurring', params['line_items'][0]['price_data'])
         self.assertIn(license_.key, self.mails[-1][2])
         page = self.client.get('/software/account').get_data(as_text=True)
         self.assertIn(license_.key, page)
-        self.assertIn('Turn off renewal', page)
+        self.assertIn('</span>, with no end date.', page)
+        self.assertNotIn('Continue to payment', page)
 
-    def test_the_yearly_renewal_must_be_accepted(self):
+    def test_a_license_does_not_run_out(self):
+        license_ = self.buy()
+        mails = len(self.mails)
+        with self.at(utcnow() + timedelta(days=20 * 365)):
+            software_billing.process_licenses()
+            self.assertTrue(license_.is_valid)
+            self.checkout()
+        self.assertEqual((len(self.stripe.sessions), len(self.mails)), (1, mails))
+
+    def test_the_terms_must_be_accepted(self):
         self.sign_up()
         self.client.post('/software/checkout', data={'kind': 'license'})
         self.assertEqual(self.stripe.sessions, {})
@@ -361,25 +378,20 @@ class BillingTests(SoftwareTestCase):
     def test_messages_that_come_twice_change_nothing(self):
         license_ = self.buy()
         order, mails = SoftwareOrder.query.one(), len(self.mails)
-        paid_until = license_.paid_until
-        session = self.stripe.sessions[order.stripe_session_id]
-        invoice = self.stripe.invoices[session['invoice']] | {
-            'parent': {'subscription_details': {'subscription': session['subscription']}}}
         for _ in range(2):
-            self.assertEqual(self.webhook('checkout.session.completed', {'id': session['id']}).status_code, 200)
-            self.assertEqual(self.webhook('invoice.paid', invoice).status_code, 200)
+            self.assertEqual(
+                self.webhook('checkout.session.completed', {'id': order.stripe_session_id}).status_code, 200)
         db.session.refresh(license_)
-        self.assertEqual((license_.paid_until, SoftwareOrder.query.count(), len(self.mails)), (paid_until, 1, mails))
+        self.assertEqual((license_.vin_slots, SoftwareOrder.query.count(), len(self.mails)), (1, 1, mails))
 
     def test_stripes_message_is_enough_without_the_customer_coming_back(self):
         customer = self.sign_up()
         _, order = self.checkout()
         session = self.stripe.pay(order.stripe_session_id)
-        self.webhook('invoice.paid', self.stripe.invoices[session['invoice']] | {
-            'parent': {'subscription_details': {'subscription': session['subscription']}}})
+        self.webhook('checkout.session.completed', {'id': session['id']})
         db.session.refresh(customer)
         self.assertTrue(customer.license.is_valid)
-        self.webhook('checkout.session.completed', {'id': session['id']})
+        self.client.get(f'/software/checkout/done?session_id={session["id"]}')
         self.assertEqual([order.status for order in SoftwareOrder.query.all()], ['paid'])
 
     def test_only_stripe_can_send_messages(self):
@@ -416,7 +428,6 @@ class BillingTests(SoftwareTestCase):
         self.checkout()  # not twice while it is on its way
         self.assertEqual(len(self.stripe.sessions), 1)
         session['payment_status'] = 'paid'
-        self.stripe.invoices[session['invoice']] |= {'status': 'paid', 'amount_paid': 29900}
         self.webhook('checkout.session.async_payment_succeeded', {'id': session['id']})
         db.session.refresh(customer)
         self.assertTrue(customer.license.is_valid)
@@ -428,19 +439,26 @@ class BillingTests(SoftwareTestCase):
         self.assertEqual(self.stripe.sessions[first.stripe_session_id]['status'], 'expired')
         self.assertEqual(first.status, 'expired')
 
-    def test_two_payments_at_once_keep_one_year(self):
-        license_ = self.buy()
-        paid_until, subscription = license_.paid_until, license_.stripe_subscription_id
-        session = self.stripe.create_session({'mode': 'subscription', 'customer': license_.customer.stripe_customer_id})
-        double = self.stripe.pay(session['id'])
-        self.webhook('customer.subscription.updated', {'id': double['subscription']})
-        db.session.refresh(license_)
-        self.assertEqual((license_.paid_until, license_.stripe_subscription_id), (paid_until, subscription))
-        self.assertEqual(self.stripe.cancelled, [double['subscription']])
-        self.assertIn('refund', self.mails[-1][1])
-        self.webhook('charge.refunded', {'refunded': True, 'payment_intent': 'pi_' + double['invoice']})
+    def test_a_second_payment_is_reported_and_its_refund_ends_nothing(self):
+        self.sign_up()
+        _, late = self.checkout()
+        self.stripe.pay(late.stripe_session_id, money_arrives=False)
+        self.client.get(f'/software/checkout/done?session_id={late.stripe_session_id}')
+        late.created_at = utcnow() - timedelta(days=20)  # the bank never said a word, so it is bought again
+        db.session.commit()
+        _, order = self.checkout()
+        self.stripe.pay(order.stripe_session_id)
+        self.webhook('checkout.session.completed', {'id': order.stripe_session_id})
+        license_ = SoftwareLicense.query.one()
+        self.stripe.sessions[late.stripe_session_id]['payment_status'] = 'paid'
+        for _ in range(2):
+            self.webhook('checkout.session.async_payment_succeeded', {'id': late.stripe_session_id})
+        self.assertEqual(sum('refund' in mail[1] for mail in self.mails), 1)
+        self.assertIn(late.stripe_payment_intent, self.mails[-1][2])
+        self.webhook('charge.refunded', {'refunded': True, 'payment_intent': late.stripe_payment_intent})
         db.session.refresh(license_)
         self.assertTrue(license_.is_valid)
+        self.assertEqual((late.status, order.status), ('refunded', 'paid'))
 
     def test_extra_vins(self):
         license_ = self.buy()
@@ -466,192 +484,105 @@ class BillingTests(SoftwareTestCase):
         self.assertEqual(order.quantity, 1)
         self.assertEqual(self.client.post('/software/checkout', data={'kind': 'vin', 'quantity': 'x'}).status_code, 400)
 
-    def test_a_paid_renewal_adds_a_year(self):
-        license_ = self.buy()
-        before = license_.paid_until
-        invoice = self.stripe.next_year(license_.stripe_subscription_id, paid=True)
-        self.webhook('invoice.paid', invoice)
-        db.session.refresh(license_)
-        self.assertEqual((license_.paid_until - before).days, 365)
-        self.assertEqual(SoftwareOrder.query.filter_by(kind='renewal', status='paid').count(), 1)
-
-    def test_a_failed_renewal_expires_after_the_grace_days(self):
-        license_ = self.buy()
-        subscription, key = license_.stripe_subscription_id, license_.key
-        software.register_vin(license_, VIN, typed=False)
-        before = license_.paid_until
-        failed = self.stripe.next_year(subscription, paid=False)
-        with self.at(before + timedelta(hours=1)):
-            self.webhook('invoice.payment_failed', failed)
-            self.webhook('customer.subscription.updated', {'id': subscription})
-            db.session.refresh(license_)
-            self.assertEqual(license_.paid_until, before)  # Stripe's dates moved on, ours did not
-            self.assertTrue(license_.is_valid and license_.in_grace)
-            self.assertIn('did not go through', self.mails[-1][1])
-            software_billing.process_licenses()
-            self.assertEqual(self.stripe.cancelled, [])
-        with self.at(before + timedelta(days=7, hours=1)):
-            self.assertFalse(license_.is_valid)
-            software_billing.process_licenses()
-            self.assertEqual(self.stripe.cancelled, [subscription])
-            self.assertIn('has expired', self.mails[-1][1])
-            sent = len(self.mails)
-            software_billing.process_licenses()
-            self.assertEqual(len(self.mails), sent)
-            # A new purchase brings the same license back.
-            _, order = self.checkout()
-            session = self.stripe.pay(order.stripe_session_id)
-            self.stripe.subscriptions[session['subscription']]['items']['data'][0]['current_period_end'] += YEAR + 8 * 86400
-            self.webhook('checkout.session.completed', {'id': session['id']})
-            db.session.refresh(license_)
-            self.assertTrue(license_.is_valid)
-            self.assertEqual((license_.key, license_.usable_vins), (key, [VIN]))
-            # The old subscription's last words do not end the new year.
-            self.webhook('customer.subscription.deleted', {'id': subscription})
-            db.session.refresh(license_)
-            self.assertTrue(license_.is_valid and license_.renews)
-
-    def test_a_late_payment_is_noticed_before_expiry(self):
-        license_ = self.buy()
-        before = license_.paid_until
-        self.stripe.next_year(license_.stripe_subscription_id, paid=True)  # and no message reached us
-        with self.at(before + timedelta(days=8)):
-            software_billing.process_licenses()
-            self.assertTrue(license_.is_valid)
-            self.assertEqual(self.stripe.cancelled, [])
-
-    def test_a_lapsed_subscription_is_stopped_before_a_new_purchase(self):
-        license_ = self.buy()
-        old = license_.stripe_subscription_id
-        self.stripe.next_year(old, paid=False)
-        with self.at(license_.paid_until + timedelta(days=9)):
-            self.stripe.cancel_fails = True
-            self.checkout()
-            self.assertEqual(len(self.stripe.sessions), 1)  # rather no sale than two charges
-            self.stripe.cancel_fails = False
-            self.checkout()
-            self.assertEqual((self.stripe.cancelled, len(self.stripe.sessions)), ([old], 2))
-
-    def test_renewal_can_be_turned_off_and_on(self):
-        license_ = self.buy()
-        self.client.post('/software/renewal', data={'renews': '0'})
-        db.session.refresh(license_)
-        self.assertFalse(license_.renews)
-        self.assertTrue(self.stripe.subscriptions[license_.stripe_subscription_id]['cancel_at_period_end'])
-        with self.at(license_.paid_until + timedelta(minutes=1)):
-            self.assertFalse(license_.is_valid)  # no grace when nothing was going to be charged
-        self.client.post('/software/renewal', data={'renews': '1'})
-        db.session.refresh(license_)
-        self.assertTrue(license_.renews)
-
-    def test_renewals_are_announced_once_and_in_time(self):
-        license_ = self.buy()
-        sent = len(self.mails)
-        with self.at(license_.paid_until - timedelta(days=46)):
-            software_billing.process_licenses()
-            self.assertEqual(len(self.mails), sent)
-        with self.at(license_.paid_until - timedelta(days=29)):
-            software_billing.process_licenses()
-            software_billing.process_licenses()
-            self.assertEqual(len(self.mails), sent + 1)
-        _, subject, body = self.mails[-1]
-        self.assertIn(software.day(license_.paid_until), subject)
-        self.assertIn('renew automatically unless you cancel', body)
-
-    def test_a_refund_or_dispute_ends_the_license_for_good(self):
+    def test_a_refund_or_dispute_ends_the_license(self):
         for kind, subject in (('charge.refunded', {'refunded': True}), ('charge.dispute.created', {})):
             with self.subTest(kind):
                 self.client = self.app.test_client()
                 license_ = self.buy(f'{kind[7:10]}@example.com')
-                subscription = license_.stripe_subscription_id
-                intent = license_.customer.orders[0].stripe_payment_intent
-                self.webhook(kind, subject | {'payment_intent': intent})
+                order = license_.customer.orders[0]
+                self.webhook(kind, subject | {'payment_intent': order.stripe_payment_intent})
+                self.client.get(f'/software/checkout/done?session_id={order.stripe_session_id}')
                 db.session.refresh(license_)
                 self.assertFalse(license_.is_valid)
-                self.assertIn(subscription, self.stripe.cancelled)
-                self.webhook('customer.subscription.deleted', {'id': subscription})
-                db.session.refresh(license_)
-                self.assertFalse(license_.is_valid)
+                self.assertIn('Your license has ended', self.client.get('/software/account').get_data(as_text=True))
 
-    def test_a_bank_payment_that_fails_leaves_nothing_running(self):
-        self.sign_up()
+    def test_buying_again_after_a_refund_brings_the_same_license_back(self):
+        license_ = self.buy()
+        key, first = license_.key, SoftwareOrder.query.one()
+        software.register_vin(license_, VIN, typed=False)
+        self.webhook('charge.refunded', {'refunded': True, 'payment_intent': first.stripe_payment_intent})
+        _, order = self.checkout()
+        self.stripe.pay(order.stripe_session_id)
+        self.webhook('checkout.session.completed', {'id': order.stripe_session_id})
+        db.session.refresh(license_)
+        self.assertTrue(license_.is_valid and license_.is_permanent)
+        self.assertEqual((license_.key, license_.usable_vins), (key, [VIN]))
+
+    def test_a_limited_license_can_be_bought_for_good(self):
+        customer = self.sign_up()
+        license_ = software.create_license(customer, paid_until=utcnow() + timedelta(days=30))
+        db.session.commit()
+        page = self.client.get('/software/account').get_data(as_text=True)
+        self.assertIn('Continue to payment', page)
+        self.assertIn('Your license runs until', page)
+        _, order = self.checkout()
+        self.stripe.pay(order.stripe_session_id)
+        self.webhook('checkout.session.completed', {'id': order.stripe_session_id})
+        db.session.refresh(license_)
+        self.assertTrue(license_.is_permanent)
+
+    def test_a_bank_payment_that_fails_gives_nothing(self):
+        customer = self.sign_up()
         _, order = self.checkout()
         session = self.stripe.pay(order.stripe_session_id, money_arrives=False)
         self.client.get(f'/software/checkout/done?session_id={session["id"]}')
+        self.webhook('checkout.session.async_payment_failed', {'id': session['id']})
+        db.session.refresh(order)
+        self.assertEqual((order.status, customer.license), ('failed', None))
+        self.checkout()
+        self.assertEqual(len(self.stripe.sessions), 2)
+
+    def test_a_yearly_license_is_kept_for_good_and_never_charged_again(self):
+        license_ = self.yearly_license()
+        subscription, mails = license_.stripe_subscription_id, len(self.mails)
+        self.stripe.cancel_fails = True
+        self.assertEqual(software_billing.process_licenses()['stopped'], 0)
+        db.session.refresh(license_)
+        self.assertEqual(license_.stripe_subscription_id, subscription)  # tried again the next time
+        self.stripe.cancel_fails = False
+        self.assertEqual(software_billing.process_licenses()['stopped'], 1)
+        self.assertEqual(software_billing.process_licenses()['stopped'], 0)
+        db.session.refresh(license_)
+        self.assertEqual(self.stripe.cancelled, [subscription])
+        self.assertEqual((license_.paid_until, license_.stripe_subscription_id), (FOREVER, None))
+        for kind in ('customer.subscription.deleted', 'invoice.paid'):  # no longer of interest
+            self.assertEqual(self.webhook(kind, {'id': subscription}).status_code, 200)
+        db.session.refresh(license_)
+        self.assertTrue(license_.is_valid)
+        self.assertEqual(len(self.mails), mails)
+
+    def test_a_yearly_checkout_that_was_still_open_gives_a_license_for_good(self):
+        order = self.yearly_order()
+        session = self.stripe.pay(order.stripe_session_id)
+        for _ in range(2):
+            self.assertEqual(self.webhook('checkout.session.completed', {'id': session['id']}).status_code, 200)
+        self.assertEqual(self.stripe.cancelled, [session['subscription']])
+        license_ = SoftwareLicense.query.one()
+        self.assertTrue(license_.is_permanent)
+        self.assertEqual(order.stripe_payment_intent, 'pi_' + session['invoice'])
+
+    def test_a_yearly_bank_payment_that_fails_leaves_nothing_running(self):
+        order = self.yearly_order()
+        session = self.stripe.pay(order.stripe_session_id, money_arrives=False)
         self.stripe.cancel_fails = True
         self.assertEqual(self.webhook('checkout.session.async_payment_failed', {'id': session['id']}).status_code, 500)
         self.stripe.cancel_fails = False
         self.assertEqual(self.webhook('checkout.session.async_payment_failed', {'id': session['id']}).status_code, 200)
         self.assertEqual(self.stripe.cancelled, [session['subscription']])
         self.assertEqual(self.stripe.invoices[session['invoice']]['status'], 'void')
-        db.session.refresh(order)
-        self.assertEqual(order.status, 'failed')
-        self.checkout()
-        self.assertEqual(len(self.stripe.sessions), 2)
 
-    def test_a_bank_renewal_on_its_way_is_waited_for(self):
-        license_ = self.buy()
-        subscription, before = license_.stripe_subscription_id, license_.paid_until
-        invoice = self.stripe.next_year(subscription, paid=False)
-        intent = 'pi_' + invoice['id']
-        self.stripe.intents[intent] = 'processing'
-        with self.at(before + timedelta(days=6, hours=23, minutes=30)):
-            software_billing.process_licenses()
-        with self.at(before + timedelta(days=7, hours=2)):
-            self.assertTrue(license_.is_valid)
-            self.checkout()  # nothing to buy
-            self.assertEqual((len(self.stripe.sessions), self.stripe.cancelled), (1, []))
-        with self.at(before + timedelta(days=22)):  # but not for ever
-            software_billing.process_licenses()
-            self.assertEqual(self.stripe.cancelled, [subscription])
-            self.assertFalse(license_.is_valid)
-
-    def test_money_that_comes_after_a_new_purchase_is_reported_once(self):
-        license_ = self.buy()
-        old, before = license_.stripe_subscription_id, license_.paid_until
-        invoice = self.stripe.next_year(old, paid=False)
-        with self.at(before + timedelta(days=8)):
-            software_billing.process_licenses()
-            _, order = self.checkout()
-            session = self.stripe.pay(order.stripe_session_id)
-            self.stripe.subscriptions[session['subscription']]['items']['data'][0]['current_period_end'] += YEAR + 9 * 86400
-            self.webhook('checkout.session.completed', {'id': session['id']})
-            paid_until = license_.paid_until
-            self.stripe.invoices[invoice['id']] |= {'status': 'paid', 'amount_paid': 29900}
-            for _ in range(2):
-                self.assertEqual(self.webhook('invoice.paid', invoice).status_code, 200)
-            db.session.refresh(license_)
-            self.assertEqual((license_.paid_until, license_.stripe_subscription_id), (paid_until, session['subscription']))
-            self.assertEqual(sum('refund' in mail[1] for mail in self.mails), 1)
-
-    def test_last_years_closing_message_is_no_double_payment(self):
-        license_ = self.buy()
-        old = license_.stripe_subscription_id
-        self.client.post('/software/renewal', data={'renews': '0'})
-        with self.at(license_.paid_until + timedelta(days=1)):
-            self.stripe.subscriptions[old]['status'] = 'canceled'
-            _, order = self.checkout()
-            session = self.stripe.pay(order.stripe_session_id)
-            self.stripe.subscriptions[session['subscription']]['items']['data'][0]['current_period_end'] += YEAR + 2 * 86400
-            self.webhook('checkout.session.completed', {'id': session['id']})
-            self.assertEqual(self.webhook('customer.subscription.deleted', {'id': old}).status_code, 200)
-            self.assertFalse(any('refund' in mail[1] for mail in self.mails))
-            db.session.refresh(license_)
-            self.assertTrue(license_.is_valid and license_.renews)
-
-    def test_a_refund_is_tried_again_until_the_subscription_is_stopped(self):
-        license_ = self.buy()
-        order, subscription = SoftwareOrder.query.one(), license_.stripe_subscription_id
-        subject = {'refunded': True, 'payment_intent': order.stripe_payment_intent}
+    def test_a_refund_of_a_yearly_license_is_tried_again_until_the_subscription_is_stopped(self):
+        license_ = self.yearly_license()
+        subscription = license_.stripe_subscription_id
+        subject = {'refunded': True, 'payment_intent': SoftwareOrder.query.one().stripe_payment_intent}
         self.stripe.cancel_fails = True
         self.assertEqual(self.webhook('charge.refunded', subject).status_code, 500)
         self.stripe.cancel_fails = False
         self.assertEqual(self.webhook('charge.refunded', subject).status_code, 200)
         self.assertEqual(self.stripe.cancelled, [subscription])
-        self.client.get(f'/software/checkout/done?session_id={order.stripe_session_id}')
-        self.webhook('customer.subscription.updated', {'id': subscription})
+        software_billing.process_licenses()
         db.session.refresh(license_)
-        self.assertEqual((license_.is_valid, license_.renews, license_.stripe_subscription_id), (False, False, None))
+        self.assertEqual((license_.is_valid, license_.stripe_subscription_id), (False, None))
 
     def test_disputes(self):
         license_ = self.buy()
@@ -659,7 +590,6 @@ class BillingTests(SoftwareTestCase):
         self.webhook('charge.dispute.created', {'status': 'warning_needs_response', 'payment_intent': intent})
         db.session.refresh(license_)
         self.assertTrue(license_.is_valid)
-        paid_until = license_.paid_until
         self.webhook('charge.dispute.created', {'status': 'needs_response', 'payment_intent': intent})
         db.session.refresh(license_)
         self.assertFalse(license_.is_valid)
@@ -667,18 +597,7 @@ class BillingTests(SoftwareTestCase):
         self.assertFalse(license_.is_valid)
         self.webhook('charge.dispute.closed', {'status': 'won', 'payment_intent': intent})
         db.session.refresh(license_)
-        self.assertTrue(license_.is_valid and not license_.renews)
-        self.assertAlmostEqual((license_.paid_until - paid_until).total_seconds(), 0, delta=60)
-
-    def test_turning_renewal_off_in_the_grace_days_ends_it_there(self):
-        license_ = self.buy()
-        subscription = license_.stripe_subscription_id
-        invoice = self.stripe.next_year(subscription, paid=False)
-        with self.at(license_.paid_until + timedelta(days=2)):
-            answer = self.client.post('/software/renewal', data={'renews': '0'}, follow_redirects=True)
-            self.assertIn('has ended, and you will not be charged', answer.get_data(as_text=True))
-            self.assertEqual(self.stripe.cancelled, [subscription])
-            self.assertEqual(self.stripe.invoices[invoice['id']]['status'], 'void')
+        self.assertTrue(license_.is_valid and license_.is_permanent)
 
     def test_payments_missing_after_a_rollback_are_found(self):
         customer = self.sign_up()
@@ -734,8 +653,10 @@ class ApiTests(SoftwareTestCase):
         typed = license_.key.lower().replace('-', ' ')
         lease = self.lease(self.api('/activate', license_, key=typed))
         self.assertEqual(lease['device'], DEVICE)
-        self.assertEqual((lease['vins'], lease['vin_slots'], lease['renews'], lease['v']), ([], 1, True, 1))
+        self.assertEqual((lease['vins'], lease['vin_slots'], lease['permanent'], lease['v']), ([], 1, True, 1))
         self.assertAlmostEqual(lease['lease_until'] - lease['issued'], 14 * 86400, delta=5)
+        # Versions up to 0.4.0 refuse a lease without these.
+        self.assertEqual((type(lease['paid_until']), lease['renews']), (int, False))
         self.assertGreater(lease['paid_until'], lease['lease_until'])
         self.assertEqual(self.lease(self.api('/activate', license_, key=typed[6:]))['device'], DEVICE)
 
@@ -751,7 +672,7 @@ class ApiTests(SoftwareTestCase):
         license_.status = SoftwareLicense.REVOKED
         db.session.commit()
         self.refused(self.api('/refresh', license_), 403, 'revoked')
-        license_.status, license_.renews = SoftwareLicense.ACTIVE, False
+        license_.status = SoftwareLicense.ACTIVE
         license_.paid_until = utcnow() - timedelta(minutes=1)
         db.session.commit()
         for path in ('/activate', '/refresh', '/vins', '/update'):
@@ -759,10 +680,10 @@ class ApiTests(SoftwareTestCase):
 
     def test_a_lease_never_outlasts_the_license(self):
         license_ = self.buy()
-        license_.renews, license_.paid_until = False, utcnow() + timedelta(days=2)
+        license_.paid_until = utcnow() + timedelta(days=2)
         db.session.commit()
         lease = self.lease(self.api('/activate', license_))
-        self.assertEqual(lease['lease_until'], lease['paid_until'])
+        self.assertEqual((lease['lease_until'], lease['permanent']), (lease['paid_until'], False))
 
     def test_vins(self):
         license_ = self.buy()
@@ -829,7 +750,7 @@ class ManyAtOnceTests(unittest.TestCase):
                 db.create_all()
                 customer = SoftwareCustomer(email='a@example.com', name='A', password_hash='x')
                 db.session.add(customer)
-                key = software.create_license(customer, utcnow() + timedelta(days=9)).key
+                key = software.create_license(customer).key
                 db.session.commit()
             start, codes = threading.Barrier(12), []
 
@@ -914,7 +835,7 @@ class ReleaseTests(SoftwareTestCase):
         self.assertEqual(self.client.get(path).status_code, 404)
         self.api('/activate', license_)
         self.assertEqual(self.api('/update', license_, version='0.1.0').get_json(), {'update': None})
-        release.withdrawn, license_.renews, license_.paid_until = False, False, utcnow() - timedelta(days=1)
+        release.withdrawn, license_.paid_until = False, utcnow() - timedelta(days=1)
         db.session.commit()
         self.assertIn('/software/account', self.client.get(path).location)
 
@@ -941,12 +862,18 @@ class AdminTests(SoftwareTestCase):
         self.staff.post('/admin/software/grant', data={'email': 'owner@example.com'})
         db.session.refresh(customer)
         license_ = customer.license
-        self.assertTrue(license_.is_valid and not license_.renews)
+        self.assertTrue(license_.is_valid and license_.is_permanent)
         path = f'/admin/software/{license_.id}'
         self.staff.post(path, data={'action': 'terms', 'paid_until': '2099-01-02', 'vin_slots': '4', 'note': 'ours'})
         self.staff.post(path, data={'action': 'add_vin', 'vin': VIN})
         db.session.refresh(license_)
         self.assertEqual((license_.paid_until.year, license_.vin_slots, license_.usable_vins), (2099, 4, [VIN]))
+        self.staff.post(path, data={'action': 'terms', 'paid_until': 'soon', 'vin_slots': '1'})
+        db.session.refresh(license_)
+        self.assertEqual((license_.paid_until.year, license_.vin_slots), (2099, 4))
+        self.staff.post(path, data={'action': 'terms', 'paid_until': '', 'vin_slots': '4'})
+        db.session.refresh(license_)
+        self.assertEqual(license_.paid_until, FOREVER)
         self.staff.post(path, data={'action': 'remove_vin', 'id': license_.vins[0].id})
         self.staff.post(path, data={'action': 'status'})
         db.session.refresh(license_)
@@ -961,11 +888,26 @@ class AdminTests(SoftwareTestCase):
 
 
 class MigrationTests(unittest.TestCase):
+    # From the time when a license was sold by the year.
+    UNUSED = ('renews', 'grace_until', 'renewal_notice_for', 'expiry_notice_for')
+
+    def test_valid_licenses_get_no_end_and_new_ones_still_fit(self):
+        tables = importlib.import_module('migrations.versions.x8f9a0b1c2d3_add_software_licenses')
+        once = importlib.import_module('migrations.versions.y9a0b1c2d3e4_license_paid_once')
+        engine = sa.create_engine('sqlite://')
+        with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+            tables.upgrade()
+            licenses = SoftwareLicense.__table__
+            for number, days in enumerate((300, -5), 1):
+                connection.execute(licenses.insert().values(
+                    key=f'K{number}', public_id=str(number), customer_id=number,
+                    paid_until=utcnow() + timedelta(days=days)))
+            once.upgrade()
+            valid, ended = connection.execute(sa.select(licenses.c.paid_until).order_by(licenses.c.id)).scalars()
+            self.assertEqual(valid, FOREVER)
+            self.assertLess(ended, utcnow())
+
     def test_the_migration_makes_the_tables_of_the_models(self):
-        import sqlalchemy as sa
-        from alembic.migration import MigrationContext
-        from alembic.operations import Operations
-        import importlib
         migration = importlib.import_module('migrations.versions.x8f9a0b1c2d3_add_software_licenses')
         engine = sa.create_engine('sqlite://')
         with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
@@ -975,7 +917,8 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(len(names), 6)
             for name in names:
                 model = db.metadata.tables[name]
-                found = {column['name']: column['nullable'] for column in inspector.get_columns(name)}
+                found = {column['name']: column['nullable'] for column in inspector.get_columns(name)
+                         if column['name'] not in self.UNUSED}
                 self.assertEqual(found, {column.name: column.nullable for column in model.columns}, name)
                 wanted = {index.name for index in model.indexes}
                 self.assertEqual({index['name'] for index in inspector.get_indexes(name)}, wanted, name)

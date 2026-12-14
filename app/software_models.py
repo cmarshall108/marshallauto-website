@@ -4,12 +4,15 @@ Software customers are kept apart from `User` on purpose: every signed-in `User`
 templates and admin routes treat them so.
 """
 import secrets
-from datetime import timedelta
+from datetime import datetime
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db
 from app.models import utcnow
+
+# A license is paid for once and has no end. The app expects a date in its lease and gets this one.
+FOREVER = datetime(2099, 12, 31, 12)
 
 
 class SoftwareCustomer(db.Model):
@@ -47,7 +50,7 @@ class SoftwareCustomer(db.Model):
 
 
 class SoftwareLicense(db.Model):
-    """One license per customer. A new purchase after it expired brings the same one back."""
+    """One license per customer. A new purchase after a refund brings the same one back."""
     __tablename__ = 'software_licenses'
 
     ACTIVE = 'active'
@@ -59,15 +62,11 @@ class SoftwareLicense(db.Model):
     customer_id = db.Column(
         db.Integer, db.ForeignKey('software_customers.id', ondelete='CASCADE'), unique=True, nullable=False)
     status = db.Column(db.String(16), nullable=False, default=ACTIVE)
-    paid_until = db.Column(db.DateTime, nullable=False)
+    # FOREVER, unless the payment was returned or we set an earlier day on the admin page.
+    paid_until = db.Column(db.DateTime, nullable=False, default=FOREVER)
     vin_slots = db.Column(db.Integer, nullable=False, default=1)
+    # Only on licenses sold by the year, until process_licenses() has stopped the subscription.
     stripe_subscription_id = db.Column(db.String(64), unique=True, nullable=True)
-    renews = db.Column(db.Boolean, nullable=False, default=False)
-    # Longer than the usual grace, while a bank payment for the renewal is on its way.
-    grace_until = db.Column(db.DateTime, nullable=True)
-    # The paid_until a message was last sent for, so that each is sent once for each year.
-    renewal_notice_for = db.Column(db.DateTime, nullable=True)
-    expiry_notice_for = db.Column(db.DateTime, nullable=True)
     note = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
@@ -80,21 +79,12 @@ class SoftwareLicense(db.Model):
         order_by='SoftwareDevice.last_seen_at.desc()')
 
     @property
-    def access_until(self):
-        """A renewal that did not go through is tried again for some days before access ends."""
-        from flask import current_app
-        if self.renews and self.stripe_subscription_id:
-            usual = self.paid_until + timedelta(days=current_app.config['SOFTWARE_GRACE_DAYS'])
-            return max(usual, self.grace_until or usual)
-        return self.paid_until
+    def is_permanent(self):
+        return self.paid_until >= FOREVER
 
     @property
     def is_valid(self):
-        return self.status == self.ACTIVE and utcnow() < self.access_until
-
-    @property
-    def in_grace(self):
-        return self.is_valid and utcnow() >= self.paid_until
+        return self.status == self.ACTIVE and utcnow() < self.paid_until
 
     @property
     def usable_vins(self):
@@ -144,7 +134,7 @@ class SoftwareOrder(db.Model):
     Stripe that arrives twice, or after the customer's own return, changes nothing twice."""
     __tablename__ = 'software_orders'
 
-    LICENSE, RENEWAL, VIN = 'license', 'renewal', 'vin'
+    LICENSE, VIN = 'license', 'vin'
     PENDING, PROCESSING, PAID, FAILED, REFUNDED, DISPUTED, EXPIRED = (
         'pending', 'processing', 'paid', 'failed', 'refunded', 'disputed', 'expired')
     RETURNED = (REFUNDED, DISPUTED)
