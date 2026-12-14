@@ -190,7 +190,10 @@ function setupMonitor(options = {}) {
                     values.set(key, value);
                 },
             },
-            setInterval(callback, delay) { intervals.set(delay, callback); },
+            setInterval(callback, delay) {  // chats and financing applications are both read every 5 seconds
+                const earlier = intervals.get(delay);
+                intervals.set(delay, earlier ? () => Promise.all([earlier(), callback()]) : callback);
+            },
             setTimeout(callback) { timers.set(++timerId, callback); return timerId; },
             clearTimeout(id) { timers.delete(id); },
             addEventListener(event, callback) { windowHandlers[event] = callback; },

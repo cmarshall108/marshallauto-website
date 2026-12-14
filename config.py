@@ -364,6 +364,8 @@ class TestingConfig(Config):
     SECRET_KEY = 'test-secret-key'
     ADMIN_USERNAME = 'admin'
     ADMIN_PASSWORD = 'test-admin-password'
+    # All tests sign in from one address, and the limiter counts for the whole run.
+    LOGIN_RATE_LIMIT = 1_000_000
     SERVER_NAME = 'localhost'
     SITE_URL = 'http://localhost'
     # Unrelated feature tests isolate password-only fixtures; 2FA tests enable enforcement.

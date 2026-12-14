@@ -437,12 +437,14 @@ class MarketplaceSyncTests(unittest.TestCase):
                 download.assert_not_called()
 
     def test_craigslist_sync_redownload_keeps_ai_highlights(self):
+        from app.photo_highlights import ANALYSIS_VERSION
+
         self.source.source_url = CRAIGSLIST_URL
         self.source.snapshot = parse_craigslist(craigslist_html(), CRAIGSLIST_URL)
         self.source.photo_files = [dict(photo, id=identity, source_path=f'/{identity}_600x450.jpg')
                                    for photo, identity in zip(self.photos, ('front', 'rear'))]
-        for image in self.vehicle.images:
-            image.highlight_status = 'ready'
+        for image in self.vehicle.images:  # an older version would be analyzed again
+            image.highlight_status, image.highlight_version = 'ready', ANALYSIS_VERSION
         db.session.commit()
         image_ids = sorted(image.id for image in self.vehicle.images)
         self.app.config.update(PHOTO_HIGHLIGHTS_ENABLED=True, PHOTO_HIGHLIGHTS_AUTO_ENQUEUE=True)
