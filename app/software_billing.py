@@ -686,6 +686,14 @@ Your LamboDiag license is not set to renew and ends on {day(license_.paid_until)
 
 
 def register_commands(app):
+    @app.cli.command('software-mail-test')
+    @click.argument('address')
+    def software_mail_test(address):
+        """Send one test message the way license keys are sent."""
+        if not send_mail(address, 'LamboDiag: test message', 'Emails for software customers work.'):
+            raise click.ClickException('It was not sent. The reason is in the line above.')
+        click.echo(f'Sent to {address}.')
+
     @app.cli.command('software-licenses')
     def software_licenses():
         """Announce renewals and end unpaid licenses of the diagnostic software."""

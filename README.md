@@ -569,8 +569,11 @@ rolled back; `flask software-licenses` does the same once.
    `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`,
    `charge.dispute.created` and `charge.dispute.closed`, and put its signing secret into `STRIPE_WEBHOOK_SECRET`. Try it all with Stripe's test
    keys first.
-3. **Email.** Set `MAIL_SERVER` and the other `MAIL_*` values. Without them there are no password resets, no emailed
-   keys and no renewal notices.
+3. **Email.** At [resend.com](https://resend.com) add and verify the domain `marshallautosanford.com`, then put an API
+   key with sending access into `RESEND_API_KEY`. Messages come from `MAIL_DEFAULT_SENDER`, or `BUSINESS_EMAIL` if that
+   is empty. Without the key there are no password resets, no emailed license keys and no renewal notices. Only the
+   software's emails go this way: the rest of the site keeps using `MAIL_SERVER`.
+   `flask software-mail-test you@example.com` sends a test message.
 4. **Sales tax.** Ask an accountant whether the license is taxable where it is sold. `STRIPE_AUTOMATIC_TAX=true` lets
    Stripe Tax work it out, once it is set up in Stripe.
 5. **Our own copy.** Sign up on the website, then give that account a license on the admin page.
