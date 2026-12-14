@@ -1,0 +1,18 @@
+{% extends "software/_form_page.html" %}
+{% block crumb %}Choose a new password{% endblock %}
+{% block intro %}You are signed out everywhere else when you save it.{% endblock %}
+{% block form %}
+<form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3">
+        <label class="form-label" for="rp-password">New password</label>
+        <input type="password" id="rp-password" name="password" class="form-control" autocomplete="new-password" minlength="10" maxlength="200" aria-describedby="rp-hint" required>
+        <div class="form-text" id="rp-hint">At least 10 characters.</div>
+    </div>
+    <div class="mb-4">
+        <label class="form-label" for="rp-again">New password again</label>
+        <input type="password" id="rp-again" name="password_again" class="form-control" autocomplete="new-password" minlength="10" maxlength="200" required>
+    </div>
+    <button type="submit" class="btn btn-primary btn-lg">Save password</button>
+</form>
+{% endblock %}

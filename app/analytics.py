@@ -211,7 +211,7 @@ def _normalize_path(path):
     if not path.startswith('/'):
         path = '/' + path
     # Never track admin or static/health endpoints from public beacon
-    blocked_prefixes = ('/admin', '/static/', '/healthz', '/api/analytics')
+    blocked_prefixes = ('/admin', '/static/', '/healthz', '/api/analytics', '/software/')
     if any(path.startswith(p) for p in blocked_prefixes):
         return None
     return path

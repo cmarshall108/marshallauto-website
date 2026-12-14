@@ -536,6 +536,55 @@ The website's credit authorization names only Lendmark and the seller. Before su
 to Westlake or any other lender, have the customer complete DealerCenter's own credit
 application or sign a separate authorization for that lender.
 
+## Software licenses
+
+`/software` sells LamboDiag, our diagnostic software for the 2003-2008 Gallardo. Customers sign up there, pay
+through Stripe, and get a license key, downloads and a page to manage their cars, computers and renewal. The app
+checks its license against `/api/software/v1`. Staff manage it under **Admin → Software Licenses** (admins only).
+
+Customer accounts are separate from staff accounts: another table (`software_customers`), another sign-in page and
+another session entry. A customer is never a signed-in `User`.
+
+| Rule | Setting |
+|---|---|
+| $299 a year with one VIN, renewed by Stripe | `SOFTWARE_PRICE_CENTS` |
+| $99 once for each extra VIN | `SOFTWARE_VIN_PRICE_CENTS` |
+| 3 computers for each license | `SOFTWARE_DEVICE_LIMIT` |
+| The app works offline for 14 days | `SOFTWARE_LEASE_DAYS` |
+| A declined renewal is retried for 7 days, then the license expires and the subscription is cancelled | `SOFTWARE_GRACE_DAYS` |
+
+A new purchase after expiry brings back the same key with its VINs. A full refund or a dispute in Stripe ends what it
+paid for. `app/alert_worker.py` announces renewals 30 days ahead (North Carolina G.S. 75-41 asks for 15 to 45) and
+ends unpaid licenses, and finds payments of the last three days that are missing here, for example after a deploy was
+rolled back; `flask software-licenses` does the same once.
+
+### Setup
+
+1. **Keys.** In the app's repository run `python scripts/make_keys.py`, and copy the lines of `keys/website.env` into
+   this site's `.env`. Keep a copy of the `keys` folder in a password manager.
+2. **Stripe.** Create an account, then put its secret key into `STRIPE_SECRET_KEY`. Under Payment methods switch on
+   cards and ACH Direct Debit. Under Billing → Customer portal save the settings once. Under Developers → Webhooks
+   add the endpoint `https://marshallautosanford.com/software/stripe/webhook` for `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `invoice.paid`,
+   `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`,
+   `charge.dispute.created` and `charge.dispute.closed`, and put its signing secret into `STRIPE_WEBHOOK_SECRET`. Try it all with Stripe's test
+   keys first.
+3. **Email.** Set `MAIL_SERVER` and the other `MAIL_*` values. Without them there are no password resets, no emailed
+   keys and no renewal notices.
+4. **Sales tax.** Ask an accountant whether the license is taxable where it is sold. `STRIPE_AUTOMATIC_TAX=true` lets
+   Stripe Tax work it out, once it is set up in Stripe.
+5. **Our own copy.** Sign up on the website, then give that account a license on the admin page.
+
+The admin page lists whatever is still missing.
+
+### Versions
+
+The app's release workflow sends each build to `/api/software/v1/releases` with `SOFTWARE_RELEASE_TOKEN`. The site
+checks the signature and the SHA-256 and offers it to customers with a valid license. Files go to
+`software_releases/` (`SOFTWARE_RELEASES_DIR`), outside `instance/`, so that deploy snapshots and backups stay small.
+The three newest versions are kept. A bad version can be withdrawn on the admin page. Cloudflare's usual plans refuse
+uploads over 100 MB.
+
 ## Quick Start
 
 1. Create a virtual environment with Python 3.10 or newer and install dependencies

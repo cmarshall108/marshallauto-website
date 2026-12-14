@@ -1,0 +1,34 @@
+{% extends "admin/base.html" %}
+{% block title %}Software License{% endblock %}
+{% set csrf %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endset %}
+{% block content %}
+<p><a href="{{ url_for('admin.software_licenses') }}">Software Licenses</a></p>
+<h2 class="fw-bold mb-1">{{ license.customer.name }}</h2>
+<p class="text-muted">{{ license.customer.email }}{{ '' if license.customer.email_verified_at else ' (not confirmed)' }} &middot; {{ license.key }}</p>
+<div class="table-card p-3 p-md-4 mb-4">
+    <p>{{ 'Withdrawn' if license.status != 'active' else 'Payment failing, being retried' if license.in_grace else 'Valid' if license.is_valid else 'Expired' }}. {{ 'Renews by itself.' if license.renews else 'Does not renew.' }}{% if license.stripe_subscription_id %} Stripe subscription {{ license.stripe_subscription_id }}.{% endif %}</p>
+    <form method="POST" class="row g-3 align-items-end">
+        {{ csrf }}<input type="hidden" name="action" value="terms">
+        <div class="col-md-3"><label class="form-label" for="paid_until">Paid until</label><input type="date" id="paid_until" name="paid_until" class="form-control" value="{{ license.paid_until.strftime('%Y-%m-%d') }}" required></div>
+        <div class="col-md-2"><label class="form-label" for="vin_slots">VINs allowed</label><input type="number" id="vin_slots" name="vin_slots" class="form-control" min="1" max="1000" value="{{ license.vin_slots }}" required></div>
+        <div class="col-md-5"><label class="form-label" for="note">Note</label><input id="note" name="note" class="form-control" maxlength="255" value="{{ license.note or '' }}"></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100">Save</button></div>
+    </form>
+    <form method="POST" class="mt-3">{{ csrf }}<input type="hidden" name="action" value="status"><button class="btn btn-sm btn-outline-danger">{{ 'Withdraw license' if license.status == 'active' else 'Restore license' }}</button></form>
+</div>
+<div class="table-card p-3 p-md-4 mb-4">
+    <h3 class="h5">Cars</h3>
+    <table class="table align-middle"><tbody>{% for row in license.vins %}<tr><td>{{ row.vin }}</td><td>{{ row.added_at.strftime('%m/%d/%Y') }}{{ ', typed by hand' if row.typed }}</td>
+        <td class="text-end"><form method="POST">{{ csrf }}<input type="hidden" name="action" value="remove_vin"><input type="hidden" name="id" value="{{ row.id }}"><button class="btn btn-sm btn-outline-danger">Remove</button></form></td></tr>{% else %}<tr><td class="text-muted">No car registered yet.</td></tr>{% endfor %}</tbody></table>
+    <form method="POST" class="d-flex gap-2">{{ csrf }}<input type="hidden" name="action" value="add_vin"><input name="vin" class="form-control" maxlength="20" placeholder="VIN" aria-label="VIN" required><button class="btn btn-outline-primary text-nowrap">Register VIN</button></form>
+</div>
+<div class="table-card p-3 p-md-4 mb-4">
+    <h3 class="h5">Computers</h3>
+    <table class="table align-middle"><tbody>{% for device in license.devices %}<tr><td>{{ device.name or 'Computer' }}<div class="small text-muted">{{ platforms.get(device.platform, '') }} {{ device.app_version }}</div></td><td>{{ (device.last_seen_at | to_dealership_time).strftime('%m/%d/%Y %I:%M %p') }}</td>
+        <td class="text-end">{% if device.released_at %}Released{% else %}<form method="POST">{{ csrf }}<input type="hidden" name="action" value="release"><input type="hidden" name="id" value="{{ device.id }}"><button class="btn btn-sm btn-outline-secondary">Release</button></form>{% endif %}</td></tr>{% else %}<tr><td class="text-muted">Not activated yet.</td></tr>{% endfor %}</tbody></table>
+</div>
+<div class="table-card p-3 p-md-4">
+    <h3 class="h5">Payments</h3>
+    <table class="table align-middle"><tbody>{% for order in license.customer.orders %}<tr><td>{{ order.created_at.strftime('%m/%d/%Y') }}</td><td>{{ order.kind | title }}{{ ' x ' ~ order.quantity if order.kind == 'vin' }}</td><td>{{ (order.amount_cents / 100) | format_currency }}</td><td>{{ order.status | title }}</td><td class="small text-muted text-break">{{ order.stripe_invoice_id or order.stripe_payment_intent or '' }}</td></tr>{% else %}<tr><td class="text-muted">No payments.</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}

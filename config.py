@@ -258,6 +258,24 @@ class Config:
     DEALERCENTER_BACKGROUND = True
     MAIL_DEFAULT_SENDER = os.environ.get('MAIL_DEFAULT_SENDER') or os.environ.get('BUSINESS_EMAIL') or ''
 
+    # Diagnostic software, LamboDiag (app/software*.py). See "Software licenses" in README.md.
+    SOFTWARE_PRICE_CENTS = int(os.environ.get('SOFTWARE_PRICE_CENTS', '29900'))
+    SOFTWARE_VIN_PRICE_CENTS = int(os.environ.get('SOFTWARE_VIN_PRICE_CENTS', '9900'))
+    SOFTWARE_DEVICE_LIMIT = int(os.environ.get('SOFTWARE_DEVICE_LIMIT', '3'))
+    SOFTWARE_LEASE_DAYS = int(os.environ.get('SOFTWARE_LEASE_DAYS', '14'))  # use without internet
+    SOFTWARE_GRACE_DAYS = int(os.environ.get('SOFTWARE_GRACE_DAYS', '7'))  # while a renewal is retried
+    SOFTWARE_NOTICE_DAYS = 30  # before a renewal; the law asks for 15 to 45
+    # Outside instance/, which is copied at every deploy and goes into the backups.
+    SOFTWARE_RELEASES_DIR = os.environ.get('SOFTWARE_RELEASES_DIR') or os.path.join(basedir, 'software_releases')
+    SOFTWARE_RELEASES_KEPT = 3  # versions whose files are kept, for each platform
+    SOFTWARE_LEASE_PRIVATE_KEY = (os.environ.get('SOFTWARE_LEASE_PRIVATE_KEY') or '').strip()
+    SOFTWARE_RELEASE_PUBLIC_KEY = (os.environ.get('SOFTWARE_RELEASE_PUBLIC_KEY') or '').strip()
+    SOFTWARE_RELEASE_TOKEN = (os.environ.get('SOFTWARE_RELEASE_TOKEN') or '').strip()
+    STRIPE_SECRET_KEY = (os.environ.get('STRIPE_SECRET_KEY') or '').strip()
+    STRIPE_WEBHOOK_SECRET = (os.environ.get('STRIPE_WEBHOOK_SECRET') or '').strip()
+    STRIPE_ALLOW_TEST_KEYS = True  # not in production, see below
+    STRIPE_AUTOMATIC_TAX = os.environ.get('STRIPE_AUTOMATIC_TAX', 'false').lower() in ('1', 'true', 'yes', 'on')
+
     # Shopping estimates. Highway-use tax is calculated; these fees vary by county and transaction.
     ESTIMATE_TITLE_FEE = float(os.environ.get('ESTIMATE_TITLE_FEE', '66.75'))
     ESTIMATE_LICENSE_PLATE_FEE = float(os.environ.get('ESTIMATE_LICENSE_PLATE_FEE', '46.25'))
@@ -316,6 +334,7 @@ class ProductionConfig(Config):
     PREFERRED_URL_SCHEME = 'https'
     SITE_URL = 'https://marshallautosanford.com'
     CANONICAL_IP_REDIRECT = True
+    STRIPE_ALLOW_TEST_KEYS = False
 
     @classmethod
     def init_app(cls, app):
@@ -358,6 +377,9 @@ class TestingConfig(Config):
     OUTREACH_DRY_RUN = True
     OUTREACH_MIN_DAYS = 28
     DEALERCENTER_BACKGROUND = False
+    # Never a real key from a developer's .env.
+    STRIPE_SECRET_KEY = STRIPE_WEBHOOK_SECRET = ''
+    MAIL_SERVER = ''
 
 
 config_by_name = {

@@ -1,0 +1,56 @@
+{% extends "admin/base.html" %}
+{% block title %}Software Licenses{% endblock %}
+{% block content %}
+<div class="mb-4">
+    <h2 class="fw-bold mb-1">Software Licenses</h2>
+    <p class="text-muted mb-0">{{ valid }} valid, {{ renewing }} set to renew, {{ income | format_currency }} paid in the last 12 months before fees and refunds.</p>
+</div>
+{% if missing %}
+<div class="alert alert-warning">
+    <p class="fw-bold mb-1">Not set up yet</p>
+    <ul class="mb-0">{% for line in missing %}<li>{{ line }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<div class="table-card p-3 p-md-4 mb-4">
+    <form method="GET" class="d-flex gap-2 mb-3">
+        <input type="search" name="q" class="form-control" value="{{ search }}" placeholder="Name, email, license key or VIN" aria-label="Search licenses">
+        <button class="btn btn-primary">Search</button>
+    </form>
+    <div class="table-responsive"><table class="table align-middle">
+        <thead><tr><th>Customer</th><th>License</th><th>Paid until</th><th>VINs</th><th>Computers</th><th></th></tr></thead>
+        <tbody>{% for customer in customers %}{% set license = customer.license %}
+        <tr>
+            <td>{{ customer.name }}<div class="small text-muted">{{ customer.email }}</div></td>
+            {% if license %}
+            <td>{{ 'Withdrawn' if license.status != 'active' else 'Payment failing' if license.in_grace else 'Valid' if license.is_valid else 'Expired' }}<div class="small text-muted">{{ license.key }}</div></td>
+            <td>{{ license.paid_until.strftime('%m/%d/%Y') }}<div class="small text-muted">{{ 'Renews' if license.renews else 'Does not renew' }}</div></td>
+            <td>{{ license.vins|length }} of {{ license.vin_slots }}</td>
+            <td>{{ license.active_devices|length }}</td>
+            <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.software_license', license_id=license.id) }}">Open</a></td>
+            {% else %}<td colspan="5" class="text-muted">No license</td>{% endif %}
+        </tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-4">No software accounts{{ ' match' if search }}.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>
+<div class="table-card p-3 p-md-4 mb-4">
+    <h3 class="h5">Give a license without payment</h3>
+    <p class="text-muted">For ourselves or as a courtesy. It lasts one year and does not renew. The person needs an account on the website first.</p>
+    <form method="POST" action="{{ url_for('admin.software_grant') }}" class="d-flex gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="email" name="email" class="form-control" placeholder="Email address of the account" aria-label="Email address of the account" required>
+        <button class="btn btn-outline-primary text-nowrap">Give license</button>
+    </form>
+</div>
+<div class="table-card p-3 p-md-4">
+    <h3 class="h5">Versions</h3>
+    <div class="table-responsive"><table class="table align-middle">
+        <thead><tr><th>Version</th><th>System</th><th>Published</th><th>Downloads</th><th></th></tr></thead>
+        <tbody>{% for release in releases %}<tr>
+            <td>{{ release.version }}{% if release.withdrawn %} <span class="text-danger">withdrawn</span>{% endif %}</td>
+            <td>{{ platforms.get(release.platform, release.platform) }}<div class="small text-muted text-break">{{ release.sha256 }}</div></td>
+            <td>{{ (release.created_at | to_dealership_time).strftime('%m/%d/%Y %I:%M %p') }}</td>
+            <td>{{ release.downloads }}</td>
+            <td><form method="POST" action="{{ url_for('admin.software_release_toggle', release_id=release.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ 'Offer again' if release.withdrawn else 'Withdraw' }}</button></form></td>
+        </tr>{% else %}<tr><td colspan="5" class="text-center text-muted py-4">No versions yet. The release workflow sends them.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>
+{% endblock %}

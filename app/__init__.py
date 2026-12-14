@@ -176,13 +176,17 @@ def create_app(config_class=None):
         return None
 
     from app.admin import admin_bp
-    from app import admin_tools, dealercenter_admin  # noqa: F401  (add their routes to admin_bp)
+    from app import admin_tools, dealercenter_admin, software_admin  # noqa: F401  (add their routes to admin_bp)
     from app.routes import analytics_collect, inject_globals, main
 
     app.register_blueprint(main)
     app.register_blueprint(admin_bp, url_prefix='/admin')
     from app.chat import chat_bp
     app.register_blueprint(chat_bp)
+    from app.software_billing import register_commands as register_software_commands
+    from app.software_routes import software_bp
+    app.register_blueprint(software_bp)
+    register_software_commands(app)
     from app.two_factor import register_commands
     register_commands(app)
     from app.buyer_guides import register_commands as register_buyer_guide_commands
@@ -259,6 +263,11 @@ def create_app(config_class=None):
                 "object-src 'none'; base-uri 'self'; form-action 'self'; "
                 "frame-src 'none'; frame-ancestors 'self';"
             )
+        if request.path.startswith('/software/'):
+            # Buying starts with a form here that leads to Stripe's page, which 'self' would block.
+            response.headers['Content-Security-Policy'] = CONTENT_SECURITY_POLICY.replace(
+                "form-action 'self';",
+                "form-action 'self' https://checkout.stripe.com https://billing.stripe.com;")
         if request.path.startswith('/static/uploads/carfax/'):
             response.headers['Cache-Control'] = 'private, no-store'
             response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'

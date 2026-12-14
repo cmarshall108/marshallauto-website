@@ -1,0 +1,155 @@
+{% extends "software/_layout.html" %}
+{% macro shot(name, alt, sizes, eager=false) %}
+{% set base = 'images/software/' ~ name %}
+<a href="{{ asset_url(base ~ '-1600.webp') }}" target="_blank" rel="noopener" aria-label="{{ alt }}: open the full-size picture">
+    <img src="{{ asset_url(base ~ '-800.webp') }}" srcset="{{ asset_url(base ~ '-800.webp') }} 800w, {{ asset_url(base ~ '-1600.webp') }} 1600w" sizes="{{ sizes }}" width="800" height="{{ 297 if name == 'e-gear' else 431 }}" alt="{{ alt }}"{% if eager %} fetchpriority="high"{% else %} loading="lazy"{% endif %}>
+</a>
+{% endmacro %}
+{# A label on a photo: a line from the label to the thing it names. Coordinates are in a 2000 x 1500 photo. #}
+{% macro callout(number, text, x, y, width, to_x, to_y, from_x, from_y) %}
+<g>
+    <path class="sw-line-edge" d="M{{ from_x }} {{ from_y }}L{{ to_x }} {{ to_y }}"/><path class="sw-line" d="M{{ from_x }} {{ from_y }}L{{ to_x }} {{ to_y }}"/>
+    <circle class="sw-dot" cx="{{ to_x }}" cy="{{ to_y }}" r="17"/>
+    <rect class="sw-label" x="{{ x }}" y="{{ y }}" width="{{ width }}" height="92" rx="46"/>
+    <circle class="sw-number" cx="{{ x + 46 }}" cy="{{ y + 46 }}" r="36"/>
+    <text class="sw-number-text" x="{{ x + 46 }}" y="{{ y + 62 }}" text-anchor="middle">{{ number }}</text>
+    <text class="sw-label-text" x="{{ x + 98 }}" y="{{ y + 61 }}">{{ text }}</text>
+</g>
+{% endmacro %}
+{% macro photo(name, alt) %}
+{% set base = 'images/software/' ~ name %}
+<div class="sw-photo">
+    <img src="{{ asset_url(base ~ '-800.webp') }}" srcset="{{ asset_url(base ~ '-800.webp') }} 800w, {{ asset_url(base ~ '-1600.webp') }} 1600w" sizes="(max-width: 991px) 100vw, 56vw" width="800" height="600" alt="{{ alt }}" loading="lazy">
+    <svg viewBox="0 0 2000 1500" aria-hidden="true">{{ caller() }}</svg>
+</div>
+{% endmacro %}
+{% block content %}
+<section class="page-head">
+    <div class="container sw-hero">
+        <div>
+            <h1>Diagnostics for the Gallardo</h1>
+            <p>LamboDiag reads the control units of the 2003&ndash;2008 Lamborghini Gallardo: fault codes, e-gear clutch wear, live values and service functions, on your own computer.</p>
+            <p class="sw-price">${{ price }} a year, one car included</p>
+            <div class="page-actions">
+                {% if software_customer() %}
+                <a class="btn btn-accent btn-lg" href="{{ url_for('software.account') }}">Go to your account</a>
+                {% else %}
+                <a class="btn btn-accent btn-lg" href="{{ url_for('software.signup') }}">Buy LamboDiag</a>
+                <a class="btn btn-outline-primary btn-lg" href="{{ url_for('software.login') }}">Sign in</a>
+                {% endif %}
+            </div>
+        </div>
+        <figure class="sw-shot">{{ shot('main-menu', 'LamboDiag main menu with a Gallardo Spyder', '(max-width: 991px) 100vw, 58vw', true) }}</figure>
+    </div>
+</section>
+
+<section class="section-padding" aria-labelledby="sw-tour">
+    <div class="container">
+        <div class="section-head"><div>
+            <h2 id="sw-tour" class="section-title">What you see when it is plugged in</h2>
+            <p class="section-subtitle">Most of these were taken while connected to our own 2007 Spyder. Select one to see it full size.</p>
+        </div></div>
+        <div class="sw-shots">
+            {% for name, heading, text in screenshots[1:] %}
+            <figure class="sw-shot">
+                {{ shot(name, heading, '(max-width: 767px) 100vw, 48vw') }}
+                <figcaption><h3>{{ heading }}</h3><p>{{ text }}</p></figcaption>
+            </figure>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section class="section-padding bg-light-brand" id="hardware" aria-labelledby="sw-hardware">
+    <div class="container">
+        <div class="section-head"><div>
+            <h2 id="sw-hardware" class="section-title">The two parts you need, and where they plug in</h2>
+            <p class="section-subtitle">An OBD2 break out box and a KKL VAG-COM 409.1 USB cable. Both are sold online under those names. Neither is included.</p>
+        </div></div>
+        <div class="sw-hardware">
+            {% call photo('hardware-plugs', 'An OBD2 break out box with two leads. A blue KKL cable is plugged into one lead; the other lead is free for the car.') %}
+                {{ callout(1, 'To the Gallardo’s OBD2 port', 1270, 395, 710, 1195, 600, 1400, 487) }}
+                {{ callout(2, 'KKL cable plugs in here', 1350, 1290, 630, 850, 1105, 1350, 1330) }}
+                {{ callout(3, 'To your computer', 400, 1385, 480, 352, 1395, 402, 1425) }}
+                {{ callout(4, 'Break out box', 1400, 60, 400, 1270, 190, 1440, 140) }}
+            {% endcall %}
+            <ol class="sw-steps">
+                <li><h3>Into the car</h3><p>The free lead with pins goes into the Gallardo&rsquo;s OBD2 port. It is under the dash on the driver&rsquo;s side, to the right.</p></li>
+                <li><h3>Into the KKL cable</h3><p>The other lead, with the socket, takes the blue KKL VAG-COM 409.1 cable.</p></li>
+                <li><h3>Into the computer</h3><p>The USB end of the KKL cable goes into your computer. Turn the ignition on, leave the engine off, and press Connect in LamboDiag.</p></li>
+            </ol>
+        </div>
+        <div class="sw-hardware mt-5">
+            {% call photo('hardware-jumper', 'The break out box from above, with a jumper wire between jack 13 and jack 7.') %}
+                {{ callout('A', 'Jack 13, or jack 6', 1330, 60, 500, 1165, 275, 1345, 130) }}
+                {{ callout('B', 'Jack 7', 1640, 800, 300, 1425, 600, 1700, 800) }}
+            {% endcall %}
+            <div>
+                <h3>The jumper wire chooses what is read</h3>
+                <p>A Gallardo spreads its control units over three pins of the socket. The cable listens on pin 7. A jumper wire on the box brings another pin to it. LamboDiag tells you when to move it.</p>
+                <table class="sw-table">
+                    <thead><tr><th>To read</th><th>Jumper wire</th></tr></thead>
+                    <tbody>
+                        <tr><td>Engine, and the car&rsquo;s VIN</td><td>None</td></tr>
+                        <tr><td>ABS, instruments, lights, comfort, steering column, spoiler</td><td>Jack 13 to jack 7</td></tr>
+                        <tr><td>E-gear</td><td>Jack 6 to jack 7</td></tr>
+                    </tbody>
+                </table>
+                <p class="notice mt-3 mb-0"><strong>Never put the jumper in jack 1 or jack 16.</strong> Both carry 12 volts. Use one jumper wire at a time, and switch the ignition off before you move it.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section-padding" aria-labelledby="sw-fits">
+    <div class="container page-cols page-cols-even">
+        <div>
+            <h2 id="sw-fits">What you need</h2>
+            <ul class="fact-list">
+                <li><h3>The right car</h3><p>A Gallardo coupe or Spyder from 2003 to 2008 with the 5.0-liter V10. The LP 560-4 and other cars from 2009 on are not supported.</p></li>
+                <li><h3>A computer</h3><p>Windows 10 or later, macOS on Apple silicon or Intel, or Linux, 64-bit.</p></li>
+                <li><h3>The break out box and the KKL cable</h3><p><a href="#hardware">Shown above</a>, with a jumper wire that fits the box.</p></li>
+            </ul>
+        </div>
+        <div>
+            <h2>Know before you buy</h2>
+            <ul class="fact-list">
+                <li><h3>Where it has been tested</h3><p>On one car so far, a 2007 Spyder with e-gear. There it read the engine, e-gear, ABS/ESP, instruments, lights, steering column, comfort unit and spoiler.</p></li>
+                <li><h3>What did not answer there</h3><p>The climate unit and the radio. The airbag unit has not been tried.</p></li>
+                <li><h3>Values marked as unconfirmed</h3><p>No factory document for the e-gear data is public. The app says where each value&rsquo;s meaning comes from and shows the raw data beside it.</p></li>
+                <li><h3>What it does not do</h3><p>It does not program keys or the immobilizer, change the mileage, or reprogram control units. E-gear self-learning and clutch configuration are planned for a later update.</p></li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+<section class="section-padding bg-light-brand" id="price" aria-labelledby="sw-price">
+    <div class="container">
+        <h2 id="sw-price" class="section-title">Price</h2>
+        <div class="sw-plans">
+            <div class="sw-plan sw-plan-main">
+                <h3>LamboDiag license</h3>
+                <p class="sw-amount">${{ price }} <small>a year</small></p>
+                <ul>
+                    <li>One Gallardo, registered by its VIN</li>
+                    <li>All updates while the license is valid</li>
+                    <li>Windows, macOS and Linux, on up to {{ device_limit }} computers</li>
+                    <li>Works without internet for up to {{ lease_days }} days at a time</li>
+                </ul>
+                <p class="fine-print">Renews each year at ${{ price }} until you cancel. Turn renewal off on your account page at any time; the license then runs to the end of the year you paid for. We email you 30 days before each renewal.</p>
+                <a class="btn btn-accent btn-lg" href="{{ url_for('software.account' if software_customer() else 'software.signup') }}">Buy LamboDiag</a>
+            </div>
+            <div class="sw-plan">
+                <h3>Another Gallardo</h3>
+                <p class="sw-amount">${{ vin_price }} <small>once per VIN</small></p>
+                <ul>
+                    <li>Adds one more VIN to your license</li>
+                    <li>Stays on the license as long as it is valid</li>
+                    <li>Bought on your account page whenever you need it</li>
+                </ul>
+            </div>
+        </div>
+        <p class="fine-print mt-4">LamboDiag is an independent product of Marshall Auto, LLC. It is not affiliated with, endorsed by or supported by Automobili Lamborghini S.p.A. Lamborghini and Gallardo are trademarks of their owner. See the <a href="{{ url_for('software.terms') }}">license terms</a>.</p>
+    </div>
+</section>
+{% endblock %}

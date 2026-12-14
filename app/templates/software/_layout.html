@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block meta_title %}{{ meta_title }}{% endblock %}
+{% block meta_description %}{{ meta_description or 'LamboDiag, diagnostic software for the 2003-2008 Lamborghini Gallardo.' }}{% endblock %}
+{% block robots %}{{ 'index, follow' if request.endpoint in ('software.index', 'software.terms') else 'noindex, nofollow' }}{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ asset_url('css/pages.css') }}">
+<link rel="stylesheet" href="{{ asset_url('css/software.css') }}">
+{% endblock %}

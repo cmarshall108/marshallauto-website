@@ -192,6 +192,7 @@ html:has(> body.public-site), body.public-site { overflow-x: clip; }
 .public-site .nav-search { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.75rem; border: 0; background: none; color: var(--ink); font-weight: 600; font-size: 0.97rem; border-radius: var(--radius); }
 .public-site .nav-search:hover { color: var(--orange-text); }
 .public-site .nav-tools { display: flex; align-items: center; margin-left: auto; }
+.public-site .nav-tools .btn { white-space: nowrap; }
 .public-site #favorites-count-badge { background: var(--orange) !important; color: var(--ink); }
 
 /* ---------- Smart search ---------- */

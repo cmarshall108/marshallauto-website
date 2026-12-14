@@ -1,15 +1,20 @@
-"""Send due inventory alerts. Safe to run repeatedly or as a supervised loop."""
+"""Send due inventory alerts, and look after software licenses. Safe to run repeatedly or as a loop."""
 import argparse
 import time
 
 from app import create_app
 from app.shopper import process_inventory_alerts
+from app.software_billing import process_licenses
 
 
 def run_once(app):
     with app.app_context():
         sent = process_inventory_alerts()
         app.logger.info('Processed %s inventory alert(s).', sent)
+        try:
+            process_licenses()
+        except Exception:
+            app.logger.exception('Software licenses were not processed')
     return sent
 
 

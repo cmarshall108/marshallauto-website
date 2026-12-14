@@ -1,0 +1,164 @@
+{% extends "software/_layout.html" %}
+{% set csrf %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endset %}
+{% block content %}
+<section class="page-head">
+    <div class="container d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <h1>Your LamboDiag account</h1>
+            <p>{{ customer.name }}, {{ customer.email }}</p>
+        </div>
+        <form method="POST" action="{{ url_for('software.logout') }}">{{ csrf }}<button class="btn btn-outline-primary btn-sm">Sign out</button></form>
+    </div>
+</section>
+<section class="page-body"><div class="container">
+    {% if not customer.email_verified_at %}
+    <div class="notice mb-4">
+        <p>Please confirm your email address with the link we sent you. License keys and renewal notices go there.</p>
+        <form method="POST" action="{{ url_for('software.resend_verification') }}" class="mt-2">{{ csrf }}<button class="btn btn-outline-primary btn-sm">Send the link again</button></form>
+    </div>
+    {% endif %}
+    {% if processing and not (license and license.is_valid) %}
+    <div class="notice mb-4"><p>Your bank payment is on its way. That takes up to four working days. The license starts as soon as it arrives, and we email you the key.</p></div>
+    {% endif %}
+
+    {% if not license or not license.is_valid %}
+    <div class="sw-panel">
+        {% if license and license.status != 'active' %}
+        <h2>Your license has been withdrawn</h2>
+        <p>Please <a href="{{ url_for('main.contact') }}">contact us</a>.</p>
+        {% elif not processing %}
+        <h2>{{ 'Your license has expired' if license else 'Buy LamboDiag' }}</h2>
+        {% if license %}
+        <p class="prose">It ended on {{ (license.paid_until | to_dealership_time).strftime('%B %d, %Y') }}. Buying it again brings back the same key with {{ license.vins|length }} registered car{{ '' if license.vins|length == 1 else 's' }} and {{ license.vin_slots }} VIN{{ '' if license.vin_slots == 1 else 's' }} in all.</p>
+        {% endif %}
+        <p class="sw-amount">${{ price }} <small>a year, one Gallardo VIN included</small></p>
+        <form method="POST" action="{{ url_for('software.checkout') }}" class="form-section border-0 pt-3 pb-0">
+            {{ csrf }}<input type="hidden" name="kind" value="license">
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="agree" name="agree" value="1" required>
+                <label class="form-check-label" for="agree"><strong>This license renews automatically each year at ${{ price }} until I cancel.</strong> I can cancel at any time with &ldquo;Turn off renewal&rdquo; on this page. I accept the <a href="{{ url_for('software.terms') }}" target="_blank">license terms</a>.</label>
+            </div>
+            <button class="btn btn-accent btn-lg">Continue to payment</button>
+            <p class="fine-print mt-3 mb-0">You pay on Stripe&rsquo;s secure page by card or from a US bank account. Please check <a href="{{ url_for('software.index') }}#sw-fits">what you need and what has been tested</a> first.</p>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if license %}
+    <div class="sw-panel">
+        <h2>License key</h2>
+        <div class="sw-key">
+            <code id="license-key">{{ license.key }}</code>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-copy="license-key" hidden>Copy</button>
+        </div>
+        <p class="mt-3 mb-1">
+            {% if license.in_grace %}<span class="sw-state is-off">Payment failed.</span> The renewal was declined and is being tried again. Change your card by {{ (license.access_until | to_dealership_time).strftime('%B %d, %Y') }} or the license expires.
+            {% elif license.is_valid %}<span class="sw-state">Valid</span> until {{ (license.paid_until | to_dealership_time).strftime('%B %d, %Y') }}. {{ 'It renews on that day for $' ~ price ~ '.' if license.renews else 'It is not set to renew.' }}
+            {% else %}<span class="sw-state is-off">{{ 'Expired' if license.status == 'active' else 'Withdrawn' }}</span>{% endif %}
+        </p>
+        <div class="page-actions mt-3">
+            {% if license.stripe_subscription_id and license.is_valid %}
+            <form method="POST" action="{{ url_for('software.set_renewal') }}">{{ csrf }}<input type="hidden" name="renews" value="{{ 0 if license.renews else 1 }}"><button class="btn btn-outline-primary btn-sm">{{ 'Turn off renewal' if license.renews else 'Turn renewal back on' }}</button></form>
+            {% endif %}
+            {% if customer.stripe_customer_id %}
+            <form method="POST" action="{{ url_for('software.billing') }}">{{ csrf }}<button class="btn btn-outline-primary btn-sm">Change card or see invoices</button></form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if license.is_valid %}
+    <div class="sw-panel">
+        <h2>Download</h2>
+        {% if releases %}
+        <div class="table-responsive"><table class="sw-table">
+            <thead><tr><th>System</th><th>Version</th><th></th></tr></thead>
+            <tbody>{% for label, release in releases %}
+            <tr>
+                <td>{{ label }}<span class="sw-hash">SHA-256 {{ release.sha256 }}</span></td>
+                <td>{{ release.version }}<br><small class="text-muted">{{ (release.size / 1000000) | round | int }} MB</small></td>
+                <td><a class="btn btn-primary btn-sm" href="{{ url_for('software.download', release_id=release.id) }}" aria-label="Download for {{ label }}">Download</a></td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+        <p class="fine-print mt-3 mb-0">Open the app, enter your license key, then connect it to the car. It tells you when there is a new version.</p>
+        {% else %}
+        <p class="mb-0">The first version is being prepared. We will have it here shortly.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="sw-panel">
+        <h2>Cars</h2>
+        <p>{{ license.vins|length }} of {{ license.vin_slots }} VIN{{ '' if license.vin_slots == 1 else 's' }} used. A registered car cannot be exchanged for another one.</p>
+        {% if license.vins %}
+        <table class="sw-table mb-4"><thead><tr><th>VIN</th><th>Registered</th></tr></thead>
+            <tbody>{% for row in license.vins %}<tr><td>{{ row.vin }}{% if loop.index > license.vin_slots %} <small class="text-muted">(not active, its payment was returned)</small>{% endif %}</td><td>{{ (row.added_at | to_dealership_time).strftime('%b %d, %Y') }}</td></tr>{% endfor %}</tbody></table>
+        {% endif %}
+        {% if license.is_valid %}
+        {% if license.free_slots %}
+        <p>The app registers the first car you connect, after asking you. You can also enter it here, which helps if there is no internet where the car is.</p>
+        <form method="POST" action="{{ url_for('software.add_vin') }}" class="sw-inline" data-confirm="Register this VIN? It cannot be changed afterwards.">
+            {{ csrf }}
+            <div><label class="form-label" for="vin">VIN</label><input id="vin" name="vin" class="form-control" minlength="17" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ZHWG…" required></div>
+            <button class="btn btn-primary">Register this car</button>
+        </form>
+        {% endif %}
+        <form method="POST" action="{{ url_for('software.checkout') }}" class="sw-inline mt-4">
+            {{ csrf }}<input type="hidden" name="kind" value="vin">
+            <div><label class="form-label" for="quantity">More VINs, ${{ vin_price }} each, paid once</label><input type="number" id="quantity" name="quantity" class="form-control" min="1" max="20" value="1" inputmode="numeric" required></div>
+            <button class="btn btn-outline-primary">Buy</button>
+        </form>
+        {% endif %}
+    </div>
+
+    <div class="sw-panel">
+        <h2>Computers</h2>
+        <p>{{ license.active_devices|length }} of {{ device_limit }} in use.</p>
+        {% if license.active_devices %}
+        <div class="table-responsive"><table class="sw-table">
+            <thead><tr><th>Computer</th><th>Last seen</th><th></th></tr></thead>
+            <tbody>{% for device in license.active_devices %}<tr>
+                <td>{{ device.name or 'Computer' }}<br><small class="text-muted">{{ platforms.get(device.platform, '') }}{% if device.app_version %}, version {{ device.app_version }}{% endif %}</small></td>
+                <td>{{ (device.last_seen_at | to_dealership_time).strftime('%b %d, %Y') }}</td>
+                <td><form method="POST" action="{{ url_for('software.release_device', device_id=device.id) }}" data-confirm="Release this computer? The app stops working there.">{{ csrf }}<button class="btn btn-outline-primary btn-sm">Release</button></form></td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if orders %}
+    <div class="sw-panel">
+        <h2>Payments</h2>
+        <div class="table-responsive"><table class="sw-table">
+            <thead><tr><th>Date</th><th>For</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody>{% for order in orders %}<tr>
+                <td>{{ ((order.paid_at or order.created_at) | to_dealership_time).strftime('%b %d, %Y') }}</td>
+                <td>{{ {'license': 'License, one year', 'renewal': 'Renewal, one year', 'vin': 'Extra VIN'}[order.kind] }}{% if order.kind == 'vin' and order.quantity > 1 %} &times; {{ order.quantity }}{% endif %}</td>
+                <td>${{ '%.2f' | format(order.amount_cents / 100) }}</td>
+                <td>{% if order.receipt_url %}<a href="{{ order.receipt_url }}" target="_blank" rel="noopener">{{ order.status | capitalize }}</a>{% else %}{{ order.status | capitalize }}{% endif %}</td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+    </div>
+    {% endif %}
+</div></section>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+    document.querySelectorAll('[data-confirm]').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+        });
+    });
+    document.querySelectorAll('[data-copy]').forEach(function (button) {
+        if (!navigator.clipboard) return;
+        button.hidden = false;
+        button.addEventListener('click', function () {
+            navigator.clipboard.writeText(document.getElementById(button.dataset.copy).textContent.trim())
+                .then(function () { button.textContent = 'Copied'; });
+        });
+    });
+})();
+</script>
+{% endblock %}

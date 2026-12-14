@@ -1,0 +1,29 @@
+{% extends "software/_form_page.html" %}
+{% block crumb %}Create an account{% endblock %}
+{% block intro %}The account holds your license key, your registered cars and the downloads.{% endblock %}
+{% block form %}
+<form method="POST" action="{{ url_for('software.signup') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="mb-3">
+        <label class="form-label" for="su-name">Name</label>
+        <input id="su-name" name="name" class="form-control" autocomplete="name" maxlength="128" value="{{ form.name }}" required>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="su-email">Email</label>
+        <input type="email" id="su-email" name="email" class="form-control" autocomplete="email" maxlength="254" value="{{ form.email }}" aria-describedby="su-email-hint" required>
+        <div class="form-text" id="su-email-hint">Your license key and renewal notices are sent here.</div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="su-password">Password</label>
+        <input type="password" id="su-password" name="password" class="form-control" autocomplete="new-password" minlength="10" maxlength="200" aria-describedby="su-password-hint" required>
+        <div class="form-text" id="su-password-hint">At least 10 characters.</div>
+    </div>
+    <div class="mb-4">
+        <label class="form-label" for="su-again">Password again</label>
+        <input type="password" id="su-again" name="password_again" class="form-control" autocomplete="new-password" minlength="10" maxlength="200" required>
+    </div>
+    <button type="submit" class="btn btn-accent btn-lg">Create account</button>
+</form>
+<p class="mt-4 mb-0">Already have an account? <a href="{{ url_for('software.login', next=next) }}">Sign in</a></p>
+{% endblock %}

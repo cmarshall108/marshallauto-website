@@ -1,0 +1,609 @@
+"""Public pages, customer accounts and the app's API for the diagnostic software."""
+import hmac
+from datetime import timedelta
+from functools import wraps
+
+from email_validator import EmailNotValidError, validate_email
+from flask import (
+    Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for,
+)
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import generate_password_hash
+
+from app import csrf, db
+from app import software, software_billing
+from app.models import utcnow
+from app.software import PLATFORMS, SoftwareError
+from app.software_models import SoftwareCustomer, SoftwareDevice, SoftwareOrder, SoftwareRelease
+from app.utils import is_safe_redirect, rate_limit_exceeded
+
+software_bp = Blueprint('software', __name__)
+API = '/api/software/v1'
+SESSION_KEY = 'software_customer'
+RESET_SECONDS = 60 * 60
+VERIFY_SECONDS = 7 * 24 * 60 * 60
+
+# What the app looks like, in the order someone would use it. (file, heading, text)
+SCREENSHOTS = (
+    ('main-menu', 'Built around one car',
+     'Choose coupe or Spyder and follow the menu. The layout follows the factory tester.'),
+    ('connect', 'Connects in three steps',
+     'Pick the adapter, pick its type, and see which pins of the diagnostic socket are used.'),
+    ('fault-codes', 'Fault codes from every unit that answers',
+     'Engine, ABS/ESP, lights, instruments, comfort, steering column and spoiler, each with its stored codes and '
+     'what they mean.'),
+    ('e-gear', 'E-gear clutch wear in millimeters',
+     'Clutch wear, engagement point, hydraulic pressure and battery voltage on one page, with the raw data behind them.'),
+    ('e-gear-counters', 'The gearbox’s own history',
+     'Pump starts and running time, learned gear positions, and how often each gear was engaged.'),
+    ('engine-live', 'Engine live values',
+     'Speed, load, temperatures, timing and fuel trims, with a trace of the last minute. Record and save them.'),
+    ('oxygen-sensors', 'Air, throttle and oxygen sensors',
+     'Filter by group. The fewer values are watched, the faster they refresh.'),
+    ('unit-values', 'Measured values inside each unit',
+     'Wheel speeds, switches and pressures from the ABS and body units, next to the bytes they came from.'),
+    ('identification', 'Part numbers and codings',
+     'Every unit’s part number, software and coding, saved as a spreadsheet.'),
+    ('service-functions', 'Service functions',
+     'Output tests, gearbox bleeding, service reset and remote matching. Each says what it does and what can go wrong first.'),
+    ('code-lookup', 'Fault code lookup',
+     'More than 460 documented meanings, searchable without the car, each with its source.'),
+)
+
+
+# ------------------------------ CUSTOMER SESSION ------------------------------
+
+def current_customer():
+    if 'software_customer' not in g:
+        saved = session.get(SESSION_KEY)
+        customer = None
+        if isinstance(saved, dict):
+            customer = db.session.get(SoftwareCustomer, saved.get('id') or 0)
+            if customer and not hmac.compare_digest(customer.auth_version, str(saved.get('version'))):
+                customer = None  # the password was changed since
+        g.software_customer = customer
+    return g.software_customer
+
+
+def _sign_in(customer):
+    session[SESSION_KEY] = {'id': customer.id, 'version': customer.auth_version}
+    session.permanent = True
+    g.software_customer = customer
+
+
+def customer_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if current_customer() is None:
+            following = request.path if request.method == 'GET' else None
+            return redirect(url_for('software.login', next=following))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@software_bp.app_context_processor
+def _globals():
+    return {'software_customer': current_customer} if request.blueprint == 'software' else {}
+
+
+@software_bp.after_request
+def _private(response):
+    if request.endpoint != 'software.index':
+        response.headers['Cache-Control'] = 'private, no-store'
+        if request.endpoint != 'software.terms':
+            response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    if request.endpoint in ('software.reset_password', 'software.verify_email', 'software.checkout_done'):
+        response.headers['Referrer-Policy'] = 'same-origin'  # the address holds a token
+    return response
+
+
+def _limited(bucket, limit, seconds):
+    if not rate_limit_exceeded(f'software:{bucket}', limit, seconds):
+        return False
+    flash('Too many tries in a short time. Please wait a few minutes.', 'warning')
+    return True
+
+
+def _page(template, title, status=200, **values):
+    return render_template(f'software/{template}.html', meta_title=f'{title} | Marshall Auto LLC', **values), status
+
+
+def _prices():
+    config = current_app.config
+    return {'price': config['SOFTWARE_PRICE_CENTS'] // 100, 'vin_price': config['SOFTWARE_VIN_PRICE_CENTS'] // 100,
+            'device_limit': config['SOFTWARE_DEVICE_LIMIT'], 'lease_days': config['SOFTWARE_LEASE_DAYS'],
+            'grace_days': config['SOFTWARE_GRACE_DAYS']}
+
+
+# ------------------------------ PUBLIC PAGES ------------------------------
+
+@software_bp.get('/software')
+def index():
+    return _page(
+        'index', 'LamboDiag: Gallardo Diagnostic Software', screenshots=SCREENSHOTS, **_prices(),
+        meta_description='Diagnostic software for the 2003-2008 Lamborghini Gallardo: fault codes, e-gear clutch wear, '
+                         'live values and service functions on Windows, macOS and Linux.')
+
+
+@software_bp.get('/software/terms')
+def terms():
+    return _page('terms', 'LamboDiag License Terms', **_prices())
+
+
+# ------------------------------ SIGN UP AND SIGN IN ------------------------------
+
+def _password_problem(password, again):
+    if len(password) < 10:
+        return 'Use at least 10 characters for the password.'
+    if len(password) > 200:
+        return 'This password is too long.'
+    return '' if password == again else 'The two passwords are not the same.'
+
+
+def _clean_email(text):
+    try:
+        return validate_email((text or '').strip(), check_deliverability=False).normalized.lower()
+    except EmailNotValidError:
+        return ''
+
+
+def _next_page():
+    target = request.values.get('next')
+    return target if is_safe_redirect(target) and str(target).startswith('/software') else url_for('software.account')
+
+
+def _send_verification(customer):
+    link = software.site_link('software.verify_email', token=software.customer_token('verify', customer))
+    return software.send_mail(customer.email, 'Confirm your email address', f'''
+Hello {customer.name},
+
+Please confirm this email address for your LamboDiag account:
+
+{link}
+
+License keys and renewal notices are sent here. If you did not create an account, ignore this message.
+''')
+
+
+@software_bp.route('/software/signup', methods=['GET', 'POST'])
+def signup():
+    if current_customer():
+        return redirect(_next_page())
+    form = {name: (request.form.get(name) or '').strip() for name in ('name', 'email')}
+    if request.method == 'GET' or _limited(f'signup:{request.remote_addr}', 10, 3600):
+        return _page('signup', 'Create an Account', form=form, next=_next_page())
+    email = _clean_email(form['email'])
+    password = request.form.get('password') or ''
+    problem = (
+        '' if form['name'] and len(form['name']) <= 128 else 'Enter your name.'
+    ) or ('' if email else 'Enter a valid email address.') or _password_problem(
+        password, request.form.get('password_again') or '')
+    if not problem and SoftwareCustomer.query.filter_by(email=email).first():
+        problem = 'There is already an account with this email address. Sign in, or reset the password.'
+    if not problem:
+        customer = SoftwareCustomer(email=email, name=form['name'])
+        customer.set_password(password)
+        db.session.add(customer)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            problem = 'There is already an account with this email address. Sign in, or reset the password.'
+    if problem:
+        flash(problem, 'danger')
+        return _page('signup', 'Create an Account', 422, form=form, next=_next_page())
+    _sign_in(customer)
+    _send_verification(customer)
+    return redirect(_next_page())
+
+
+@software_bp.route('/software/login', methods=['GET', 'POST'])
+def login():
+    if current_customer():
+        return redirect(_next_page())
+    email = (request.form.get('email') or '').strip()
+    if request.method == 'GET' or _limited(f'login:{request.remote_addr}', 20, 600):
+        return _page('login', 'Sign In', email=email, next=_next_page())
+    customer = SoftwareCustomer.query.filter_by(email=_clean_email(email) or '-').first()
+    password = request.form.get('password') or ''
+    # Also worked through for an unknown address, so that the answer takes as long.
+    good = customer.check_password(password) if customer else bool(generate_password_hash(password)) and False
+    if customer and customer.is_locked:
+        flash('Too many wrong passwords. Try again in 15 minutes, or reset the password.', 'danger')
+        return _page('login', 'Sign In', 429, email=email, next=_next_page())
+    if not customer or not good:
+        if customer:
+            customer.failed_login_attempts += 1
+            if customer.failed_login_attempts >= 8:
+                customer.failed_login_attempts = 0
+                customer.locked_until = utcnow() + timedelta(minutes=15)
+            db.session.commit()
+        flash('The email address or the password is wrong.', 'danger')
+        return _page('login', 'Sign In', 401, email=email, next=_next_page())
+    customer.failed_login_attempts, customer.locked_until = 0, None
+    customer.last_login_at = utcnow()
+    db.session.commit()
+    _sign_in(customer)
+    return redirect(_next_page())
+
+
+@software_bp.post('/software/logout')
+def logout():
+    session.pop(SESSION_KEY, None)
+    g.pop('software_customer', None)
+    return redirect(url_for('software.index'))
+
+
+@software_bp.route('/software/forgot', methods=['GET', 'POST'])
+def forgot_password():
+    if request.method == 'POST' and not _limited(f'forgot:{request.remote_addr}', 10, 3600):
+        email = _clean_email(request.form.get('email'))
+        customer = SoftwareCustomer.query.filter_by(email=email or '-').first()
+        if customer and not rate_limit_exceeded(f'software:forgot:{customer.id}', 3, 3600):
+            link = software.site_link('software.reset_password', token=software.customer_token('reset', customer))
+            software.send_mail(customer.email, 'Reset your LamboDiag password', f'''
+Hello {customer.name},
+
+Choose a new password here. The link works for one hour and only once:
+
+{link}
+
+If you did not ask for this, ignore this message. Your password stays as it is.
+''')
+        # The same words either way, so that nobody can find out who has an account.
+        flash('If there is an account with that address, we have sent a link to choose a new password.', 'info')
+        return redirect(url_for('software.login'))
+    return _page('forgot', 'Reset Your Password')
+
+
+@software_bp.route('/software/reset/<token>', methods=['GET', 'POST'])
+def reset_password(token):
+    customer = software.customer_from_token('reset', token, RESET_SECONDS)
+    if customer is None:
+        flash('This link is no longer valid. Ask for a new one.', 'warning')
+        return redirect(url_for('software.forgot_password'))
+    if request.method == 'POST':
+        password = request.form.get('password') or ''
+        problem = _password_problem(password, request.form.get('password_again') or '')
+        if not problem:
+            customer.set_password(password)  # also ends every other session
+            customer.failed_login_attempts, customer.locked_until = 0, None
+            customer.email_verified_at = customer.email_verified_at or utcnow()
+            db.session.commit()
+            _sign_in(customer)
+            flash('Your new password is set.', 'success')
+            return redirect(url_for('software.account'))
+        flash(problem, 'danger')
+    return _page('reset', 'Choose a New Password', token=token)
+
+
+@software_bp.get('/software/verify/<token>')
+def verify_email(token):
+    customer = software.customer_from_token('verify', token, VERIFY_SECONDS)
+    if customer is None:
+        flash('This link is no longer valid. Sign in and ask for a new one.', 'warning')
+    else:
+        customer.email_verified_at = customer.email_verified_at or utcnow()
+        db.session.commit()
+        flash('Thank you, your email address is confirmed.', 'success')
+    return redirect(url_for('software.account'))
+
+
+# ------------------------------ ACCOUNT ------------------------------
+
+@software_bp.get('/software/account')
+@customer_required
+def account():
+    customer = current_customer()
+    paid = [order for order in customer.orders if order.status in (
+        SoftwareOrder.PAID, SoftwareOrder.PROCESSING, SoftwareOrder.FAILED, *SoftwareOrder.RETURNED)]
+    return _page(
+        'account', 'Your LamboDiag Account', customer=customer, license=customer.license, orders=paid,
+        processing=any(order.status == SoftwareOrder.PROCESSING for order in paid),
+        releases=software.latest_releases() if customer.license and customer.license.is_valid else [],
+        platforms=PLATFORMS, **_prices())
+
+
+def _back():
+    return redirect(url_for('software.account'))
+
+
+@software_bp.post('/software/verify')
+@customer_required
+def resend_verification():
+    customer = current_customer()
+    if not _limited(f'verify:{customer.id}', 3, 3600):
+        if _send_verification(customer):
+            flash(f'We have sent a new link to {customer.email}.', 'info')
+        else:
+            flash('The message could not be sent. Please try again later.', 'danger')
+    return _back()
+
+
+@software_bp.post('/software/checkout')
+@customer_required
+def checkout():
+    customer, kind = current_customer(), request.form.get('kind')
+    if kind not in (SoftwareOrder.LICENSE, SoftwareOrder.VIN):
+        abort(400)
+    if _limited(f'checkout:{customer.id}', 10, 600):
+        return _back()
+    if kind == SoftwareOrder.LICENSE and request.form.get('agree') != '1':
+        flash('Please accept the license terms and the yearly renewal first.', 'danger')
+        return _back()
+    try:
+        quantity = int(request.form.get('quantity') or 1)
+        return redirect(software_billing.start_checkout(customer, kind, quantity), code=303)
+    except ValueError:
+        abort(400)
+    except software_billing.BillingError as exc:
+        flash(str(exc), 'danger')
+    except Exception:
+        current_app.logger.exception('Software checkout failed for customer %s', customer.id)
+        db.session.rollback()
+        flash('The payment page could not be opened. You have not been charged. Please try again.', 'danger')
+    return _back()
+
+
+@software_bp.get('/software/checkout/done')
+@customer_required
+def checkout_done():
+    """The customer is back from Stripe, perhaps before Stripe's own message arrives."""
+    customer = current_customer()
+    order = SoftwareOrder.query.filter_by(
+        stripe_session_id=request.args.get('session_id') or '-', customer_id=customer.id).first()
+    if order is None:
+        return _back()
+    try:
+        software_billing.settle_session(order.stripe_session_id)
+    except Exception:
+        current_app.logger.exception('Software order %s not settled on return', order.id)
+        db.session.rollback()
+    db.session.refresh(order)
+    if order.status == SoftwareOrder.PAID:
+        flash('Thank you, your payment has arrived.', 'success')
+    else:
+        flash('Thank you. Your payment is being processed. This page shows it as soon as it arrives; a bank payment '
+              'takes up to four working days.', 'info')
+    return _back()
+
+
+@software_bp.post('/software/renewal')
+@customer_required
+def set_renewal():
+    license_, renews = current_customer().license, request.form.get('renews') == '1'
+    if license_ and license_.stripe_subscription_id:
+        try:
+            software_billing.turn_renewal(license_, renews)
+        except Exception:
+            current_app.logger.exception('Renewal of license %s not changed', license_.id)
+            db.session.rollback()
+            flash('This could not be changed right now. Please try again.', 'danger')
+        else:
+            until = f'{software.day(license_.paid_until)}'
+            flash(f'Your license renews on {until}.' if renews else
+                  'Your license has ended, and you will not be charged again.' if not license_.is_valid else
+                  f'Renewal is off. Your license stays valid until {until}, and you will not be charged again.',
+                  'success')
+    return _back()
+
+
+@software_bp.post('/software/billing')
+@customer_required
+def billing():
+    customer = current_customer()
+    if customer.stripe_customer_id:
+        try:
+            page = software_billing.gateway().portal(
+                customer.stripe_customer_id, software.site_link('software.account'))
+            return redirect(page['url'], code=303)
+        except Exception:
+            current_app.logger.exception('Billing page for customer %s not opened', customer.id)
+            flash('The billing page could not be opened. Please try again.', 'danger')
+    return _back()
+
+
+@software_bp.post('/software/vins')
+@customer_required
+def add_vin():
+    license_ = current_customer().license
+    if license_ is None:
+        return _back()
+    try:
+        license_ = software.find_license(license_.key, lock=True)
+        software.require_valid(license_)
+        vin = software.register_vin(license_, request.form.get('vin'), typed=True)
+        flash(f'{vin} is registered to your license.', 'success')
+    except SoftwareError as exc:
+        db.session.rollback()
+        flash(exc.message, 'danger')
+    return _back()
+
+
+@software_bp.post('/software/computers/<int:device_id>/release')
+@customer_required
+def release_device(device_id):
+    license_ = current_customer().license
+    device = db.session.get(SoftwareDevice, device_id)
+    if license_ is None or device is None or device.license_id != license_.id:
+        abort(404)
+    device.released_at = device.released_at or utcnow()
+    db.session.commit()
+    flash(f'{device.name or "The computer"} is released. The app there stops within '
+          f'{current_app.config["SOFTWARE_LEASE_DAYS"]} days, or as soon as it is online.', 'success')
+    return _back()
+
+
+@software_bp.get('/software/download/<int:release_id>')
+@customer_required
+def download(release_id):
+    license_ = current_customer().license
+    if license_ is None or not license_.is_valid:
+        flash('Downloads need a valid license.', 'warning')
+        return _back()
+    return _send_release(db.session.get(SoftwareRelease, release_id))
+
+
+def _send_release(release):
+    if release is None or release.withdrawn or not software.release_path(release).is_file():
+        abort(404)
+    if 'Range' not in request.headers:
+        release.downloads = SoftwareRelease.downloads + 1
+        db.session.commit()
+    return send_file(
+        software.release_path(release), as_attachment=True, download_name=release.filename,
+        mimetype='application/octet-stream', conditional=True, max_age=0)
+
+
+# ------------------------------ STRIPE ------------------------------
+
+@software_bp.post('/software/stripe/webhook')
+@csrf.exempt
+def stripe_webhook():
+    secret = current_app.config.get('STRIPE_WEBHOOK_SECRET')
+    if not secret:
+        return jsonify(error='not configured'), 503
+    try:
+        event = software_billing.Stripe.event(
+            request.get_data(cache=False), request.headers.get('Stripe-Signature', ''), secret)
+    except Exception as exc:  # not from Stripe, or not readable
+        current_app.logger.warning('Stripe webhook refused: %s', type(exc).__name__)
+        return jsonify(error='bad signature'), 400
+    try:
+        software_billing.handle_event(event)
+    except Exception:
+        current_app.logger.exception('Stripe event %s (%s) failed', event.get('id'), event.get('type'))
+        db.session.rollback()
+        return jsonify(error='try again'), 500  # Stripe sends it again
+    return jsonify(received=True)
+
+
+# ------------------------------ THE APP'S API ------------------------------
+
+def api(view):
+    """JSON in, JSON out; a refusal carries a code and a sentence. No cookies, so no CSRF token."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        try:
+            return jsonify(view(*args, **kwargs))
+        except SoftwareError as exc:
+            db.session.rollback()
+            return jsonify(error={'code': exc.code, 'message': exc.message}), exc.status
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception('Software API call %s failed', request.path)
+            return jsonify(error={'code': 'unavailable', 'message': 'Our website has a problem. Please try again later.'}), 503
+    return csrf.exempt(wrapped)
+
+
+def _body():
+    body = request.get_json(silent=True) if (request.content_length or 0) <= 16384 else None
+    if not isinstance(body, dict) or not software.DEVICE_PATTERN.fullmatch(str(body.get('device_id') or '')):
+        raise SoftwareError('bad_request', 400, 'This request is not complete.')
+    return body
+
+
+def _api_limit(bucket, limit, seconds):
+    if rate_limit_exceeded(f'software-api:{bucket}', limit, seconds):
+        raise SoftwareError('rate_limited', 429, 'Too many requests. Please wait a few minutes.')
+
+
+def _licensed(body, *, lock=False):
+    """The license and this computer, both in order."""
+    _api_limit(request.remote_addr, 120, 600)
+    license_ = software.find_license(body.get('key'), lock=lock)
+    software.require_valid(license_)
+    device = software.require_device(license_, body['device_id'])
+    software.touch_device(
+        device, name=body.get('device_name'), platform=body.get('platform'), app_version=body.get('app_version'))
+    return license_, device
+
+
+def _lease_answer(license_, device):
+    lease = software.make_lease(license_, device)
+    db.session.commit()
+    return {'lease': lease, 'account_url': software.site_link('software.account')}
+
+
+@software_bp.post(f'{API}/activate')
+@api
+def api_activate():
+    body = _body()
+    _api_limit(f'activate:{request.remote_addr}', 20, 600)
+    license_ = software.find_license(body.get('key'), lock=True)
+    software.require_valid(license_)
+    device = software.activate_device(
+        license_, body['device_id'], name=body.get('device_name'), platform=body.get('platform'),
+        app_version=body.get('app_version'))
+    return _lease_answer(license_, device)
+
+
+@software_bp.post(f'{API}/refresh')
+@api
+def api_refresh():
+    return _lease_answer(*_licensed(_body()))
+
+
+@software_bp.post(f'{API}/vins')
+@api
+def api_vins():
+    body = _body()
+    license_, device = _licensed(body, lock=True)
+    software.register_vin(license_, body.get('vin'), typed=body.get('typed') is True)
+    return _lease_answer(license_, device)
+
+
+@software_bp.post(f'{API}/deactivate')
+@api
+def api_deactivate():
+    body = _body()
+    _api_limit(request.remote_addr, 120, 600)
+    license_ = software.find_license(body.get('key'))
+    for device in license_.active_devices:
+        if device.device_id == body['device_id']:
+            device.released_at = utcnow()
+    db.session.commit()
+    return {'ok': True}
+
+
+@software_bp.post(f'{API}/update')
+@api
+def api_update():
+    body = _body()
+    _licensed(body)
+    db.session.commit()
+    release = software.latest_release(body.get('platform'))
+    if release is None or software.version_tuple(release.version) <= software.version_tuple(body.get('version')):
+        return {'update': None}
+    link = software.site_link('software.api_download', token=software.make_token('download', release.id))
+    return {'update': {
+        'manifest': release.manifest, 'signature': release.signature, 'notes': release.notes, 'url': link}}
+
+
+@software_bp.get(f'{API}/download')
+def api_download():
+    release_id = software.read_token('download', request.args.get('token'), software.DOWNLOAD_LINK_SECONDS)
+    if not isinstance(release_id, int):
+        return jsonify(error={'code': 'bad_request', 'message': 'This download link has run out.'}), 403
+    return _send_release(db.session.get(SoftwareRelease, release_id))
+
+
+@software_bp.post(f'{API}/releases')
+@csrf.exempt
+def api_releases():
+    """New builds, from the release workflow."""
+    token = current_app.config.get('SOFTWARE_RELEASE_TOKEN') or ''
+    sent = request.headers.get('Authorization', '').removeprefix('Bearer ')
+    if len(token) < 32 or not hmac.compare_digest(token.encode(), sent.encode()):
+        return jsonify(error={'code': 'unauthorized', 'message': 'The release token is wrong.'}), 401
+    upload = request.files.get('file')
+    if upload is None:
+        return jsonify(error={'code': 'bad_request', 'message': 'No file was sent.'}), 400
+    try:
+        release, new = software.store_release(
+            request.form.get('manifest') or '', request.form.get('signature') or '',
+            request.form.get('notes') or '', upload.stream)
+    except SoftwareError as exc:
+        db.session.rollback()
+        return jsonify(error={'code': exc.code, 'message': exc.message}), exc.status
+    return jsonify(version=release.version, platform=release.platform, sha256=release.sha256), 201 if new else 200

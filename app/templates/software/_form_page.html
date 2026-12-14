@@ -1,0 +1,20 @@
+{% extends "software/_layout.html" %}
+{% block content %}
+<section class="page-head">
+    <div class="container">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('software.index') }}">Software</a></li>
+                <li class="breadcrumb-item active" aria-current="page">{% block crumb %}{% endblock %}</li>
+            </ol>
+        </nav>
+        <h1>{{ self.crumb() }}</h1>
+        <p>{% block intro %}{% endblock %}</p>
+    </div>
+</section>
+<section class="page-body">
+    <div class="container"><div class="page-narrow">
+        {% block form %}{% endblock %}
+    </div></div>
+</section>
+{% endblock %}

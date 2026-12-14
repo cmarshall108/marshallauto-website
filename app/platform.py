@@ -21,7 +21,8 @@ def _redact_financing_request(event, hint):
     is_financing_submission = (
         path == '/financing/apply' or path.startswith('/admin/financing-applications/')
     )
-    if is_financing_submission:
+    # Passwords and license keys of software customers.
+    if is_financing_submission or path.startswith(('/software/', '/api/software/')):
         for key in ('data', 'cookies', 'headers'):
             request_data.pop(key, None)
         event.pop('user', None)

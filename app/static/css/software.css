@@ -1,0 +1,59 @@
+/* Diagnostic software pages. Tokens and shared components are in public.css and pages.css. */
+.public-site .sw-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem clamp(1.5rem, 4vw, 4rem); align-items: center; }
+.public-site .sw-hero h1 { max-width: 16ch; }
+.public-site .sw-hero .page-actions { margin-top: 1.5rem; align-items: center; }
+.public-site .sw-hero .sw-price { color: var(--ink); font-weight: 700; margin-top: 1.25rem; }
+.public-site .sw-shot { margin: 0; }
+.public-site .sw-shot a { display: block; border-radius: var(--radius); overflow: hidden; background: #000; border: 1px solid var(--line); }
+.public-site .sw-shot img { display: block; width: 100%; height: auto; }
+.public-site .sw-shot figcaption { margin-top: 0.9rem; max-width: 60ch; }
+.public-site .sw-shot h3 { margin: 0 0 0.25rem; }
+.public-site .sw-shot p { margin: 0; color: var(--text-muted); }
+.public-site .sw-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem clamp(1.5rem, 4vw, 3.5rem); }
+.public-site .sw-plans { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; align-items: stretch; }
+.public-site .sw-plan { border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(1.25rem, 3vw, 2rem); background: var(--surface); }
+.public-site .sw-plan-main { border: 2px solid var(--ink); }
+.public-site .sw-plan ul { padding-left: 1.1rem; margin: 1rem 0 1.5rem; }
+.public-site .sw-plan li { margin-bottom: 0.4rem; }
+.public-site .sw-amount { color: var(--ink); font-size: clamp(2rem, 4vw, 2.75rem); font-stretch: 118%; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; margin: 0.5rem 0 0; }
+.public-site .sw-amount small { font-size: 1rem; font-weight: 500; letter-spacing: 0; color: var(--text-muted); }
+.public-site .sw-key { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.public-site .sw-key code { font-size: clamp(1rem, 2.6vw, 1.35rem); font-weight: 700; color: var(--ink); background: var(--mist); padding: 0.6rem 0.9rem; border-radius: var(--radius); overflow-wrap: anywhere; }
+.public-site .sw-panel { padding-block: 2rem; border-top: 1px solid var(--line); }
+.public-site .sw-panel:first-child { padding-top: 0; border-top: 0; }
+.public-site .sw-panel h2 { font-size: clamp(1.35rem, 2.2vw, 1.65rem); margin-bottom: 1rem; }
+.public-site .sw-table { width: 100%; border-collapse: collapse; }
+.public-site .sw-table :is(th, td) { padding: 0.7rem 1rem 0.7rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.public-site .sw-table thead th { color: var(--text-muted); font-size: 0.92rem; font-weight: 600; }
+.public-site .sw-table :is(th, td):last-child { text-align: right; padding-right: 0; }
+.public-site .sw-hash { display: block; font-size: 0.75rem; color: var(--text-muted); word-break: break-all; }
+.public-site .sw-inline { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
+.public-site .sw-inline .form-control { max-width: 22rem; }
+.public-site .sw-state { font-weight: 700; color: var(--good); }
+.public-site .sw-state.is-off { color: #a3271c; }
+/* Photos with labels drawn over them */
+.public-site .sw-hardware { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.75rem clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
+.public-site .sw-photo { position: relative; border-radius: var(--radius); overflow: hidden; line-height: 0; }
+.public-site .sw-photo :is(img, svg) { width: 100%; height: auto; display: block; }
+.public-site .sw-photo svg { position: absolute; inset: 0; height: 100%; }
+.public-site .sw-line, .public-site .sw-line-edge { fill: none; stroke: var(--orange); stroke-width: 9; stroke-linecap: round; }
+.public-site .sw-line-edge { stroke: var(--ink); stroke-width: 19; }
+.public-site .sw-dot { fill: var(--orange); stroke: var(--ink); stroke-width: 6; }
+.public-site .sw-label { fill: var(--ink); }
+.public-site .sw-number { fill: var(--orange); }
+.public-site .sw-number-text, .public-site .sw-label-text { font: 700 46px 'Archivo', system-ui, sans-serif; }
+.public-site .sw-number-text { fill: var(--ink); }
+.public-site .sw-label-text { fill: #fff; font-weight: 600; }
+.public-site .sw-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.public-site .sw-steps li { counter-increment: step; position: relative; padding: 1.1rem 0 1.1rem 3.25rem; border-bottom: 1px solid var(--line); }
+.public-site .sw-steps li::before { content: counter(step); position: absolute; left: 0; top: 1.05rem; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--orange); color: var(--ink); font-weight: 700; display: grid; place-items: center; }
+.public-site .sw-steps h3 { margin: 0 0 0.2rem; }
+.public-site .sw-steps p { margin: 0; }
+@media (max-width: 991.98px) {
+    .public-site .sw-hardware { grid-template-columns: minmax(0, 1fr); }
+    .public-site .sw-hero, .public-site .sw-plans { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767.98px) {
+    .public-site .sw-shots { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
+}
+.public-site .bg-light-brand .notice { background: var(--surface); }

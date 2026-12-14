@@ -2744,6 +2744,7 @@ def sitemap():
         {'loc': url_for('main.contact', _external=True)},
         {'loc': url_for('main.service_area', _external=True)},
         {'loc': url_for('main.blog_list', _external=True)},
+        {'loc': url_for('software.index', _external=True)},
     ]
     if available_vehicles:
         pages.append({'loc': url_for('main.inventory', _external=True), 'lastmod': inventory_lastmod})
@@ -2828,6 +2829,7 @@ Disallow: /carfax/
 Disallow: /healthz
 Disallow: /saved-vehicles
 Disallow: /compare
+Disallow: /software/
 
 Sitemap: {sitemap_url}
 """
