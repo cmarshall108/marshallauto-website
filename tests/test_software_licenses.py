@@ -432,6 +432,21 @@ class BillingTests(SoftwareTestCase):
         self.client.get(f'/software/checkout/done?session_id={order.stripe_session_id}')
         self.assertIsNone(customer.license)
 
+    def test_the_return_page_loads_when_the_license_cannot_be_saved(self):
+        """As on the live site, December 15, 2026: the save failed, then reading the order broke the page."""
+        def broken(customer, **_):  # the order was marked paid and has to be read again
+            db.session.add(SoftwareLicense(customer=customer, public_id='x', key=None))
+            db.session.flush()
+        self.sign_up()
+        _, order = self.checkout()
+        self.stripe.pay(order.stripe_session_id)
+        with patch.object(software_billing, 'create_license', broken), self.assertLogs(self.app.logger, 'ERROR'):
+            answer = self.client.get(f'/software/checkout/done?session_id={order.stripe_session_id}')
+        self.assertEqual(answer.status_code, 302)
+        self.assertEqual(self.client.get('/software/account').status_code, 200)
+        self.client.get(f'/software/checkout/done?session_id={order.stripe_session_id}')  # it works again later
+        self.assertIsNotNone(SoftwareCustomer.query.filter_by(email='owner@example.com').one().license)
+
     def test_another_customers_checkout_cannot_be_claimed(self):
         self.sign_up()
         _, order = self.checkout()
@@ -1345,6 +1360,49 @@ class MigrationTests(unittest.TestCase):
             kept()
             columns = {column['name']: column['nullable'] for column in sa.inspect(connection).get_columns('software_licenses')}
             self.assertEqual((columns['customer_id'], 'free_batch' in columns), (False, False))
+
+    # The license table as the live site had it: made before the migrations, so its unused column renews
+    # had no default, and the model no longer sets it.
+    LIVE_LICENSES = ("""CREATE TABLE software_licenses (
+        id INTEGER NOT NULL, public_id VARCHAR(32) NOT NULL, "key" VARCHAR(40) NOT NULL, customer_id INTEGER,
+        status VARCHAR(16) NOT NULL, paid_until DATETIME NOT NULL, vin_slots INTEGER NOT NULL,
+        stripe_subscription_id VARCHAR(64), renews BOOLEAN NOT NULL, grace_until DATETIME,
+        renewal_notice_for DATETIME, expiry_notice_for DATETIME, note VARCHAR(255), created_at DATETIME NOT NULL,
+        free_batch VARCHAR(16), PRIMARY KEY (id), UNIQUE (public_id), UNIQUE (customer_id),
+        UNIQUE (stripe_subscription_id))""", 'CREATE UNIQUE INDEX ix_software_licenses_key ON software_licenses ("key")', """
+        CREATE TABLE software_license_vins (
+        id INTEGER NOT NULL, license_id INTEGER NOT NULL, vin VARCHAR(17) NOT NULL, typed BOOLEAN NOT NULL,
+        added_at DATETIME NOT NULL, PRIMARY KEY (id), CONSTRAINT uq_software_license_vin UNIQUE (license_id, vin),
+        FOREIGN KEY(license_id) REFERENCES software_licenses (id) ON DELETE CASCADE)""")
+
+    def test_a_license_can_be_made_on_the_live_table(self):
+        """Every new license failed on the column renews: a payment, a free key, the admin page."""
+        step = importlib.import_module('migrations.versions.c3d4e5f6a7b8_license_old_columns_default')
+        engine = sa.create_engine('sqlite://')
+        model = db.metadata.tables['software_licenses']
+        row = {'public_id': 'p1', 'key': 'LAMBO-1', 'status': 'active', 'paid_until': FOREVER, 'vin_slots': 1,
+               'created_at': utcnow()}
+        with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+            for statement in self.LIVE_LICENSES:
+                connection.execute(sa.text(statement))
+            with self.assertRaises(sa.exc.IntegrityError):  # as the live site was
+                with connection.begin_nested():
+                    connection.execute(model.insert().values(**row))
+            connection.execute(sa.text(  # the license sold before
+                "INSERT INTO software_licenses VALUES (7, 'p0', 'LAMBO-0', 1, 'active', '2099-12-31', 1, NULL, 0, "
+                "NULL, NULL, NULL, NULL, '2026-12-14', NULL)"))
+            connection.execute(sa.text("INSERT INTO software_license_vins VALUES (1, 7, 'ZHWGU00000LA00000', 1, '2026-12-14')"))
+            step.upgrade()
+            connection.execute(model.insert().values(**row))
+            for clash in ({'key': 'LAMBO-2'}, {'public_id': 'p2'}):  # still unique: the public id, the key
+                with self.assertRaises(sa.exc.IntegrityError), connection.begin_nested():
+                    connection.execute(model.insert().values(**{**row, **clash}))
+            step.upgrade()  # once more changes nothing
+            self.assertEqual(connection.execute(sa.text('SELECT id, renews FROM software_licenses ORDER BY id')).all(),
+                             [(7, 0), (8, 0)])
+            self.assertEqual(connection.execute(sa.text('SELECT license_id FROM software_license_vins')).all(), [(7,)])
+            self.assertIn('ix_software_licenses_key', {index['name'] for index in sa.inspect(connection).get_indexes(
+                'software_licenses')})
 
     def test_the_migration_makes_the_tables_of_the_models(self):
         migration = importlib.import_module('migrations.versions.x8f9a0b1c2d3_add_software_licenses')

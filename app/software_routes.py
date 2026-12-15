@@ -406,12 +406,13 @@ def checkout_done():
         stripe_session_id=request.args.get('session_id') or '-', customer_id=customer.id).first()
     if order is None:
         return _back()
+    order_id = order.id
     try:
         software_billing.settle_session(order.stripe_session_id)
     except Exception:
-        current_app.logger.exception('Software order %s not settled on return', order.id)
-        db.session.rollback()
-    db.session.refresh(order)
+        db.session.rollback()  # first: until then the order cannot even be read
+        current_app.logger.exception('Software order %s not settled on return', order_id)
+    order = db.session.get(SoftwareOrder, order_id)
     if order.status == SoftwareOrder.PAID:
         flash('Thank you, your payment has arrived.', 'success')
     else:

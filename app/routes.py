@@ -2882,6 +2882,10 @@ def page_not_found(e):
 
 
 def internal_server_error(e):
+    try:
+        db.session.rollback()  # a failed save would otherwise break this page too
+    except Exception:
+        pass
     response = make_response(render_template(
         'errors/500.html',
         meta_title='Server Error | Marshall Auto LLC',
