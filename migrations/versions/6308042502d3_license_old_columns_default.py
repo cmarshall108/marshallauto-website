@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from migrations.compat import has_column
 
 
-revision = 'c3d4e5f6a7b8'
+revision = '6308042502d3'
 down_revision = 'b2d3e4f5a6b7'
 branch_labels = None
 depends_on = None

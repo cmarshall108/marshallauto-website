@@ -1377,7 +1377,7 @@ class MigrationTests(unittest.TestCase):
 
     def test_a_license_can_be_made_on_the_live_table(self):
         """Every new license failed on the column renews: a payment, a free key, the admin page."""
-        step = importlib.import_module('migrations.versions.c3d4e5f6a7b8_license_old_columns_default')
+        step = importlib.import_module('migrations.versions.6308042502d3_license_old_columns_default')
         engine = sa.create_engine('sqlite://')
         model = db.metadata.tables['software_licenses']
         row = {'public_id': 'p1', 'key': 'LAMBO-1', 'status': 'active', 'paid_until': FOREVER, 'vin_slots': 1,
