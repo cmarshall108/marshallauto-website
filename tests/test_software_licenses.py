@@ -10,10 +10,11 @@ import re
 import threading
 import time
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from bs4 import BeautifulSoup
@@ -124,6 +125,8 @@ class FakeStripe:
 
 
 class SoftwareTestCase(unittest.TestCase):
+    deal = False  # the usual price, also if the tests run on one of the two days it was lower
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         config = type('SoftwareConfig', (TestingConfig,), {
@@ -148,6 +151,8 @@ class SoftwareTestCase(unittest.TestCase):
             patch('app.software_billing.send_mail', side_effect=self._mail),
             patch('app.software.send_mail', side_effect=self._mail),
         ]
+        if not self.deal:
+            patches.append(patch('app.software_billing.DEAL_STARTS', software_billing.DEAL_ENDS))
         for each in patches:
             each.start()
             self.addCleanup(each.stop)
@@ -664,6 +669,192 @@ class _At:
     def __exit__(self, *_):
         for each in self.patches:
             each.stop()
+
+
+class DealTests(SoftwareTestCase):
+    """A new license for $99 instead of $299 on December 15 and 16, 2026, Eastern time."""
+    deal = True
+    BEFORE, START = (2026, 12, 14, 23, 59, 59), (2026, 12, 15)
+    LAST, AFTER = (2026, 12, 16, 23, 59, 59), (2026, 12, 17)
+    INSIDE = (START, (2026, 12, 15, 12), (2026, 12, 16), (2026, 12, 16, 12), LAST)
+    OUTSIDE = (BEFORE, AFTER, (2026, 12, 20, 12), (2027, 12, 15, 12))
+    SENTENCE = 'This price ends December 16, 2026 at midnight Eastern.'
+
+    @staticmethod
+    def at(eastern):
+        """Everything that asks for the time gets this moment in North Carolina."""
+        moment = datetime(*eastern, tzinfo=ZoneInfo('America/New_York'))
+        return _At(moment.astimezone(timezone.utc).replace(tzinfo=None))
+
+    def prices(self):
+        """Each moment with what a license costs then."""
+        return [(each, 9900) for each in self.INSIDE] + [(each, 29900) for each in self.OUTSIDE]
+
+    def page(self, path='/software'):
+        return BeautifulSoup(self.client.get(path).get_data(as_text=True), 'html.parser')
+
+    def test_the_price_follows_the_clock_in_north_carolina(self):
+        for eastern, cents in self.prices():
+            with self.subTest(eastern), self.at(eastern):
+                self.assertEqual(software_billing.license_price()[0], cents)
+        # The same moments as the server sees them: midnight Eastern is 5:00 UTC in December.
+        for utc, cents in ((datetime(2026, 12, 15, 4, 59, 59), 29900), (datetime(2026, 12, 15, 5), 9900),
+                           (datetime(2026, 12, 17, 4, 59, 59), 9900), (datetime(2026, 12, 17, 5), 29900)):
+            with self.subTest(utc), _At(utc):
+                self.assertEqual(software_billing.license_price()[0], cents)
+
+    def test_stripe_is_asked_for_the_price_of_the_moment(self):
+        for number, (eastern, cents) in enumerate(self.prices()):
+            with self.subTest(eastern), self.at(eastern):
+                client = self.app.test_client()
+                self.sign_up(f'{number}@example.com', client)
+                # Whatever else the browser sends is not listened to.
+                _, order = self.checkout(client=client, quantity='5', price='1', amount='100')
+                params = self.stripe.sessions[order.stripe_session_id]['params']
+                item = params['line_items'][0]
+                self.assertEqual((item['price_data']['unit_amount'], item['quantity']), (cents, 1))
+                self.assertEqual((order.amount_cents, order.quantity), (cents, 1))
+                self.assertEqual('expires_at' in params, cents == 9900)
+
+    def test_a_page_from_the_deal_does_not_keep_its_price(self):
+        self.sign_up()
+        with self.at(self.LAST):
+            self.assertIn('I pay $99 once', self.page('/software/account').text)
+        with self.at(self.AFTER):
+            _, order = self.checkout()
+            self.assertEqual(order.amount_cents, 29900)
+            self.assertIn('I pay $299 once', self.page('/software/account').text)
+
+    def test_a_checkout_closes_with_the_deal(self):
+        end = datetime(2026, 12, 17, tzinfo=ZoneInfo('America/New_York'))
+        for number, (eastern, expected) in enumerate((
+                (self.START, end - timedelta(hours=25)),  # Stripe allows no more than 24 hours
+                ((2026, 12, 15, 23), end - timedelta(hours=2)),
+                ((2026, 12, 16, 1), end),
+                ((2026, 12, 16, 12), end),
+                ((2026, 12, 16, 23, 29), end),
+                ((2026, 12, 16, 23, 45), end + timedelta(minutes=16)),  # and no less than 30 minutes
+                (self.LAST, end + timedelta(minutes=30, seconds=59)))):
+            with self.subTest(eastern), self.at(eastern):
+                client = self.app.test_client()
+                self.sign_up(f'{number}@example.com', client)
+                _, order = self.checkout(client=client)
+                closes = self.stripe.sessions[order.stripe_session_id]['params']['expires_at']
+                self.assertIs(type(closes), int)
+                self.assertEqual(closes, expected.timestamp())
+                opened = datetime(*eastern, tzinfo=end.tzinfo).timestamp()
+                self.assertTrue(30 * 60 < closes - opened < 24 * 3600, closes - opened)
+
+    def test_a_checkout_that_ran_out_is_opened_again_at_the_usual_price(self):
+        for number, closed_by_stripe in enumerate((True, False)):
+            with self.subTest(closed_by_stripe=closed_by_stripe):
+                self.client = self.app.test_client()
+                self.sign_up(f'{number}@example.com')
+                with self.at(self.LAST):
+                    _, first = self.checkout()
+                if closed_by_stripe:
+                    self.stripe.sessions[first.stripe_session_id]['status'] = 'expired'
+                with self.at(self.AFTER):
+                    _, second = self.checkout()
+                self.assertEqual(self.stripe.sessions[first.stripe_session_id]['status'], 'expired')
+                self.assertEqual((first.status, first.amount_cents), ('expired', 9900))
+                self.assertEqual((second.status, second.amount_cents), ('pending', 29900))
+
+    def test_extra_vins_cost_the_same_throughout(self):
+        with self.at(self.BEFORE):
+            self.buy()
+        for eastern, _ in self.prices():
+            with self.subTest(eastern), self.at(eastern):
+                _, order = self.checkout('vin', quantity='3')
+                params = self.stripe.sessions[order.stripe_session_id]['params']
+                item = params['line_items'][0]
+                self.assertEqual((item['price_data']['unit_amount'], item['quantity']), (9900, 3))
+                self.assertEqual(order.amount_cents, 29700)
+                self.assertNotIn('expires_at', params)
+                self.assertIn('More VINs, $99 each', self.page('/software/account').text)
+                self.assertEqual(self.page().find_all(class_='sw-amount')[1].text, '$99 once per VIN')
+
+    def test_the_pages_show_the_deal_only_while_it_runs(self):
+        self.sign_up()
+        for eastern, cents in self.prices():
+            with self.subTest(eastern), self.at(eastern):
+                deal, price = cents == 9900, f'${cents // 100}'
+                front, account, terms = (self.page(f'/software{path}') for path in ('', '/account', '/terms'))
+                for page, times in ((front, 2), (account, 1), (terms, 0)):
+                    self.assertEqual([each.text for each in page.find_all('s')], ['Usually $299'] * times * deal)
+                    self.assertEqual(page.text.count(self.SENTENCE), times * deal)
+                    for each in page.find_all('s') + page.find_all('script'):
+                        each.extract()
+                    self.assertIn(price, page.text)
+                    self.assertNotIn('$299' if deal else 'This price ends', page.text)
+                self.assertIn(f'{price} once, one VIN included', front.find(class_='sw-price').text)
+                self.assertIn(f'{price} once, updates included', front.text)
+                self.assertIn(f'costs {price} once', front.text)
+                self.assertIn(f'The license costs {price}, paid once.', terms.text)
+
+    def test_search_engines_are_told_the_same(self):
+        for eastern, cents in self.prices():
+            with self.subTest(eastern), self.at(eastern):
+                deal, page = cents == 9900, self.page()
+                data = {item['@type']: item for item in (
+                    json.loads(tag.string) for tag in page.find_all('script', type='application/ld+json'))}
+                offer = data['SoftwareApplication']['offers']
+                self.assertEqual(offer['price'], f'{cents / 100:.2f}')
+                self.assertEqual(offer.get('priceValidUntil'), '2026-12-16' if deal else None)
+                ending = '$99 through Dec 16.' if deal else '$299 once.'
+                for name in ('description', 'og:description', 'twitter:description'):
+                    text = page.find('meta', attrs={'property' if name[:3] == 'og:' else 'name': name})['content']
+                    self.assertTrue(text.endswith(ending), text)
+                    self.assertLessEqual(len(text), 160)
+                self.assertTrue(data['SoftwareApplication']['description'].endswith(ending))
+                self.assertNotIn('$299' if deal else '$99', json.dumps(data))
+
+    def test_the_post_about_our_clutch_names_the_price_of_the_moment(self):
+        post = importlib.import_module('migrations.versions.a1c2d3e4f5b6_shorten_gallardo_clutch_post')
+        for slug, content in (('ours', post.CONTENT), ('other', '<p>The tires were $299, once.</p>')):
+            db.session.add(BlogPost(title=slug, slug=slug, content=content, is_published=True))
+        db.session.commit()
+        for eastern, cents in self.prices():
+            with self.subTest(eastern), self.at(eastern):
+                self.assertIn(f"It's ${cents // 100}, once, for", self.page('/blog/ours').text)
+                self.assertIn('$299, once', self.page('/blog/other').text)
+        self.assertEqual(BlogPost.query.filter_by(slug='ours').one().content, post.CONTENT)
+
+    def test_a_license_bought_in_the_deal_is_like_any_other(self):
+        with self.at(self.LAST):
+            license_ = self.buy()
+            self.assertIn('$99.00', self.page('/software/account').text)
+        order = SoftwareOrder.query.one()
+        self.assertEqual((order.kind, order.status, order.amount_cents), ('license', 'paid', 9900))
+        self.assertTrue(license_.is_valid and license_.is_permanent)
+        self.assertEqual(license_.vin_slots, 1)
+        self.assertIn(license_.key, self.mails[-1][2])
+        self.assertTrue(self.lease(self.api('/activate', license_))['permanent'])
+        with self.at(self.AFTER):
+            self.checkout()  # nothing more to pay
+            self.assertEqual(len(self.stripe.sessions), 1)
+            _, vins = self.checkout('vin', quantity='2')
+            self.stripe.pay(vins.stripe_session_id)
+            self.webhook('checkout.session.completed', {'id': vins.stripe_session_id})
+        db.session.refresh(license_)
+        self.assertEqual((license_.vin_slots, vins.amount_cents), (3, 19800))
+        self.webhook('charge.refunded', {'refunded': True, 'payment_intent': order.stripe_payment_intent})
+        db.session.refresh(license_)
+        self.assertFalse(license_.is_valid)
+
+    def test_a_bank_payment_from_the_deal_counts_when_it_arrives_later(self):
+        customer = self.sign_up()
+        with self.at(self.LAST):
+            _, order = self.checkout()
+            session = self.stripe.pay(order.stripe_session_id, money_arrives=False)
+            self.webhook('checkout.session.completed', {'id': session['id']})
+        session['payment_status'] = 'paid'
+        with self.at((2026, 12, 21, 9)):
+            self.webhook('checkout.session.async_payment_succeeded', {'id': session['id']})
+        db.session.refresh(customer)
+        db.session.refresh(order)
+        self.assertTrue(customer.license.is_permanent)
+        self.assertEqual((order.status, order.amount_cents), ('paid', 9900))
 
 
 class ApiTests(SoftwareTestCase):

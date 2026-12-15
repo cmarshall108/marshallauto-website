@@ -30,6 +30,7 @@ from app.financing import (
 from app.buyer_guides import published_buyer_guides
 from app.platform import cached_public_response
 from app.smart_search import literal_search, parse_search
+from app.software_billing import license_price
 from app.spam_filter import check_lead_spam_for_request
 from app.vehicle_sheet import vehicle_details_print_context
 from app.vin_decode import (
@@ -2589,7 +2590,12 @@ def blog_post_detail(slug):
     page_url = f"{site}/blog/{post.slug}"
     publisher_logo = f"{site}/static/images/logo-icon.png"
     author_name = post.author_name or current_app.config['BUSINESS_NAME']
-    plain_body = BeautifulSoup(post.content or '', 'html.parser').get_text(' ', strip=True)
+    content = post.content or ''
+    price, deal_ends = license_price()
+    if deal_ends and 'href="/software"' in content:  # our post about the clutch names the usual price
+        content = content.replace(
+            f"${current_app.config['SOFTWARE_PRICE_CENTS'] // 100}, once", f'${price // 100}, once')
+    plain_body = BeautifulSoup(content, 'html.parser').get_text(' ', strip=True)
     word_count = len(plain_body.split()) if plain_body else None
     cover = (post.cover_image_url or '').strip()
     if cover and cover.startswith('/'):
@@ -2647,6 +2653,7 @@ def blog_post_detail(slug):
     return render_template(
         'blog_post.html',
         post=post,
+        content=content,
         inventory_picks=_vehicle_list_query().order_by(Vehicle.created_at.desc()).limit(3).all(),
         related_posts=(
             BlogPost.query.filter(BlogPost.is_published.is_(True), BlogPost.id != post.id)

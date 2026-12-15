@@ -147,7 +147,10 @@ def _page(template, title, status=200, **values):
 
 def _prices():
     config = current_app.config
-    return {'price': config['SOFTWARE_PRICE_CENTS'] // 100, 'vin_price': config['SOFTWARE_VIN_PRICE_CENTS'] // 100,
+    price, deal_ends = software_billing.license_price()
+    return {'price': price // 100, 'vin_price': config['SOFTWARE_VIN_PRICE_CENTS'] // 100,
+            'usual_price': config['SOFTWARE_PRICE_CENTS'] // 100,
+            'deal_until': (deal_ends - timedelta(seconds=1)).date() if deal_ends else None,  # its last day
             'device_limit': config['SOFTWARE_DEVICE_LIMIT'], 'lease_days': config['SOFTWARE_LEASE_DAYS']}
 
 
@@ -156,16 +159,18 @@ def _prices():
 @software_bp.get('/software')
 def index():
     prices = _prices()
+    until = prices['deal_until']
     questions = _questions(prices['price'])
     description = ('Gallardo diagnostic software for 2003-2008 cars, an alternative to Leonardo, LaRA and TEXA IDC6. '
-                   f"Fault codes, e-gear clutch wear, live data. ${prices['price']} once.")
+                   f"Fault codes, e-gear clutch wear, live data. ${prices['price']} "
+                   f"{until.strftime('through %b %-d') if until else 'once'}.")
     return render_template(
         'software/index.html', screenshots=SCREENSHOTS, other_tools=OTHER_TOOLS, questions=questions, **prices,
         meta_title='LamboDiag Gallardo Diagnostics: Leonardo, LaRA, TEXA Alternative',
         meta_description=description,
         structured_page=structured_data_software(
             'LamboDiag', description, url=software.site_link('software.index'), price=prices['price'],
-            systems=PLATFORMS.values(),
+            price_until=until, systems=PLATFORMS.values(),
             image=software.site_link('static', filename='images/software/e-gear-1600.webp')),
         structured_faq=structured_data_faq(questions),
         breadcrumbs=structured_data_breadcrumb([

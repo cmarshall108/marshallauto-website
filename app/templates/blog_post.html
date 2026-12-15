@@ -47,7 +47,7 @@
             </div>
             {% endif %}
             <div class="blog-post-content">
-                {{ post.content | sanitize_blog_html }}
+                {{ content | sanitize_blog_html }}
             </div>
             <aside aria-label="About the publisher">
                 <h2>About {{ business_name }}</h2>

@@ -1625,11 +1625,11 @@ def structured_data_faq(questions):
     }
 
 
-def structured_data_software(name, description, *, url, price, systems, image):
+def structured_data_software(name, description, *, url, price, systems, image, price_until=None):
     """A program we sell for a single payment."""
     seller = {"@type": "Organization", "name": current_app.config['BUSINESS_NAME'],
               "url": current_app.config['SITE_URL']}
-    return {
+    data = {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": name,
@@ -1648,6 +1648,9 @@ def structured_data_software(name, description, *, url, price, systems, image):
             "seller": seller,
         },
     }
+    if price_until:
+        data['offers']['priceValidUntil'] = price_until.isoformat()
+    return data
 
 
 def structured_data_how_to(name, steps, description=None, total_time=None):

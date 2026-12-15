@@ -32,7 +32,8 @@
         <div>
             <h1>Diagnostics for the Lamborghini Gallardo</h1>
             <p>LamboDiag reads the control units of the 2003&ndash;2008 Lamborghini Gallardo: fault codes, e-gear clutch wear, live values and service functions, on your own computer.</p>
-            <p class="sw-price">${{ price }} once, one VIN included</p>
+            <p class="sw-price">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} once, one VIN included</p>
+            {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
             <div class="page-actions">
                 {% if software_customer() %}
                 <a class="btn btn-accent btn-lg" href="{{ url_for('software.account') }}">Go to your account</a>
@@ -131,7 +132,8 @@
         <div class="sw-plans">
             <div class="sw-plan sw-plan-main">
                 <h3>LamboDiag license</h3>
-                <p class="sw-amount">${{ price }} <small>once</small></p>
+                <p class="sw-amount">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} <small>once</small></p>
+                {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
                 <ul>
                     <li>One Gallardo, registered by its VIN</li>
                     <li>Updates included</li>

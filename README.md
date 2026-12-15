@@ -552,6 +552,11 @@ another session entry. A customer is never a signed-in `User`.
 | 3 computers for each license | `SOFTWARE_DEVICE_LIMIT` |
 | The app works offline for 14 days | `SOFTWARE_LEASE_DAYS` |
 
+On December 15 and 16, 2026 (Eastern time) a new license costs $99; extra VINs stay at $99. `license_price()` in
+`app/software_billing.py` decides it for the pages, the search engine data and the checkout, and the usual price comes
+back by itself. A checkout opened in those two days closes when they end at the latest. Only one opened in the last
+half hour stays open for 31 minutes, because Stripe does not take less than 30.
+
 A license has no end; `paid_until` is then `FOREVER` in `app/software_models.py`. A full refund or a dispute in Stripe
 ends what it paid for, and a new purchase brings back the same key with its VINs. Staff can set an earlier day on the
 admin page, for example for a trial. `app/alert_worker.py` finds payments of the last three days that are missing here,

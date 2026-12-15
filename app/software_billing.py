@@ -7,7 +7,7 @@ Nothing is believed because a browser or a message says so: every event only nam
 is then read from Stripe again. That makes it harmless if events come twice, late or out of order.
 """
 import calendar
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import click
 from flask import current_app
@@ -17,16 +17,30 @@ from app import db
 from app.models import utcnow
 from app.software import create_license, send_license_mail, send_mail, site_link, test_key_refused
 from app.software_models import FOREVER, SoftwareCustomer, SoftwareLicense, SoftwareOrder
+from app.utils import DEALERSHIP_TIMEZONE, to_dealership_time
 
 PRODUCTS = {
     SoftwareOrder.LICENSE: ('lambodiag_license_once', 'LamboDiag license, one Gallardo VIN'),
     SoftwareOrder.VIN: ('lambodiag_extra_vin', 'LamboDiag, one more Gallardo VIN'),
 }
+# A new license costs less for two days. After that this can be deleted; the usual price is back by itself.
+DEAL_PRICE_CENTS = 9900
+DEAL_STARTS = datetime(2026, 12, 15, tzinfo=DEALERSHIP_TIMEZONE)
+DEAL_ENDS = datetime(2026, 12, 17, tzinfo=DEALERSHIP_TIMEZONE)  # the first moment at the usual price
 LIVE = ('active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused')
 
 
 class BillingError(Exception):
     """Shown to the customer as it is."""
+
+
+def license_price():
+    """What a new license costs at this moment, in cents, and when that ends: None for the usual price.
+
+    The pages and the checkout both ask here, so that nobody is charged anything but what we show."""
+    if DEAL_STARTS <= to_dealership_time(utcnow()) < DEAL_ENDS:
+        return DEAL_PRICE_CENTS, DEAL_ENDS
+    return current_app.config['SOFTWARE_PRICE_CENTS'], None
 
 
 # ------------------------------ STRIPE ------------------------------
@@ -125,14 +139,14 @@ def can_buy_license(customer):
 
 def start_checkout(customer, kind, quantity=1):
     """Open Stripe's payment page. Returns its address."""
-    stripe, config = gateway(), current_app.config
+    stripe, config, deal_ends = gateway(), current_app.config, None
     if kind == SoftwareOrder.LICENSE:
         if reason := can_buy_license(customer):
             raise BillingError(reason)
         for order in SoftwareOrder.query.filter_by(
                 customer_id=customer.id, kind=SoftwareOrder.LICENSE, status=SoftwareOrder.PROCESSING).all():
             order.status = SoftwareOrder.FAILED  # a bank payment from weeks ago that never arrived
-        quantity, amount = 1, config['SOFTWARE_PRICE_CENTS']
+        quantity, (amount, deal_ends) = 1, license_price()
     else:
         if not (customer.license and customer.license.is_valid):
             raise BillingError('Extra VINs are added to a valid license. Buy the license first.')
@@ -157,6 +171,8 @@ def start_checkout(customer, kind, quantity=1):
         'success_url': site_link('software.checkout_done') + '?session_id={CHECKOUT_SESSION_ID}',
         'cancel_url': site_link('software.account'),
     }
+    if deal_ends:
+        params['expires_at'] = _open_until(deal_ends)
     if config['STRIPE_AUTOMATIC_TAX']:
         price['tax_behavior'] = 'exclusive'
         params |= {'automatic_tax': {'enabled': True}, 'customer_update': {'address': 'auto'},
@@ -167,6 +183,14 @@ def start_checkout(customer, kind, quantity=1):
         stripe_session_id=session['id']))
     db.session.commit()
     return session['url']
+
+
+def _open_until(deal_ends):
+    """When Stripe closes a checkout at the lower price: with the deal, as far as Stripe allows.
+
+    It takes 30 minutes to 24 hours from now. We stay a little inside that, as its clock is not ours."""
+    now = to_dealership_time(utcnow())
+    return int(min(max(deal_ends, now + timedelta(minutes=31)), now + timedelta(hours=23)).timestamp())
 
 
 def _close_open_sessions(stripe, customer, kind):
