@@ -1436,37 +1436,101 @@ class MigrationTests(unittest.TestCase):
             migration.downgrade()
 
 
+def stripe_with_products(names):
+    """The real gateway with Stripe's own objects and errors, but no network. names: product id -> name."""
+    from unittest.mock import MagicMock
+    import stripe
+    gateway = software_billing.Stripe('sk_test_' + 'x' * 24)
+    gateway.client = MagicMock()
+    products = gateway.client.v1.products
+
+    def retrieve(product_id):
+        if product_id not in names:
+            raise stripe.InvalidRequestError(
+                f'No such product: {product_id}', 'id', code='resource_missing', http_status=404)
+        return stripe.StripeObject.construct_from(
+            {'id': product_id, 'object': 'product', 'name': names[product_id]}, None)
+
+    products.retrieve.side_effect = retrieve
+    return gateway, products
+
+
+def products_not_writable():
+    """What Stripe answers a restricted key that may read products but not change them."""
+    import stripe
+    return stripe.PermissionError(
+        'The provided key does not have the required permissions for this endpoint.', http_status=403)
+
+
 class StripeProductNameTests(unittest.TestCase):
     """The product's name in Stripe follows ours, so checkout and receipts say "one VIN"."""
 
-    def gateway(self, existing):
-        from unittest.mock import MagicMock
-        stripe = software_billing.Stripe.__new__(software_billing.Stripe)
-        stripe.not_found = LookupError
-        stripe.client = MagicMock()
-        products = stripe.client.v1.products
-        if existing is None:
-            products.retrieve.side_effect = LookupError
-        else:
-            products.retrieve.return_value = {'id': 'p', 'name': existing}
-        return stripe, products
-
     def test_a_missing_product_is_made(self):
-        stripe, products = self.gateway(None)
+        stripe, products = stripe_with_products({})
         stripe.ensure_product('p', 'LamboDiag license, one VIN')
         products.create.assert_called_once_with({'id': 'p', 'name': 'LamboDiag license, one VIN'})
         products.update.assert_not_called()
 
-    def test_an_old_name_is_brought_up_to_date(self):
-        stripe, products = self.gateway('LamboDiag license, one Gallardo VIN')
-        stripe.ensure_product('p', 'LamboDiag license, one VIN')
+    def test_an_old_name_is_brought_up_to_date_once(self):
+        stripe, products = stripe_with_products({'p': 'LamboDiag license, one Gallardo VIN'})
+        for _ in range(2):
+            stripe.ensure_product('p', 'LamboDiag license, one VIN')
         products.update.assert_called_once_with('p', {'name': 'LamboDiag license, one VIN'})
 
     def test_the_same_name_is_left_alone(self):
-        stripe, products = self.gateway('LamboDiag license, one VIN')
+        stripe, products = stripe_with_products({'p': 'LamboDiag license, one VIN'})
         stripe.ensure_product('p', 'LamboDiag license, one VIN')
         products.update.assert_not_called()
         products.create.assert_not_called()
+
+
+class ProductNameRefusedTests(SoftwareTestCase):
+    """Stripe may refuse to rename a product. The payment page opens all the same."""
+
+    def setUp(self):
+        super().setUp()
+        gateway, self.products = stripe_with_products({
+            'lambodiag_license_once': 'LamboDiag license, one Gallardo VIN',
+            'lambodiag_extra_vin': 'LamboDiag, one more Gallardo VIN'})
+        self.products.update.side_effect = products_not_writable()
+        self.stripe.ensure_product = gateway.ensure_product
+
+    def opens(self, kind, **data):
+        answer, order = self.checkout(kind, **data)
+        self.assertEqual((answer.status_code, answer.location), (303, 'https://checkout.stripe.com/pay'))
+        self.assertEqual((order.kind, order.status), (kind, SoftwareOrder.PENDING))
+        return order
+
+    def renames(self, logs):
+        failed = [line for line in logs.output if 'checkout failed' in line]
+        self.assertEqual(failed, [])
+        return [line for line in logs.output if 'keeps its old name' in line]
+
+    def test_a_license_opens_when_its_name_cannot_change(self):
+        self.sign_up()
+        with self.assertLogs(self.app.logger, 'WARNING') as logs:
+            order = self.opens('license')
+        self.products.update.assert_called_once_with(
+            'lambodiag_license_once', {'name': 'LamboDiag license, one VIN'})
+        self.assertEqual(len(self.renames(logs)), 1)
+        self.stripe.pay(order.stripe_session_id)
+        self.client.get(f'/software/checkout/done?session_id={order.stripe_session_id}')
+        self.assertTrue(SoftwareCustomer.query.one().license.is_valid)
+
+    def test_an_extra_vin_opens_when_its_name_cannot_change(self):
+        license_ = self.buy()
+        self.products.update.reset_mock()
+        with self.assertLogs(self.app.logger, 'WARNING') as logs:
+            order = self.opens('vin')
+            self.assertEqual(order.amount_cents, 9900)
+            self.opens('vin', quantity='2')  # asked once: the second checkout goes straight on
+        self.products.update.assert_called_once_with('lambodiag_extra_vin', {'name': 'LamboDiag, one more VIN'})
+        self.assertEqual(len(self.renames(logs)), 1)
+        order = SoftwareOrder.query.order_by(SoftwareOrder.id.desc()).first()
+        self.stripe.pay(order.stripe_session_id)
+        self.webhook('checkout.session.completed', {'id': order.stripe_session_id})
+        db.session.refresh(license_)
+        self.assertEqual(license_.vin_slots, 3)
 
 
 if __name__ == '__main__':

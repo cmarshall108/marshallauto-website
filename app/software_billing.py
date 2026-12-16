@@ -52,6 +52,7 @@ class Stripe:
         import stripe
         self.client = stripe.StripeClient(secret_key, max_network_retries=2)
         self.not_found = stripe.InvalidRequestError
+        self.named = set()  # products whose name was brought in line, or tried, since the start
 
     def create_customer(self, customer):
         return self.client.v1.customers.create(
@@ -61,14 +62,23 @@ class Stripe:
         ).to_dict()
 
     def ensure_product(self, product_id, name):
-        """The same product each time, so that Stripe's reports stay readable. Its name follows ours."""
+        """The same product each time, so that Stripe's reports stay readable."""
         try:
             product = self.client.v1.products.retrieve(product_id)
         except self.not_found:
             self.client.v1.products.create({'id': product_id, 'name': name})
             return
-        if product.get('name') != name:
-            self.client.v1.products.update(product_id, {'name': name})
+        if product_id not in self.named:
+            self.named.add(product_id)
+            self._rename(product_id, product, name)
+
+    def _rename(self, product_id, product, name):
+        """Its name follows ours, tried once. Nice to have: a checkout never fails over it."""
+        try:
+            if product.to_dict().get('name') != name:
+                self.client.v1.products.update(product_id, {'name': name})
+        except Exception as exc:
+            current_app.logger.warning('Stripe product %s keeps its old name: %s', product_id, exc)
 
     def create_session(self, params):
         return self.client.v1.checkout.sessions.create(params).to_dict()
