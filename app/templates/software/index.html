@@ -147,7 +147,7 @@
                 <p class="sw-amount">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} <small>once</small></p>
                 {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
                 <ul>
-                    <li>One Gallardo, registered by its VIN</li>
+                    <li>One car, registered by its VIN</li>
                     <li>Updates included</li>
                     <li>Windows, macOS and Linux, on up to {{ device_limit }} computers</li>
                     <li>Works without internet for up to {{ lease_days }} days at a time</li>
@@ -156,7 +156,7 @@
                 <a class="btn btn-accent btn-lg" href="{{ url_for('software.account' if software_customer() else 'software.signup') }}">Buy LamboDiag</a>
             </div>
             <div class="sw-plan">
-                <h3>Another Gallardo</h3>
+                <h3>Another car</h3>
                 <p class="sw-amount">${{ vin_price }} <small>once per VIN</small></p>
                 <ul>
                     <li>Adds one more VIN to your license</li>

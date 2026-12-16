@@ -34,7 +34,7 @@
         {% set until = (license.paid_until | to_dealership_time).strftime('%B %d, %Y') %}
         <p class="prose">{{ 'Your license runs until ' ~ until ~ '. Buying it keeps' if license.is_valid else 'It ended on ' ~ until ~ '. Buying it again brings back' }} the same key with {{ license.vins|length }} registered car{{ '' if license.vins|length == 1 else 's' }} and {{ license.vin_slots }} VIN{{ '' if license.vin_slots == 1 else 's' }} in all.</p>
         {% endif %}
-        <p class="sw-amount">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} <small>once, one Gallardo VIN included</small></p>
+        <p class="sw-amount">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} <small>once, one VIN included</small></p>
         {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
         <form method="POST" action="{{ url_for('software.checkout') }}" class="form-section border-0 pt-3 pb-0">
             {{ csrf }}<input type="hidden" name="kind" value="license">

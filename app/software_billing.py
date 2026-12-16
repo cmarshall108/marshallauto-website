@@ -20,8 +20,8 @@ from app.software_models import FOREVER, SoftwareCustomer, SoftwareLicense, Soft
 from app.utils import DEALERSHIP_TIMEZONE, to_dealership_time
 
 PRODUCTS = {
-    SoftwareOrder.LICENSE: ('lambodiag_license_once', 'LamboDiag license, one Gallardo VIN'),
-    SoftwareOrder.VIN: ('lambodiag_extra_vin', 'LamboDiag, one more Gallardo VIN'),
+    SoftwareOrder.LICENSE: ('lambodiag_license_once', 'LamboDiag license, one VIN'),
+    SoftwareOrder.VIN: ('lambodiag_extra_vin', 'LamboDiag, one more VIN'),
 }
 # A new license costs less for two days. After that this can be deleted; the usual price is back by itself.
 DEAL_PRICE_CENTS = 9900
@@ -61,11 +61,14 @@ class Stripe:
         ).to_dict()
 
     def ensure_product(self, product_id, name):
-        """The same product each time, so that Stripe's reports stay readable."""
+        """The same product each time, so that Stripe's reports stay readable. Its name follows ours."""
         try:
-            self.client.v1.products.retrieve(product_id)
+            product = self.client.v1.products.retrieve(product_id)
         except self.not_found:
             self.client.v1.products.create({'id': product_id, 'name': name})
+            return
+        if product.get('name') != name:
+            self.client.v1.products.update(product_id, {'name': name})
 
     def create_session(self, params):
         return self.client.v1.checkout.sessions.create(params).to_dict()

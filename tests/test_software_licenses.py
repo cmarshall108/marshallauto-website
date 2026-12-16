@@ -1436,5 +1436,38 @@ class MigrationTests(unittest.TestCase):
             migration.downgrade()
 
 
+class StripeProductNameTests(unittest.TestCase):
+    """The product's name in Stripe follows ours, so checkout and receipts say "one VIN"."""
+
+    def gateway(self, existing):
+        from unittest.mock import MagicMock
+        stripe = software_billing.Stripe.__new__(software_billing.Stripe)
+        stripe.not_found = LookupError
+        stripe.client = MagicMock()
+        products = stripe.client.v1.products
+        if existing is None:
+            products.retrieve.side_effect = LookupError
+        else:
+            products.retrieve.return_value = {'id': 'p', 'name': existing}
+        return stripe, products
+
+    def test_a_missing_product_is_made(self):
+        stripe, products = self.gateway(None)
+        stripe.ensure_product('p', 'LamboDiag license, one VIN')
+        products.create.assert_called_once_with({'id': 'p', 'name': 'LamboDiag license, one VIN'})
+        products.update.assert_not_called()
+
+    def test_an_old_name_is_brought_up_to_date(self):
+        stripe, products = self.gateway('LamboDiag license, one Gallardo VIN')
+        stripe.ensure_product('p', 'LamboDiag license, one VIN')
+        products.update.assert_called_once_with('p', {'name': 'LamboDiag license, one VIN'})
+
+    def test_the_same_name_is_left_alone(self):
+        stripe, products = self.gateway('LamboDiag license, one VIN')
+        stripe.ensure_product('p', 'LamboDiag license, one VIN')
+        products.update.assert_not_called()
+        products.create.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()
