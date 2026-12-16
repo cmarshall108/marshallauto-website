@@ -132,12 +132,6 @@ FEATURES = (
         'Everything above from the command line too.',
     )),
 )
-# Functions that change something and have been carried out on our own car so far.
-TRIED_ON_OUR_CAR = (
-    'the KOMBI\u2019s needles and warning lamps test', 'the ZKE\u2019s locks, windows and horn test',
-    'remote learning of two keys', 'the KOMBI market change, to Europe and back to USA',
-    'gear engagement of gears 1 and 2, neutral and centering', 'clutch bleeding',
-)
 
 # The other testers people look for when they need one for a Gallardo. (name, what it is, who it suits)
 OTHER_TOOLS = (
@@ -249,7 +243,7 @@ def index():
                    f"Fault codes, e-gear clutch wear, live data. ${prices['price']} "
                    f"{until.strftime('through %b %-d') if until else 'once'}.")
     return render_template(
-        'software/index.html', screenshots=SCREENSHOTS, features=FEATURES, tried=TRIED_ON_OUR_CAR,
+        'software/index.html', screenshots=SCREENSHOTS, features=FEATURES,
         other_tools=OTHER_TOOLS, questions=questions, **prices,
         meta_title='LamboDiag Gallardo Diagnostics: Leonardo, LaRA, TEXA Alternative',
         meta_description=description,

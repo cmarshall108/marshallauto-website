@@ -249,15 +249,12 @@ class AccountTests(SoftwareTestCase):
         self.assertIn('/software<', self.client.get('/sitemap.xml').get_data(as_text=True))
 
     def test_the_page_lists_everything_the_app_does(self):
-        from app.software_routes import FEATURES, TRIED_ON_OUR_CAR
+        from app.software_routes import FEATURES
         page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
         section = page.find(id='features').find_parent('div', class_='container')
         self.assertEqual([h.get_text() for h in section.select('.sw-features h3')],
                          [heading for heading, _ in FEATURES])
         self.assertEqual(len(section.select('.sw-features li')), sum(len(items) for _, items in FEATURES))
-        said = section.find(id='sw-features').find_next('p').get_text()
-        self.assertTrue(all(tried in said for tried in TRIED_ON_OUR_CAR))
-        self.assertIn('have not been carried out on a car yet', said)
 
     def test_the_page_can_be_found_by_the_names_of_other_testers(self):
         page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
