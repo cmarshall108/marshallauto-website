@@ -887,10 +887,9 @@ class ApiTests(SoftwareTestCase):
         lease = self.lease(self.api('/activate', license_, key=typed))
         self.assertEqual(lease['device'], DEVICE)
         self.assertEqual((lease['vins'], lease['vin_slots'], lease['permanent'], lease['v']), ([], 1, True, 1))
-        self.assertAlmostEqual(lease['lease_until'] - lease['issued'], 14 * 86400, delta=5)
+        self.assertEqual(lease['lease_until'], lease['paid_until'])  # no limit without internet
         # Versions up to 0.4.0 refuse a lease without these.
         self.assertEqual((type(lease['paid_until']), lease['renews']), (int, False))
-        self.assertGreater(lease['paid_until'], lease['lease_until'])
         self.assertEqual(self.lease(self.api('/activate', license_, key=typed[6:]))['device'], DEVICE)
 
     def test_refusals(self):

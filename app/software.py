@@ -1,7 +1,8 @@
 """Licenses of the diagnostic software: keys, leases, cars, computers and releases.
 
 The app keeps a signed lease, so that it can be used in a garage without internet. The lease names
-the computer and the cars, and runs out after SOFTWARE_LEASE_DAYS unless the app reaches us again.
+the computer and the cars, and lasts as long as the license: the app does not need to reach us
+again to keep working, and takes a new lease whenever it is online.
 """
 import base64
 import binascii
@@ -14,7 +15,6 @@ import re
 import secrets
 import smtplib
 import tempfile
-from datetime import timedelta
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -230,7 +230,7 @@ def _lease_key():
 
 def make_lease(license_, device):
     now = utcnow()
-    until = min(now + timedelta(days=current_app.config['SOFTWARE_LEASE_DAYS']), license_.paid_until)
+    until = license_.paid_until  # no time without internet is enforced any more
     payload = b64u(json.dumps({
         'v': 1,
         'license': license_.public_id,

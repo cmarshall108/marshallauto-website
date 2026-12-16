@@ -229,7 +229,7 @@ def _prices():
     return {'price': price // 100, 'vin_price': config['SOFTWARE_VIN_PRICE_CENTS'] // 100,
             'usual_price': config['SOFTWARE_PRICE_CENTS'] // 100,
             'deal_until': (deal_ends - timedelta(seconds=1)).date() if deal_ends else None,  # its last day
-            'device_limit': config['SOFTWARE_DEVICE_LIMIT'], 'lease_days': config['SOFTWARE_LEASE_DAYS']}
+            'device_limit': config['SOFTWARE_DEVICE_LIMIT']}
 
 
 # ------------------------------ PUBLIC PAGES ------------------------------
@@ -545,8 +545,8 @@ def release_device(device_id):
         abort(404)
     device.released_at = device.released_at or utcnow()
     db.session.commit()
-    flash(f'{device.name or "The computer"} is released. The app there stops within '
-          f'{current_app.config["SOFTWARE_LEASE_DAYS"]} days, or as soon as it is online.', 'success')
+    flash(f'{device.name or "The computer"} is released. The app there stops as soon as it is next '
+          'online.', 'success')
     return _back()
 
 

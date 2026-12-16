@@ -262,7 +262,6 @@ class Config:
     SOFTWARE_PRICE_CENTS = int(os.environ.get('SOFTWARE_PRICE_CENTS', '29900'))
     SOFTWARE_VIN_PRICE_CENTS = int(os.environ.get('SOFTWARE_VIN_PRICE_CENTS', '9900'))
     SOFTWARE_DEVICE_LIMIT = int(os.environ.get('SOFTWARE_DEVICE_LIMIT', '3'))
-    SOFTWARE_LEASE_DAYS = int(os.environ.get('SOFTWARE_LEASE_DAYS', '14'))  # use without internet
     # Outside instance/, which is copied at every deploy and goes into the backups.
     SOFTWARE_RELEASES_DIR = os.environ.get('SOFTWARE_RELEASES_DIR') or os.path.join(basedir, 'software_releases')
     SOFTWARE_RELEASES_KEPT = 3  # versions whose files are kept, for each platform
