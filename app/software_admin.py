@@ -161,3 +161,35 @@ def software_release_toggle(release_id):
     state = 'withdrawn: it is no longer offered' if release.withdrawn else 'offered again'
     flash(f'Version {release.version} for {PLATFORMS.get(release.platform, release.platform)} is {state}.', 'success')
     return redirect(url_for('admin.software_licenses'))
+
+
+@admin_bp.get('/software/deal-email')
+@admin_role_required
+def software_deal_email():
+    """The one email on the last day of the $99 price, to accounts that have no license yet."""
+    from app import software_mailing as mailing
+
+    waiting = mailing.recipients()
+    return render_template(
+        'admin/software_deal_email.html', waiting=waiting, sent=len(mailing.sent_ids()),
+        why_not=mailing.can_send(), subject=mailing.SUBJECT, body=mailing.body('(their name)'),
+        batch=mailing.BATCH)
+
+
+@admin_bp.post('/software/deal-email')
+@admin_role_required
+def software_deal_email_send():
+    from app import software_mailing as mailing
+
+    try:
+        sent, failed, left = mailing.send_batch()
+    except mailing.MailingError as exc:
+        flash(str(exc), 'danger')
+        return redirect(url_for('admin.software_deal_email'))
+    current_app.logger.warning('Software deal email: %s sent by %s, %s failed, %s left',
+                               sent, current_user.username, len(failed), left)
+    flash(f"Sent to {sent} account{'' if sent == 1 else 's'}."
+          + (f" Not accepted for {', '.join(failed)}." if failed else '')
+          + (f' {left} still to go: press Send again.' if left else ' Everyone has it now.'),
+          'warning' if failed else 'success')
+    return redirect(url_for('admin.software_deal_email'))

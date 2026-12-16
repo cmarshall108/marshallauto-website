@@ -1529,5 +1529,107 @@ class ProductNameRefusedTests(SoftwareTestCase):
         self.assertEqual(license_.vin_slots, 3)
 
 
+
+class DealEmailTests(SoftwareTestCase):
+    """The one email on December 16, 2026, the last day of the $99 price, to accounts that have no license."""
+    deal = True
+    LAST_DAY = (2026, 12, 16, 12)
+
+    def setUp(self):
+        super().setUp()
+        boss = User(username='boss', role=User.ROLE_ADMIN, profile_complete=True)
+        boss.set_password('admin-password-long')
+        db.session.add(boss)
+        db.session.commit()
+        self.staff = self.app.test_client()
+        self.staff.post('/admin/login', data={'username': 'boss', 'password': 'admin-password-long'})
+        from app import software_mailing
+        self.mailing = software_mailing
+        self.sent = []
+        self.refuse = set()
+        for each in (patch('app.software_mailing.deliver_email', side_effect=self._deliver),
+                     patch('app.software_mailing.mail_ready', return_value=True),
+                     patch('app.software_mailing.PAUSE', 0)):
+            each.start()
+            self.addCleanup(each.stop)
+
+    def _deliver(self, message):
+        if message['To'] in self.refuse:
+            raise OSError('refused')
+        self.sent.append(message)
+
+    def at(self, eastern):
+        """The site and this email both see this moment in North Carolina."""
+        moment = DealTests.at(eastern)
+        moment.patches.append(patch('app.software_mailing.utcnow', return_value=moment.patches[0].kwargs['return_value']))
+        return moment
+
+    def account(self, email, verified=True, licensed=False):
+        customer = SoftwareCustomer(email=email, name=email.split('@')[0].title())
+        customer.set_password('long password 1')
+        customer.email_verified_at = utcnow() if verified else None
+        db.session.add(customer)
+        if licensed:
+            software.create_license(customer)
+        db.session.commit()
+        return customer
+
+    def press(self):
+        return self.staff.post('/admin/software/deal-email', follow_redirects=True).get_data(as_text=True)
+
+    def test_it_goes_once_to_each_account_without_a_license(self):
+        from app.models import OutreachContact
+        self.account('first@example.com')
+        self.account('unconfirmed@example.com', verified=False)
+        self.account('buyer@example.com', licensed=True)
+        self.account('Quiet@Example.com')
+        self.account('second@example.com')
+        db.session.add(OutreachContact(name='Quiet', email='quiet@example.com', email_opted_out_at=utcnow(),
+                                       unsubscribe_token='t' * 32))
+        db.session.commit()
+        with self.at(self.LAST_DAY):
+            page = self.staff.get('/admin/software/deal-email').get_data(as_text=True)
+            self.assertIn('2 accounts still to get it', page)
+            self.assertNotIn('buyer@example.com', page)
+            self.assertIn('Sent to 2 accounts. Everyone has it now.', self.press())
+            self.assertEqual([each['To'] for each in self.sent], ['first@example.com', 'second@example.com'])
+            self.press()
+            self.assertEqual(len(self.sent), 2)
+        message = self.sent[0]
+        text = message.get_content()
+        self.assertEqual(message['Subject'], 'Last day for LamboDiag at $99')
+        self.assertEqual(message['Reply-To'], self.app.config['BUSINESS_EMAIL'])
+        for words in ('Hello First,', 'Today, December 16, is the last day LamboDiag costs $99 instead of $299.',
+                      'midnight Eastern tonight', 'https://cars.example/software\n', 'reply "unsubscribe"',
+                      '360 Wilson Rd, Sanford, NC 27332', 'Marshall Auto, LLC'):
+            self.assertIn(words, text)
+
+    def test_it_goes_only_on_the_last_day(self):
+        self.account('first@example.com')
+        for eastern in ((2026, 12, 15, 12), (2026, 12, 17), (2026, 12, 20, 9)):
+            with self.subTest(eastern), self.at(eastern):
+                self.assertIn('it can only go out on December 16, 2026', self.press())
+                self.assertIn(' disabled>Send', self.staff.get('/admin/software/deal-email').get_data(as_text=True))
+        self.assertEqual(self.sent, [])
+
+    def test_a_refused_address_is_tried_again_and_batches_follow_each_other(self):
+        for name in ('a', 'b', 'c'):
+            self.account(f'{name}@example.com')
+        self.refuse = {'a@example.com'}
+        with patch('app.software_mailing.BATCH', 2), self.at(self.LAST_DAY):
+            self.assertIn('Sent to 1 account. Not accepted for a@example.com. 2 still to go', self.press())
+            self.refuse = set()
+            self.press()
+        self.assertEqual(sorted(each['To'] for each in self.sent), ['a@example.com', 'b@example.com', 'c@example.com'])
+        self.assertEqual(self.mailing.sent_ids(), {each.id for each in SoftwareCustomer.query})
+
+    def test_only_staff_can_send_it(self):
+        self.account('first@example.com')
+        with self.at(self.LAST_DAY):
+            answer = self.app.test_client().post('/admin/software/deal-email')
+        self.assertIn('/admin/login', answer.location)
+        self.assertEqual(self.sent, [])
+
+
 if __name__ == '__main__':
     unittest.main()

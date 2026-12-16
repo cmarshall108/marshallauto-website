@@ -4,6 +4,7 @@
 <div class="mb-4">
     <h2 class="fw-bold mb-1">Software Licenses</h2>
     <p class="text-muted mb-0">{{ valid }} valid{{ ', ' ~ valid_free ~ ' of them free keys' if valid_free }}, {{ income | format_currency }} paid in the last 12 months before fees and refunds.</p>
+    <p class="mb-0"><a href="{{ url_for('admin.software_deal_email') }}">Email the last day of the $99 price</a></p>
 </div>
 {% if missing %}
 <div class="alert alert-warning">
