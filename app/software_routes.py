@@ -31,13 +31,22 @@ SCREENSHOTS = (
      'Choose coupe or Spyder and follow the menu. The layout follows the factory tester.'),
     ('connect', 'Connects in three steps',
      'Pick the adapter, pick its type, and see which pins of the diagnostic socket are used.'),
+    ('analysis-mode', 'Every control unit in the car',
+     'Pick any of the units in the list and see its part number, software, coding and what the coding means.'),
     ('fault-codes', 'Fault codes from every unit that answers',
-     'Engine, ABS/ESP, lights, instruments, comfort, steering column, roof and spoiler, each with its stored codes and '
-     'what they mean.'),
+     'Each unit\u2019s stored codes and what they mean, with the unit\u2019s own readings at the moment it stored '
+     'the fault where it keeps them.'),
     ('e-gear', 'E-gear clutch wear in millimeters',
-     'Clutch wear, how much of the clutch is left, engagement point, hydraulic pressure and battery voltage on one page.'),
-    ('e-gear-counters', 'The gearbox’s own history',
+     'Clutch wear and how much clutch is left, the clutch slip start point against Lamborghini\u2019s table, '
+     'hydraulic pressure and battery voltage on one page.'),
+    ('e-gear-counters', 'The gearbox\u2019s own history',
      'Pump starts and running time, learned gear positions, and how often each gear was engaged.'),
+    ('e-gear-service', 'E-Gear Service',
+     'Bleeding, gear engagement and self-learning, each with what it does, what can go wrong and what it needs '
+     'first.'),
+    ('car-settings', 'Car Settings, picked by name',
+     'Pick a setting by its name. The app shows what the car held before, tries the new value, saves it and '
+     'reads it back.'),
     ('engine-live', 'Engine live values',
      'Speed, load, temperatures, timing and fuel trims, with a trace of the last minute. Record and save them.'),
     ('engine-graphs', 'The same values as graphs',
@@ -46,13 +55,88 @@ SCREENSHOTS = (
     ('oxygen-sensors', 'Air, throttle and oxygen sensors',
      'Filter by group. The fewer values are watched, the faster they refresh.'),
     ('unit-values', 'Measured values inside each unit',
-     'Wheel speeds, switches and pressures from the ABS and body units, next to the bytes they came from.'),
+     'Odometer, temperatures, fuel level, wheel speeds, switches and pressures from the body units, next to the bytes '
+     'they came from.'),
     ('identification', 'Part numbers and codings',
-     'Every unit’s part number, software and coding, saved as a spreadsheet.'),
-    ('service-functions', 'Service functions',
-     'Output tests, gear engagement, gearbox bleeding, service reset and remote learning. Each says what it does and what can go wrong first.'),
+     'Every unit\u2019s part number, software and coding, saved as a spreadsheet.'),
+    ('service-functions', 'One unit, everything it can do',
+     'Each unit\u2019s functions under the factory tester\u2019s numbers. Here the KOMBI\u2019s needles and warning '
+     'lamps test, with every output it worked.'),
     ('code-lookup', 'Fault code lookup',
-     'More than 620 documented meanings, searchable by code or by word, without the car.'),
+     'More than 750 documented meanings, searchable by code or by word, without the car.'),
+)
+
+# Everything the app does, in the order of its menus. (heading, items)
+FEATURES = (
+    ('Reading every unit', (
+        'Identification of every unit that answers: part number, software, coding and workshop number, '
+        'what the coding means, and the E-Gear\u2019s software version. Saved as a spreadsheet.',
+        'Fault codes from every unit, with their status and what they mean: more than 750 documented '
+        'meanings for 636 codes, 450 of them from Lamborghini\u2019s own lists for the Gallardo.',
+        'What a unit kept with a fault: the E-Gear\u2019s speeds, pressure, clutch, sensors and valves at '
+        'that moment and how long ago it was, and the measured values the ABS/ESP and other units keep.',
+        'Erase fault code memory unit by unit, and read it back.',
+        'Measured values inside each unit, group by group, with normal values where they are known.',
+        'The stored settings of the KOMBI, ZKE, ILM and SMLS, read without changing anything.',
+        'Address search: wake every address on a pin and list what answers.',
+        'One printable report of everything read, for you or your garage.',
+    )),
+    ('Engine', (
+        'Stored and pending fault codes for both cylinder banks, the check engine lamp and the '
+        'readiness tests.',
+        'Freeze frame: what the engine was doing when a fault was stored.',
+        'Live values: speed, load, temperatures, timing, fuel trims, oxygen sensors, air and throttle. '
+        'Pick a group; the fewer values, the faster they refresh.',
+        'The same values as graphs, bank against bank, recorded and saved.',
+    )),
+    ('E-Gear', (
+        'Clutch wear in millimeters and how much clutch is left, against the 5.6 mm and 7.6 mm limits.',
+        'Clutch slip start point (PIS) in millimeters on Lamborghini\u2019s table for the gearbox\u2019s '
+        'software, and whether it is inside the range for those model years.',
+        'Hydraulic pressure, battery, gear, paddle, switches, sensors, valves and pump, live.',
+        'Learned gear positions, distance and engagements per gear, pump starts and running time, and '
+        'the gearbox\u2019s event counters.',
+        'E-Gear Service: clutch bleeding, gear actuator bleeding, self-learning (it checks the battery '
+        'first), and engaging gears 1 to 6, reverse and neutral.',
+        'Requests by local identifier, for those who know the gearbox: reads go out at once, every write '
+        'is confirmed first.',
+    )),
+    ('Car Settings, picked by name', (
+        'KOMBI: market, speedometer scaling, display language, units fitted, display options, fuel '
+        'consumption and fuel gauge corrections, tank size, seat belt warning, transport mode and '
+        'service interval reset.',
+        'ZKE: locking and alarm options, windows with the key, and remote learning for up to four keys.',
+        'ILM: daytime running lights by market, coming home lights and vehicle data learning. SMLS: '
+        'vehicle data learning.',
+        'Each setting shows what the car held before it changes it.',
+    )),
+    ('Every unit, under the factory tester\u2019s numbers', (
+        'Analysis Mode lists every unit with its functions numbered as on the factory tester: 01 '
+        'identification, 02 faults, 03 output tests, 04 basic settings, 05 erase, 07 parameter coding, '
+        '08 measured values, 10 adaptation, 20 read memory and 29 requests by local identifier.',
+        'Output tests for the KOMBI\u2019s needles and lamps, the ZKE\u2019s locks, windows and horn, the '
+        'ILM\u2019s bulbs, the ABS/ESP\u2019s pump and valves, the climate flaps, radio and navigation '
+        'speakers, the spoiler, SMLS, interior alarm, TV tuner, tire pressure and telephone; stepped '
+        'one output at a time, or in free order where the unit offers it.',
+        'Basic settings of a group you type, and the ABS/ESP steering angle sensor zero, which starts '
+        'only when you press Initiate.',
+        'Parameter coding typed in full, short or long, on every unit that takes a coding, checked in '
+        'the unit\u2019s answer afterwards.',
+        'Adaptation of a channel and value you type, on every unit that has adaptation; the unit tries '
+        'the value before it is stored.',
+    )),
+    ('Tools', (
+        'Fault code lookup by code or by word, without the car.',
+        'An adapter test that shows what your cable can really do.',
+        'Updates offered in the app when a new version is out.',
+        'Everything above from the command line too.',
+    )),
+)
+# Functions that change something and have been carried out on our own car so far.
+TRIED_ON_OUR_CAR = (
+    'the KOMBI\u2019s needles and warning lamps test', 'the ZKE\u2019s locks, windows and horn test',
+    'remote learning of two keys', 'the KOMBI market change, to Europe and back to USA',
+    'gear engagement of gears 1 and 2, neutral and centering', 'clutch bleeding',
 )
 
 # The other testers people look for when they need one for a Gallardo. (name, what it is, who it suits)
@@ -165,7 +249,8 @@ def index():
                    f"Fault codes, e-gear clutch wear, live data. ${prices['price']} "
                    f"{until.strftime('through %b %-d') if until else 'once'}.")
     return render_template(
-        'software/index.html', screenshots=SCREENSHOTS, other_tools=OTHER_TOOLS, questions=questions, **prices,
+        'software/index.html', screenshots=SCREENSHOTS, features=FEATURES, tried=TRIED_ON_OUR_CAR,
+        other_tools=OTHER_TOOLS, questions=questions, **prices,
         meta_title='LamboDiag Gallardo Diagnostics: Leonardo, LaRA, TEXA Alternative',
         meta_description=description,
         structured_page=structured_data_software(

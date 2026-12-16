@@ -67,3 +67,7 @@
     .public-site .sw-shots { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
 }
 .public-site .bg-light-brand .notice { background: var(--surface); }
+
+.public-site .sw-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 2rem 3rem; }
+.public-site .sw-features h3 { font-size: 1.125rem; margin: 0 0 0.6rem; }
+.public-site .sw-features .fact-list > * { padding: 0.65rem 0; }
