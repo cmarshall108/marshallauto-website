@@ -149,7 +149,6 @@
                     <li>One car, registered by its VIN</li>
                     <li>Updates included</li>
                     <li>Windows, macOS and Linux, on up to {{ device_limit }} computers</li>
-                    <li>Works without internet for up to {{ lease_days }} days at a time</li>
                 </ul>
                 <p class="fine-print">You pay once. There is no subscription, and the license does not run out.</p>
                 <a class="btn btn-accent btn-lg" href="{{ url_for('software.account' if software_customer() else 'software.signup') }}">Buy LamboDiag</a>
