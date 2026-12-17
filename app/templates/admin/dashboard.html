@@ -210,15 +210,16 @@
             <dl class="dash-money">
                 <div><dt>{{ financials.current.label if financials.current else 'This month' }} profit</dt><dd class="{{ 'text-danger' if financials.current and financials.current.gross_profit < 0 else '' }}">{{ financials.current.gross_profit | format_currency if financials.current else '$0.00' }}</dd></div>
                 <div><dt>12-month profit</dt><dd class="{{ 'text-danger' if financials.kpis.gross_profit < 0 else '' }}">{{ financials.kpis.gross_profit | format_currency }}</dd></div>
-                <div><dt>12-month revenue kept</dt><dd>{{ financials.kpis.revenue | format_currency }}</dd></div>
+                <div><dt>12-month website income</dt><dd>{{ financials.kpis.website_income | format_currency }}</dd></div>
+                <div><dt>Software sales</dt><dd>{{ financials.kpis.software_sales | format_currency }}</dd></div>
                 <div><dt>12-month cash expenses</dt><dd>{{ financials.kpis.expense_spend | format_currency }}</dd></div>
             </dl>
             <div class="analytics-chart-wrap">
-                <canvas id="chartDashboardProfit" height="120" role="img" aria-label="Monthly revenue kept, cash expenses and gross profit. The same figures are in a table on the Financials page."></canvas>
+                <canvas id="chartDashboardProfit" height="120" role="img" aria-label="Monthly vehicle revenue, software sales, cash expenses, and vehicle gross profit. The same figures are in a table on the Financials page."></canvas>
             </div>
-            <p class="small text-muted mt-2 mb-0">{{ financials.period_label }}. Profit is booked when a car sells, after title, plate, and 3% highway-use tax. Expenses use rebuild receipt dates.</p>
+            <p class="small text-muted mt-2 mb-0">{{ financials.period_label }}. Website income includes vehicle revenue and paid software sales. Vehicle profit is booked when a car sells, after title, plate, and 3% highway-use tax. Expenses use rebuild receipt dates.</p>
             {% else %}
-            <p class="text-muted mb-0">No sales or rebuild costs in the last 12 months. The chart starts once a car is marked sold with its price.</p>
+            <p class="text-muted mb-0">No vehicle sales, software sales, or rebuild costs in the last 12 months. The chart starts when financial activity is recorded.</p>
             {% endif %}
         </div>
     </section>
@@ -296,6 +297,7 @@
             labels: charts.labels || [],
             datasets: [
                 { type: 'bar', label: 'Revenue kept', data: charts.revenue || [], backgroundColor: '#2f5f9e', maxBarThickness: 22, order: 2 },
+                { type: 'bar', label: 'Software sales', data: charts.software_sales || [], backgroundColor: '#20a078', maxBarThickness: 22, order: 2 },
                 { type: 'bar', label: 'Cash expenses', data: charts.expense_spend || [], backgroundColor: '#d95f02', maxBarThickness: 22, order: 3 },
                 {
                     type: 'line', label: 'Gross profit', data: charts.profit || [],

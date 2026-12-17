@@ -77,6 +77,7 @@
     <div class="fw-semibold mb-1">How these numbers are counted</div>
     <ul class="small text-muted mb-0 ps-3">
         <li>Closed-deal profit is booked in the month the vehicle sold, using Eastern Time.</li>
+        <li>Software sales count when paid, in Eastern Time; refunded, disputed, unpaid, and zero-quantity orders are excluded. Website income combines vehicle revenue and software sales. Vehicle gross profit and margin remain vehicle-only because software costs are not tracked here.</li>
         <li>Sale amounts are out-the-door. Kept revenue is the bill-of-sale price: title and plate fees are removed, then the 3% highway-use tax on that sale price is removed, because both are remitted. A saved receipt supplies the split; otherwise the same split is estimated from the amount received.</li>
         <li>Acquisition and prep costs, plus the standard $100 detail and $100 lot fees, reduce a sold car's profit in its sale month. The fixed fees apply to every vehicle, including sold vehicles, and are not included in dated cash-expense bars. The per-vehicle rebuild tracker still shows profit before the tax split.</li>
         <li>Cash expense bars use the purchase date on each cost item and include cars still in inventory. Undated costs are listed separately.</li>
@@ -90,7 +91,7 @@
     <h4 class="fw-bold">No financial activity yet</h4>
     <p class="text-muted mb-0 mx-auto" style="max-width: 38rem;">
         Mark a vehicle sold and enter the amount received, or add acquisition and rebuild costs.
-        Monthly profit, expenses, and margins will appear here.
+        Vehicle sales, software sales, or rebuild costs will appear here when recorded.
     </p>
 </div>
 {% endif %}
@@ -110,6 +111,14 @@
             <div class="stat-value">{{ money(kpis.revenue) }}</div>
             <div class="small mt-1">{{ delta(kpis.revenue_delta) }}</div>
             <p class="small text-muted mb-0 mt-2">After title, plate, and 3% tax · customer paid {{ money(kpis.otd) }}</p>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-3">
+        <div class="stat-card h-100">
+            <p class="text-muted small mb-1">Website Income</p>
+            <div class="stat-value">{{ money(kpis.website_income) }}</div>
+            <div class="small mt-1">{{ delta(kpis.website_income_delta) }}</div>
+            <p class="small text-muted mb-0 mt-2">Vehicle revenue plus {{ money(kpis.software_sales) }} software sales ({{ kpis.software_orders }} orders)</p>
         </div>
     </div>
     <div class="col-6 col-md-4 col-xl-3">
@@ -189,7 +198,7 @@
     <div class="col-lg-8">
         <div class="table-card p-3 p-md-4 h-100">
             <h5 class="fw-bold mb-1">Monthly profit</h5>
-            <p class="small text-muted mb-3">Kept revenue, cost of cars sold that month, and gross profit</p>
+            <p class="small text-muted mb-3">Vehicle revenue, software sales, vehicle costs, and vehicle gross profit</p>
             <div class="analytics-chart-wrap">
                 <canvas id="chartProfit" height="140" aria-label="Monthly profit chart"></canvas>
             </div>
@@ -292,6 +301,8 @@
                     <th class="text-end">Customer paid</th>
                     <th class="text-end">Tax</th>
                     <th class="text-end">Revenue</th>
+                    <th class="text-end">Software sales</th>
+                    <th class="text-end">Website income</th>
                     <th class="text-end">Acquisition</th>
                     <th class="text-end">Prep</th>
                     <th class="text-end">Gross profit</th>
@@ -312,6 +323,8 @@
                     <td class="text-end">{{ money(row.otd) }}</td>
                     <td class="text-end">{{ money(row.tax) }}</td>
                     <td class="text-end">{{ money(row.revenue) }}</td>
+                    <td class="text-end">{{ money(row.software_sales) }}</td>
+                    <td class="text-end fw-semibold">{{ money(row.website_income) }}</td>
                     <td class="text-end">{{ money(row.acquisition) }}</td>
                     <td class="text-end">{{ money(row.prep) }}</td>
                     <td class="text-end fw-semibold {{ 'text-danger' if row.gross_profit < 0 else 'text-success' if row.gross_profit > 0 else '' }}">{{ money(row.gross_profit) }}</td>
@@ -332,6 +345,8 @@
                     <td class="text-end">{{ money(kpis.otd) }}</td>
                     <td class="text-end">{{ money(kpis.tax) }}</td>
                     <td class="text-end">{{ money(kpis.revenue) }}</td>
+                    <td class="text-end">{{ money(kpis.software_sales) }}</td>
+                    <td class="text-end fw-semibold">{{ money(kpis.website_income) }}</td>
                     <td class="text-end">{{ money(kpis.acquisition) }}</td>
                     <td class="text-end">{{ money(kpis.prep) }}</td>
                     <td class="text-end">{{ money(kpis.gross_profit) }}</td>
@@ -716,6 +731,14 @@
                         label: 'Revenue kept',
                         data: charts.revenue || [],
                         backgroundColor: 'rgba(47,95,158,0.75)',
+                        borderRadius: 3,
+                        order: 2,
+                    },
+                    {
+                        type: 'bar',
+                        label: 'Software sales',
+                        data: charts.software_sales || [],
+                        backgroundColor: 'rgba(32,160,120,0.75)',
                         borderRadius: 3,
                         order: 2,
                     },

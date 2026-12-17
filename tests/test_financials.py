@@ -8,6 +8,7 @@ from app import create_app, db, login_manager
 from app.financials import build_financial_dashboard
 from app.models import RebuildCostEntry, User, Vehicle, VehicleSaleReceipt
 from app.pricing import split_otd_sale_price
+from app.software_models import SoftwareCustomer, SoftwareOrder
 from app.utils import format_currency
 from config import TestingConfig
 
@@ -237,6 +238,52 @@ class FinancialReportTests(unittest.TestCase):
         self.assertEqual(report['kpis']['gross_profit'], Decimal('0.00'))
         self.assertIsNone(report['kpis']['margin'])
 
+    def test_paid_software_orders_are_in_website_income_but_not_vehicle_profit(self):
+        customer = SoftwareCustomer(
+            email='software-finance@example.com',
+            name='Finance test',
+            password_hash='unused',
+        )
+        db.session.add(customer)
+        db.session.flush()
+        db.session.add_all([
+            SoftwareOrder(
+                customer_id=customer.id, kind=SoftwareOrder.LICENSE, quantity=1,
+                amount_cents=12550, status=SoftwareOrder.PAID,
+                paid_at=_utc(2026, 10, 12),
+            ),
+            SoftwareOrder(
+                customer_id=customer.id, kind=SoftwareOrder.VIN, quantity=2,
+                amount_cents=5000, status=SoftwareOrder.REFUNDED,
+                paid_at=_utc(2026, 10, 18),
+            ),
+            SoftwareOrder(
+                customer_id=customer.id, kind=SoftwareOrder.LICENSE, quantity=1,
+                amount_cents=29900, status=SoftwareOrder.PENDING,
+                paid_at=None,
+            ),
+            SoftwareOrder(
+                customer_id=customer.id, kind=SoftwareOrder.LICENSE, quantity=0,
+                amount_cents=29900, status=SoftwareOrder.PAID,
+                paid_at=_utc(2026, 10, 20),
+            ),
+        ])
+        db.session.commit()
+
+        report = self.report('6m')
+        october = next(row for row in report['months'] if row['label'] == 'Oct 2026')
+
+        self.assertEqual(october['software_sales'], Decimal('125.50'))
+        self.assertEqual(october['software_orders'], 1)
+        self.assertEqual(october['website_income'], Decimal('125.50'))
+        self.assertEqual(report['kpis']['software_sales'], Decimal('125.50'))
+        self.assertEqual(report['kpis']['software_orders'], 1)
+        self.assertEqual(report['kpis']['website_income'], Decimal('125.50'))
+        self.assertEqual(report['kpis']['revenue'], Decimal('0.00'))
+        self.assertEqual(report['kpis']['gross_profit'], Decimal('0.00'))
+        self.assertTrue(report['has_data'])
+        self.assertEqual(report['charts']['software_sales'][-2], 125.5)
+
 
 class FinancialPageTests(unittest.TestCase):
     def setUp(self):
@@ -302,6 +349,17 @@ class FinancialPageTests(unittest.TestCase):
             vehicle_id=vehicle.id, category='service', description='Inspection',
             purchase_date=sold_at.date(), quantity=1, unit_cost=Decimal('100.00'),
         ))
+        customer = SoftwareCustomer(
+            email='software-dashboard@example.com',
+            name='Finance test',
+            password_hash='unused',
+        )
+        db.session.add(customer)
+        db.session.flush()
+        db.session.add(SoftwareOrder(
+            customer_id=customer.id, kind=SoftwareOrder.LICENSE, quantity=1,
+            amount_cents=12550, status=SoftwareOrder.PAID, paid_at=sold_at,
+        ))
         db.session.commit()
         expected = split_otd_sale_price(Decimal('10000.00'))['agreed_vehicle_price'] - Decimal('6300.00')
 
@@ -319,6 +377,9 @@ class FinancialPageTests(unittest.TestCase):
         self.assertIn('Monthly profit', salesman_body)
         self.assertIn('id="chartProfit"', salesman_body)
         self.assertIn(format_currency(expected), salesman_body)
+        self.assertIn('Website Income', salesman_body)
+        self.assertIn('Software sales', salesman_body)
+        self.assertIn(format_currency(Decimal('125.50')), salesman_body)
         self.assertIn('href="/admin/financials"', salesman_body)
         salesman_dashboard = self.client.get('/admin/dashboard')
         self.assertEqual(salesman_dashboard.status_code, 200)
@@ -353,3 +414,4 @@ class FinancialPageTests(unittest.TestCase):
         dash_body = dashboard.get_data(as_text=True)
         self.assertIn('chartDashboardProfit', dash_body)
         self.assertIn('Full financials', dash_body)
+        self.assertIn(format_currency(Decimal('125.50')), dash_body)

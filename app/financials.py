@@ -22,6 +22,7 @@ from sqlalchemy.orm import noload, selectinload
 
 from app.models import RebuildCostEntry, Vehicle, VehicleSaleReceipt
 from app.pricing import split_otd_sale_price
+from app.software_models import SoftwareOrder
 from app.utils import DEALERSHIP_TIMEZONE, dealership_today
 from app.vehicle_costs import STANDARD_VEHICLE_FEES
 
@@ -231,6 +232,8 @@ def _blank_month(month):
         'otd': ZERO,
         'tax': ZERO,
         'revenue': ZERO,
+        'software_sales': ZERO,
+        'software_orders': 0,
         'acquisition': ZERO,
         'prep': ZERO,
         'gross_profit': ZERO,
@@ -247,6 +250,7 @@ def _blank_month(month):
 
 def _finalize_month(row):
     row['cogs'] = row['acquisition'] + row['prep']
+    row['website_income'] = row['revenue'] + row['software_sales']
     row['margin'] = _pct(row['gross_profit'], row['revenue'])
     row['avg_profit'] = (
         (row['gross_profit'] / row['priced_units']).quantize(CENT, rounding=ROUND_HALF_UP)
@@ -268,11 +272,12 @@ def _sum_months(rows):
     total = _blank_month(date(2000, 1, 1))
     for row in rows:
         for key in (
-            'units', 'priced_units', 'vehicles_added',
+            'units', 'priced_units', 'software_orders', 'vehicles_added',
         ):
             total[key] += row[key]
         for key in (
-            'otd', 'tax', 'revenue', 'acquisition', 'prep', 'gross_profit',
+            'otd', 'tax', 'revenue', 'software_sales',
+            'acquisition', 'prep', 'gross_profit',
             'profit_before_tax', 'dealer_fees', 'contribution', 'expense_spend',
             'acquisition_added',
         ):
@@ -374,6 +379,11 @@ def build_financial_dashboard(args=None, today=None):
     args = args or {}
     today = today or dealership_today()
     vehicles = _load_vehicles()
+    software_orders = SoftwareOrder.query.filter(
+        SoftwareOrder.status == SoftwareOrder.PAID,
+        SoftwareOrder.quantity > 0,
+        SoftwareOrder.paid_at.is_not(None),
+    ).all()
 
     deals = []
     expenses = []
@@ -396,6 +406,8 @@ def build_financial_dashboard(args=None, today=None):
         'estimated_profit_count': 0,
     }
     priced_sales = 0
+    for order in software_orders:
+        earliest_dates.append(_month_start(order.paid_at))
 
     for vehicle in vehicles:
         prep_by_category = defaultdict(lambda: ZERO)
@@ -609,6 +621,14 @@ def build_financial_dashboard(args=None, today=None):
         if deal['days'] is not None:
             bucket['days'].append(deal['days'])
 
+    for order in software_orders:
+        month = _month_start(order.paid_at)
+        bucket = _bucket(month)
+        if bucket is None:
+            continue
+        bucket['software_sales'] += money(Decimal(order.amount_cents) / 100)
+        bucket['software_orders'] += 1
+
     for item in expenses:
         bucket = _bucket(item['month'])
         if bucket is None:
@@ -798,6 +818,8 @@ def build_financial_dashboard(args=None, today=None):
     charts = {
         'labels': [row['label'] for row in finalized],
         'revenue': [_json_money(row['revenue']) for row in finalized],
+        'software_sales': [_json_money(row['software_sales']) for row in finalized],
+        'website_income': [_json_money(row['website_income']) for row in finalized],
         'otd': [_json_money(row['otd']) for row in finalized],
         'tax': [_json_money(row['tax']) for row in finalized],
         'acquisition': [_json_money(row['acquisition']) for row in finalized],
@@ -836,6 +858,9 @@ def build_financial_dashboard(args=None, today=None):
 
     kpis = {
         'revenue': totals['revenue'],
+        'software_sales': totals['software_sales'],
+        'software_orders': totals['software_orders'],
+        'website_income': totals['website_income'],
         'otd': totals['otd'],
         'tax': totals['tax'],
         'acquisition': totals['acquisition'],
@@ -859,13 +884,15 @@ def build_financial_dashboard(args=None, today=None):
         'median_days': _median(window_days),
         'profit_delta': _delta(totals['gross_profit'], prior['gross_profit']),
         'revenue_delta': _delta(totals['revenue'], prior['revenue']),
+        'software_sales_delta': _delta(totals['software_sales'], prior['software_sales']),
+        'website_income_delta': _delta(totals['website_income'], prior['website_income']),
         'expense_delta': _delta(totals['expense_spend'], prior['expense_spend']),
         'units_delta': _delta(Decimal(totals['units']), Decimal(prior['units'])),
         'margin_delta': _points(totals['margin'], prior['margin']),
         'estimated_tax_count': estimated_tax_count,
         'receipt_count': receipt_count,
     }
-    has_data = bool(deals or expenses or undated_expenses or any(
+    has_data = bool(deals or software_orders or expenses or undated_expenses or any(
         vehicle.acquisition_cost is not None for vehicle in vehicles
     ) or priced_sales)
     return {
@@ -913,6 +940,8 @@ def build_financial_summary():
         'charts': {
             'labels': report['charts']['labels'],
             'revenue': report['charts']['revenue'],
+            'software_sales': report['charts']['software_sales'],
+            'website_income': report['charts']['website_income'],
             'cogs': report['charts']['cogs'],
             'profit': report['charts']['gross_profit'],
             'expense_spend': report['charts']['expense_spend'],
