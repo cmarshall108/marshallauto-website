@@ -31,7 +31,7 @@
     <div class="container sw-hero">
         <div>
             <h1>Diagnostics for the Lamborghini Gallardo</h1>
-            <p>LamboDiag reads the control units of the 2003&ndash;2008 Lamborghini Gallardo: fault codes, e-gear clutch wear, live values and service functions, on your own computer.</p>
+            <p>LamboDiag reads the control units of the 2003&ndash;2008 Lamborghini Gallardo: fault codes, e-gear clutch wear and drive efficiency, live values and service functions, on your own computer.</p>
             <p class="sw-price">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} once, one VIN included</p>
             {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
             <div class="page-actions">
@@ -129,9 +129,9 @@
         <div>
             <h2>Know before you buy</h2>
             <ul class="fact-list">
-                <li><h3>Where it has been tested</h3><p>On one car so far, a 2007 Spyder with e-gear. There it read the engine, e-gear, ABS/ESP, instruments, lights, steering column, comfort unit and spoiler.</p></li>
+                <li><h3>Where it has been tested</h3><p>On one car so far, a 2007 Spyder with e-gear. There it read the engine, e-gear, ABS/ESP, instruments, lights, steering column, comfort unit, spoiler, roof and airbag, and recorded a drive.</p></li>
                 <li><h3>Values marked as unconfirmed</h3><p>No factory document for the e-gear data is public. The app shows the raw data beside each value, so a doubtful reading can be checked.</p></li>
-                <li><h3>What it does not do</h3><p>It does not program keys or the immobilizer, change the mileage, or reprogram control units which are planned for a later update once thoroughly tested and proved working.</p></li>
+                <li><h3>What it does not do</h3><p>It does not program keys or the immobilizer, and it does not change the mileage. Programming the e-gear&rsquo;s software and writing the G.F.A.&rsquo;s VIN are new and have not been run on a car yet.</p></li>
             </ul>
         </div>
     </div>

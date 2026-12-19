@@ -39,11 +39,16 @@ SCREENSHOTS = (
     ('e-gear', 'E-gear clutch wear in millimeters',
      'Clutch wear and how much clutch is left, the clutch slip start point against Lamborghini\u2019s table, '
      'hydraulic pressure and battery voltage on one page.'),
+    ('drive-efficiency', 'How well you drive the e-gear',
+     'How much of the engine\u2019s work got through the clutch on a drive, and whether the rest was lost pulling '
+     'away, creeping or on the move. Each drive goes into a log, so you can see yourself improve.'),
+    ('clutch-report', 'A clutch report for the buyer',
+     'One page to print or send: the wear on a scale, the readings behind it and who prepared it.'),
     ('e-gear-counters', 'The gearbox\u2019s own history',
      'Pump starts and running time, learned gear positions, and how often each gear was engaged.'),
     ('e-gear-service', 'E-Gear Service',
-     'Bleeding, gear engagement and self-learning, each with what it does, what can go wrong and what it needs '
-     'first.'),
+     'Bleeding, gear engagement, self-learning and the settings after a new clutch, each with what it does, what '
+     'can go wrong and what it needs first.'),
     ('car-settings', 'Car Settings, picked by name',
      'Pick a setting by its name. The app shows what the car held before, tries the new value, saves it and '
      'reads it back.'),
@@ -52,6 +57,9 @@ SCREENSHOTS = (
     ('engine-graphs', 'The same values as graphs',
      'Fuel trims, bank against bank, oxygen sensors, air and load, and warm-up, each on its own graph with a reading at '
      'any moment.'),
+    ('readiness', 'Ready for inspection?',
+     'Which emission monitors are complete and which one holds the car back, by California\u2019s Smog Check rule. '
+     'Print the sheet or save it.'),
     ('oxygen-sensors', 'Air, throttle and oxygen sensors',
      'Filter by group. The fewer values are watched, the faster they refresh.'),
     ('unit-values', 'Measured values inside each unit',
@@ -63,7 +71,7 @@ SCREENSHOTS = (
      'Each unit\u2019s functions under the factory tester\u2019s numbers. Here the KOMBI\u2019s needles and warning '
      'lamps test, with every output it worked.'),
     ('code-lookup', 'Fault code lookup',
-     'More than 750 documented meanings, searchable by code or by word, without the car.'),
+     'More than 800 documented meanings, searchable by code or by word, without the car.'),
 )
 
 # Everything the app does, in the order of its menus. (heading, items)
@@ -71,40 +79,61 @@ FEATURES = (
     ('Reading every unit', (
         'Identification of every unit that answers: part number, software, coding and workshop number, '
         'what the coding means, and the E-Gear\u2019s software version. Saved as a spreadsheet.',
-        'Fault codes from every unit, with their status and what they mean: more than 750 documented '
-        'meanings for 636 codes, 450 of them from Lamborghini\u2019s own lists for the Gallardo.',
+        'Fault codes from every unit, with their status and what they mean: more than 800 documented '
+        'meanings for 661 codes, over 400 of them from Lamborghini\u2019s own lists for the Gallardo, and a '
+        'general meaning for thousands of other codes.',
         'What a unit kept with a fault: the E-Gear\u2019s speeds, pressure, clutch, sensors and valves at '
         'that moment and how long ago it was, and the measured values the ABS/ESP and other units keep.',
-        'Erase fault code memory unit by unit, and read it back.',
-        'Measured values inside each unit, group by group, with normal values where they are known.',
+        'Erase fault code memory unit by unit, or every unit after one question, and read it back. The '
+        'airbag is left out of the erase of every unit.',
+        'Measured values inside each unit, with normal values where they are known, as a table, graphs or '
+        'bars. Record them, keep your own sets, and let a trigger save the last 30 seconds when a fault comes '
+        'or goes.',
+        'Guided checks for fuel senders, brake switches, the car\u2019s network, remotes, lights and more: '
+        'operate the part and watch what changes.',
+        'Saved jobs: choose units and groups once, then read them all and save the report in one go.',
         'The stored settings of the KOMBI, ZKE, ILM and SMLS, read without changing anything.',
         'Address search: wake every address on a pin and list what answers.',
-        'One printable report of everything read, for you or your garage.',
+        'One printable report of everything read, for you or your garage, and two saved scans compared: '
+        'which faults are new, gone or unchanged.',
     )),
     ('Engine', (
-        'Stored and pending fault codes for both cylinder banks, the check engine lamp and the '
-        'readiness tests.',
+        'Stored, pending and permanent fault codes for both cylinder banks, the check engine lamp, and the '
+        'engine\u2019s own test results against their limits.',
+        'Inspection Readiness: which emission monitors are complete, judged by California\u2019s Smog Check '
+        'rule, with a sheet to print. Another state\u2019s rule can differ.',
         'Freeze frame: what the engine was doing when a fault was stored.',
         'Live values: speed, load, temperatures, timing, fuel trims, oxygen sensors, air and throttle. '
         'Pick a group; the fewer values, the faster they refresh.',
         'The same values as graphs, bank against bank, recorded and saved.',
+        'Timed Runs: acceleration times from the road speed the car reports, each with its tolerance. For a '
+        'closed road only.',
     )),
     ('E-Gear', (
         'Clutch wear in millimeters and how much clutch is left, against the 5.6 mm and 7.6 mm limits.',
         'Clutch slip start point (PIS) in millimeters on Lamborghini\u2019s table for the gearbox\u2019s '
         'software, and whether it is inside the range for those model years.',
-        'Hydraulic pressure, battery, gear, paddle, switches, sensors, valves and pump, live.',
+        'Drive efficiency: how much of the engine\u2019s work gets through the clutch, where the rest is lost '
+        'and what to change. The Drive Log keeps each drive with its time, starts and clutch slip, and compares '
+        'it with the ones before.',
+        'Clutch Report: one printable page with the wear, the readings behind it and the stored faults, for a '
+        'buyer.',
+        'Pressure, battery, gear, paddle, switches, sensors, valves and pump, live: pick a group, see it large '
+        'or as graphs, and save it.',
+        'Pump Monitor: how much of the time the hydraulic pump runs, and how fast the pressure falls.',
         'Learned gear positions, distance and engagements per gear, pump starts and running time, and '
         'the gearbox\u2019s event counters.',
-        'E-Gear Service: clutch bleeding, gear actuator bleeding, self-learning (it checks the battery '
-        'first), and engaging gears 1 to 6, reverse and neutral.',
+        'E-Gear Service: clutch and gear actuator bleeding, hydraulic reset, kit filling, self-learning (it '
+        'checks the battery first), and engaging gears 1 to 6, reverse and neutral.',
+        'After a new clutch: clutch configuration, clutch slip start point (PIS) and wear index reset. Every '
+        'stored value is saved to a file first.',
         'Requests by local identifier, for those who know the gearbox: reads go out at once, every write '
         'is confirmed first.',
     )),
     ('Car Settings, picked by name', (
         'KOMBI: market, speedometer scaling, display language, units fitted, display options, fuel '
-        'consumption and fuel gauge corrections, tank size, seat belt warning, transport mode and '
-        'service interval reset.',
+        'consumption and fuel gauge corrections, tank size, seat belt warning, transport mode, '
+        'service interval reset, and a car converted from e-gear to a manual gearbox.',
         'ZKE: locking and alarm options, windows with the key, and remote learning for up to four keys.',
         'ILM: daytime running lights by market, coming home lights and vehicle data learning. SMLS: '
         'vehicle data learning.',
@@ -118,16 +147,24 @@ FEATURES = (
         'ILM\u2019s bulbs, the ABS/ESP\u2019s pump and valves, the climate flaps, radio and navigation '
         'speakers, the spoiler, SMLS, interior alarm, TV tuner, tire pressure and telephone; stepped '
         'one output at a time, or in free order where the unit offers it.',
-        'Basic settings of a group you type, and the ABS/ESP steering angle sensor zero, which starts '
-        'only when you press Initiate.',
+        'Basic settings of a group you type, and the ABS/ESP steering angle sensor zero: it shows the angle '
+        'while you turn the wheel, and sets the new center only when you press Initiate.',
+        'Airbag: its faults read and erased from their own entry, and on a Spyder the roll-over bar test and '
+        'the unit\u2019s coding, saved to a file first.',
         'Parameter coding typed in full, short or long, on every unit that takes a coding, checked in '
         'the unit\u2019s answer afterwards.',
         'Adaptation of a channel and value you type, on every unit that has adaptation; the unit tries '
         'the value before it is stored.',
     )),
+    ('Programming, new and not yet run on a car', (
+        'E-Gear software from Lamborghini\u2019s own file, which you supply. The app checks the file and the '
+        'unit\u2019s part number before it sends anything. Test it on a spare unit first.',
+        'The G.F.A.\u2019s VIN, for a replacement unit.',
+    )),
     ('Tools', (
         'Fault code lookup by code or by word, without the car.',
-        'An adapter test that shows what your cable can really do.',
+        'An adapter test that shows what your cable can do.',
+        'Saved reports, recordings and logs open again in the app, and print.',
         'Updates offered in the app when a new version is out.',
         'Everything above from the command line too.',
     )),
