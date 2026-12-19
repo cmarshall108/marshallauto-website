@@ -113,7 +113,7 @@
         <p>The app registers the first car you connect, after asking you. You can also enter it here, which helps if there is no internet where the car is.</p>
         <form method="POST" action="{{ url_for('software.add_vin') }}" class="sw-inline" data-confirm="Register this VIN? It cannot be changed afterwards.">
             {{ csrf }}
-            <div><label class="form-label" for="vin">VIN</label><input id="vin" name="vin" class="form-control" minlength="17" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ZHWG…" required></div>
+            <div><label class="form-label" for="vin">VIN</label><input id="vin" name="vin" class="form-control" minlength="17" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ZHW…" required></div>
             <button class="btn btn-primary">Register this car</button>
         </form>
         {% endif %}

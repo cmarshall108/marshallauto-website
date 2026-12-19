@@ -74,7 +74,32 @@ SCREENSHOTS = (
      'More than 800 documented meanings, searchable by code or by word, without the car.'),
 )
 
-# Everything the app does, in the order of its menus. (heading, items)
+# The cars it covers, the one it was made for first. (name, years and versions, what it does there, what plugs in)
+KKL = 'KKL VAG-COM 409.1 cable and a break out box'
+ELM = 'ELM-type USB adapter with CAN, such as the Vgate vLinker FS'
+MODELS = (
+    ('Gallardo', '2003\u20132008, coupe and Spyder',
+     'Everything on this page.', KKL),
+    ('Gallardo LP', '2009\u20132014: LP 560-4, LP 550-2, LP 570-4 and their Spyders',
+     'Fault codes and live values, e-gear clutch wear and pump check, fuel pressure, tire pressure sensors and '
+     'engine records. The engine\u2019s and the e-gear\u2019s own routines, and settings of the instruments.', ELM),
+    ('Murci\u00e9lago', '2002\u20132010: 6.2, LP 640, LP 650-4, LP 670-4 SuperVeloce and Revent\u00f3n',
+     'Fault codes of the engine, e-gear, ABS, airbag and tire pressure unit, clutch wear and every gearbox value, '
+     'clutch bleeding, self-learning and gear engagement, and what to check for 295 fault codes.',
+     f'2002\u20132008: {KKL}. 2009\u20132010: {ELM}, and a break out box'),
+    ('Aventador', '2011\u20132022, with the Veneno and Centenario',
+     'Reading only: engine fault codes and live values, the part numbers and faults of the units that answer, and '
+     'what Lamborghini\u2019s bulletins and recalls say about your model year.', ELM),
+    ('Hurac\u00e1n', '2014\u20132024: LP 610-4 to Sterrato',
+     'Reading only: engine fault codes and live values, the part numbers and faults of the units that answer, and '
+     'what Lamborghini\u2019s bulletins and recalls say about your model year.', ELM),
+    ('Diablo', '1990\u20132001, first series to VT 6.0',
+     'Guided checks without a cable: warning lamps, blink codes, engine values, sensors and valves with a meter, and '
+     'the damper test. Engine fault codes through the OBD2 port on US cars from 1996. No other unit is read.',
+     'None for the checks. KKL VAG-COM 409.1 cable for the engine'),
+)
+
+# Everything the app does on the 2003-08 Gallardo, in the order of its menus. (heading, items)
 FEATURES = (
     ('Reading every unit', (
         'Identification of every unit that answers: part number, software, coding and workshop number, '
@@ -189,17 +214,21 @@ def _questions(price):
         ('Is LamboDiag an alternative to Leonardo for a Gallardo?',
          'For a 2003 to 2008 Gallardo, yes, for the jobs shown on this page: fault codes, live values, e-gear clutch '
          f'wear and service functions. It runs on your own computer and costs ${price} once. Leonardo also covers other '
-         'makes and newer cars, so it suits a workshop that needs those.'),
+         'makes, so it suits a workshop that needs those.'),
+        ('Does LamboDiag work on a Murci\u00e9lago, Aventador, Hurac\u00e1n, Diablo or Gallardo LP?',
+         'Yes, with less than on the 2003 to 2008 Gallardo. The list of cars on this page says what it does on each and '
+         'which adapter it needs. None of these five has been tried on a car yet: what the app does there comes from '
+         'workshop documents and the cars\u2019 own data.'),
         ('Is this the LaRA software from Lamborghini?',
          'No. LaRA was Lamborghini’s own tester for its dealers. LamboDiag is our own program for the same cars. It '
          'contains no Lamborghini software and needs no dealer access.'),
         ('Do I need TEXA IDC6 to read e-gear clutch wear?',
          'No. LamboDiag reads the clutch wear, the engagement point and the hydraulic pressure from the Gallardo’s '
          'e-gear control unit through a KKL cable, and estimates how much of the clutch is left.'),
-        ('Which Gallardo diagnostic tool should I choose?',
-         'If you look after one Gallardo from 2003 to 2008, LamboDiag is made for exactly that. If you need a 2009 or '
-         'later car, other makes, key programming or airbag work, choose a workshop tester and ask its maker whether '
-         'your model year is covered.'),
+        ('Which Lamborghini diagnostic tool should I choose?',
+         'If you look after one Gallardo from 2003 to 2008, LamboDiag is made for exactly that. If you need other makes, '
+         'key programming, airbag work, or a tool already proven on your Aventador or Hurac\u00e1n, choose a workshop '
+         'tester and ask its maker whether your model year is covered.'),
     )
 
 
@@ -276,13 +305,13 @@ def index():
     prices = _prices()
     until = prices['deal_until']
     questions = _questions(prices['price'])
-    description = ('Gallardo diagnostic software for 2003-2008 cars, an alternative to Leonardo, LaRA and TEXA IDC6. '
-                   f"Fault codes, e-gear clutch wear, live data. ${prices['price']} "
+    description = ('Diagnostic software for Gallardo, Murci\u00e9lago, Aventador, Hurac\u00e1n and Diablo. An '
+                   f"alternative to Leonardo, LaRA and TEXA IDC6. ${prices['price']} "
                    f"{until.strftime('through %b %-d') if until else 'once'}.")
     return render_template(
-        'software/index.html', screenshots=SCREENSHOTS, features=FEATURES,
+        'software/index.html', screenshots=SCREENSHOTS, features=FEATURES, models=MODELS,
         other_tools=OTHER_TOOLS, questions=questions, **prices,
-        meta_title='LamboDiag Gallardo Diagnostics: Leonardo, LaRA, TEXA Alternative',
+        meta_title='LamboDiag for Lamborghini: Leonardo, LaRA and TEXA Alternative',
         meta_description=description,
         structured_page=structured_data_software(
             'LamboDiag', description, url=software.site_link('software.index'), price=prices['price'],

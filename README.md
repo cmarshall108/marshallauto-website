@@ -538,7 +538,8 @@ application or sign a separate authorization for that lender.
 
 ## Software licenses
 
-`/software` sells LamboDiag, our diagnostic software for the 2003-2008 Gallardo. Customers sign up there, pay
+`/software` sells LamboDiag, our diagnostic software for Lamborghini, made around the 2003-2008 Gallardo. It registers the
+VINs of the models the app reads (`VIN_PATTERN` in `app/software.py`, the same rules as the app's). Customers sign up there, pay
 through Stripe, and get a license key, downloads and a page to manage their cars and computers. The app
 checks its license against `/api/software/v1`. Staff manage it under **Admin → Software Licenses** (admins only).
 

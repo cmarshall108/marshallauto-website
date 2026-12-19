@@ -34,7 +34,16 @@ from app.utils import deliver_email, mail_ready, mail_sender
 
 KEY_PREFIX = 'LAMBO'
 KEY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'  # no 0, 1, I, O: they are misread
-VIN_PATTERN = re.compile(r'ZHWG[A-HJ-NPR-Z0-9]{13}')
+# The VINs of the models the app reads, by the same rules as its own (models/*/__init__.py there). A
+# registered VIN cannot be changed, so one the app would not go on with is never taken.
+_ANY = '[A-HJ-NPR-Z0-9]'
+VIN_PATTERN = re.compile('|'.join((
+    f'ZHWG{_ANY}{{13}}',  # Gallardo, 2003-08 and LP
+    f'(?:ZHWB|ZA9B){_ANY}{{13}}',  # Murciélago
+    f'ZA9[DER]{_ANY}{{13}}',  # Diablo
+    f'ZHW(?![BG]){_ANY}{{3}}Z[DFX]{_ANY}{{9}}',  # Aventador (ZD), Huracán (ZF, ZX)
+)))
+MODEL_NAMES = 'Gallardo, Murciélago, Diablo, Aventador and Huracán'
 DEVICE_PATTERN = re.compile(r'[0-9a-f]{64}')
 VERSION_PATTERN = re.compile(r'\d{1,5}\.\d{1,5}\.\d{1,5}')
 FILE_PATTERN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(zip|tar\.gz)')
@@ -88,7 +97,7 @@ def normalize_key(text):
 
 
 def normalize_vin(text):
-    """A Gallardo VIN in the form the car sends it, or "" if this is not one."""
+    """The VIN of a car the app reads, in the form the car sends it, or "" if this is not one."""
     vin = re.sub(r'[\s-]', '', str(text or '')).upper()
     return vin if VIN_PATTERN.fullmatch(vin) else ''
 
@@ -161,10 +170,9 @@ def register_vin(license_, vin, *, typed):
     """Use one of the license's slots for a car. Registering it again costs nothing."""
     clean = normalize_vin(vin)
     if not clean:
-        raise SoftwareError('bad_vin', 422, 'This is not a Gallardo VIN. It has 17 characters and starts with ZHWG.')
-    if clean[9] in '9ABCDE':  # the tenth place is the model year: 2009 to 2014
         raise SoftwareError(
-            'bad_vin', 422, 'This is a 2009 or later Gallardo, which LamboDiag does not support. It has not been registered.')
+            'bad_vin', 422, f'This is not the VIN of a {MODEL_NAMES.replace(" and ", " or ")}. A VIN has 17 characters, '
+                            'and a Lamborghini\u2019s starts with ZHW or ZA9. It has not been registered.')
     if any(row.vin == clean for row in license_.vins):
         if clean in license_.usable_vins:
             return clean
@@ -404,7 +412,7 @@ Thank you for buying LamboDiag. Your license key is:
     {license_.key}
 
 1. Download the app from your account page: {site_link('software.account')}
-2. Open it, enter the key and connect it to the car. The first Gallardo you connect is
+2. Open it, enter the key and connect it to the car. The first car you connect is
    registered to the license once you confirm it.
 
 You paid once and the license stays yours. There is no subscription and nothing to renew.

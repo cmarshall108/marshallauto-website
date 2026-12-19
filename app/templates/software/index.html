@@ -24,14 +24,14 @@
 </div>
 {% endmacro %}
 {% block meta_keywords_block %}
-<meta name="keywords" content="Lamborghini Gallardo diagnostic software, Gallardo scan tool, e-gear clutch wear, Leonardo diagnostic tool alternative, LaRA diagnostic, LaRA-AS, TEXA, TEXA IDC6, KKL VAG-COM 409.1">
+<meta name="keywords" content="Lamborghini diagnostic software, Gallardo diagnostic software, Gallardo scan tool, Murciélago, Aventador, Huracán, Diablo, e-gear clutch wear, Leonardo diagnostic tool alternative, LaRA diagnostic, LaRA-AS, TEXA, TEXA IDC6, KKL VAG-COM 409.1">
 {% endblock %}
 {% block content %}
 <section class="page-head">
     <div class="container sw-hero">
         <div>
-            <h1>Diagnostics for the Lamborghini Gallardo</h1>
-            <p>LamboDiag reads the control units of the 2003&ndash;2008 Lamborghini Gallardo: fault codes, e-gear clutch wear and drive efficiency, live values and service functions, on your own computer.</p>
+            <h1>Diagnostics for your Lamborghini</h1>
+            <p>LamboDiag is made around the 2003&ndash;2008 Gallardo: fault codes, e-gear clutch wear and drive efficiency, live values and service functions, on your own computer. It also covers the Gallardo LP, Murci&eacute;lago, Aventador, Hurac&aacute;n and Diablo. <a href="#models">See what it does on your car</a>.</p>
             <p class="sw-price">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} once, one VIN included</p>
             {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
             <div class="page-actions">
@@ -47,7 +47,25 @@
     </div>
 </section>
 
-<section class="section-padding" aria-labelledby="sw-tour">
+<section class="section-padding" id="models" aria-labelledby="sw-models">
+    <div class="container">
+        <div class="section-head"><div>
+            <h2 id="sw-models" class="section-title">What it does on your car</h2>
+            <p class="section-subtitle">LamboDiag does the most on the 2003&ndash;2008 Gallardo. Choose your model in the app, and it shows the units, pages and functions that car has.</p>
+        </div></div>
+        <table class="sw-table sw-models">
+            <thead><tr><th scope="col">Car</th><th scope="col">What LamboDiag does</th><th scope="col">What you plug in</th></tr></thead>
+            <tbody>
+                {% for name, years, what, adapter in models %}
+                <tr><th scope="row">{{ name }}<small>{{ years }}</small></th><td>{{ what }}</td><td>{{ adapter }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="notice mt-4 mb-0"><strong>Only the 2003&ndash;2008 Gallardo has been tested on a car.</strong> On the other five, what the app does comes from workshop documents and the cars&rsquo; own data, and nobody has tried it on one yet. Please <a href="{{ url_for('main.contact') }}">ask us</a> before you buy it for one of them.</p>
+    </div>
+</section>
+
+<section class="section-padding pt-0" aria-labelledby="sw-tour">
     <div class="container">
         <div class="section-head"><div>
             <h2 id="sw-tour" class="section-title">What you see when it is plugged in</h2>
@@ -62,7 +80,7 @@
             {% endfor %}
         </div>
         <div class="section-head mt-5" id="features"><div>
-            <h2 id="sw-features" class="section-title">Everything it does</h2>
+            <h2 id="sw-features" class="section-title">Everything it does on a 2003&ndash;2008 Gallardo</h2>
         </div></div>
         <div class="sw-features">
             {% for heading, items in features %}
@@ -79,7 +97,7 @@
     <div class="container">
         <div class="section-head"><div>
             <h2 id="sw-hardware" class="section-title">The two parts you need, and where they plug in</h2>
-            <p class="section-subtitle">An OBD2 break out box and a KKL VAG-COM 409.1 USB cable. Both are sold online under those names. Neither is included.</p>
+            <p class="section-subtitle">For a 2003&ndash;2008 Gallardo: an OBD2 break out box and a KKL VAG-COM 409.1 USB cable. Both are sold online under those names. Neither is included. For another model, see <a href="#models">what you plug in</a>.</p>
         </div></div>
         <div class="sw-hardware">
             {% call photo('hardware-plugs', 'An OBD2 break out box with two leads. A blue KKL cable is plugged into one lead; the other lead is free for the car.') %}
@@ -121,15 +139,15 @@
         <div>
             <h2 id="sw-fits">What you need</h2>
             <ul class="fact-list">
-                <li><h3>The right car</h3><p>A Gallardo coupe or Spyder from 2003 to 2008 with the 5.0-liter V10. The LP 560-4 and other cars from 2009 on are not supported.</p></li>
+                <li><h3>The right car</h3><p>A Gallardo, Murci&eacute;lago, Diablo, Aventador or Hurac&aacute;n. <a href="#models">What it does differs a lot by model</a>. The Urus and the Revuelto are not supported.</p></li>
                 <li><h3>A computer</h3><p>Windows 10 or later, macOS on Apple silicon or Intel, or Linux, 64-bit.</p></li>
-                <li><h3>The break out box and the KKL cable</h3><p><a href="#hardware">Shown above</a>, with a jumper wire that fits the box.</p></li>
+                <li><h3>The right adapter</h3><p>For a 2003&ndash;2008 Gallardo the break out box and the KKL cable <a href="#hardware">shown above</a>, with a jumper wire that fits the box. Cars read over CAN need an <a href="#models">ELM-type adapter</a> instead: a KKL cable cannot read them.</p></li>
             </ul>
         </div>
         <div>
             <h2>Know before you buy</h2>
             <ul class="fact-list">
-                <li><h3>Where it has been tested</h3><p>On one car so far, a 2007 Spyder with e-gear. There it read the engine, e-gear, ABS/ESP, instruments, lights, steering column, comfort unit, spoiler, roof and airbag, and recorded a drive.</p></li>
+                <li><h3>Where it has been tested</h3><p>On one car so far, a 2007 Gallardo Spyder with e-gear, and on no other model. There it read the engine, e-gear, ABS/ESP, instruments, lights, steering column, comfort unit, spoiler, roof and airbag, and recorded a drive.</p></li>
                 <li><h3>Values marked as unconfirmed</h3><p>No factory document for the e-gear data is public. The app shows the raw data beside each value, so a doubtful reading can be checked.</p></li>
                 <li><h3>What it does not do</h3><p>It does not program keys or the immobilizer, and it does not change the mileage. Programming the e-gear&rsquo;s software and writing the G.F.A.&rsquo;s VIN are new and have not been run on a car yet.</p></li>
             </ul>
@@ -163,7 +181,7 @@
                 </ul>
             </div>
         </div>
-        <p class="fine-print mt-4">LamboDiag is an independent product of Marshall Auto, LLC. It is not affiliated with, endorsed by or supported by Automobili Lamborghini S.p.A. Lamborghini and Gallardo are trademarks of their owner. See the <a href="{{ url_for('software.terms') }}">license terms</a>.</p>
+        <p class="fine-print mt-4">LamboDiag is an independent product of Marshall Auto, LLC. It is not affiliated with, endorsed by or supported by Automobili Lamborghini S.p.A. Lamborghini and its model names are trademarks of their owner. See the <a href="{{ url_for('software.terms') }}">license terms</a>.</p>
     </div>
 </section>
 
@@ -171,18 +189,18 @@
     <div class="container">
         <div class="section-head"><div>
             <h2 id="sw-compare" class="section-title">Compared with Leonardo, LaRA and TEXA IDC6</h2>
-            <p class="section-subtitle">Looking at testers for a Gallardo? These three are built for dealers and workshops. LamboDiag is built for one car.</p>
+            <p class="section-subtitle">Looking at testers for a Lamborghini? These three are built for dealers and workshops. LamboDiag is built for the owner of one.</p>
         </div></div>
         <div class="table-responsive"><table class="sw-table sw-compare">
             <thead><tr><th scope="col">Tester</th><th scope="col">What it is</th><th scope="col">Suits</th></tr></thead>
             <tbody>
-                <tr><th scope="row">LamboDiag</th><td>Software for your own Windows, macOS or Linux computer, used with a KKL cable. ${{ price }} once, updates included.</td><td>Someone who looks after a 2003&ndash;2008 Gallardo</td></tr>
+                <tr><th scope="row">LamboDiag</th><td>Software for your own Windows, macOS or Linux computer, used with a KKL cable or an ELM-type adapter. ${{ price }} once, updates included.</td><td>The owner of a Lamborghini, above all a 2003&ndash;2008 Gallardo</td></tr>
                 {% for name, what, suits in other_tools %}
                 <tr><th scope="row">{{ name }}</th><td>{{ what }}</td><td>{{ suits }}</td></tr>
                 {% endfor %}
             </tbody>
         </table></div>
-        <h2 class="h3 mt-5 mb-3">Questions about Gallardo diagnostic tools</h2>
+        <h2 class="h3 mt-5 mb-3">Questions about Lamborghini diagnostic tools</h2>
         <div class="fact-list prose">
             {% for question, answer in questions %}
             <div><h3>{{ question }}</h3><p>{{ answer }}</p></div>

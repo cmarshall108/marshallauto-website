@@ -274,6 +274,20 @@ class AccountTests(SoftwareTestCase):
             self.assertIn(question['name'], visible)
             self.assertIn(question['acceptedAnswer']['text'], visible)
 
+    def test_the_page_says_what_it_does_on_each_model(self):
+        from app.software_routes import MODELS
+        page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
+        section = page.find(id='models')
+        rows = [[cell.get_text(' ', strip=True) for cell in row.find_all(['th', 'td'])] for row in section.select('tbody tr')]
+        self.assertEqual(rows, [[f'{name} {years}', what, adapter] for name, years, what, adapter in MODELS])
+        self.assertEqual([name for name, *_ in MODELS],
+                         ['Gallardo', 'Gallardo LP', 'Murciélago', 'Aventador', 'Huracán', 'Diablo'])
+        self.assertIn('Only the 2003–2008 Gallardo has been tested on a car', section.get_text(' ', strip=True))
+        main = page.find('main').get_text(' ', strip=True)
+        for name, *_ in MODELS:  # each can also be registered: see test_every_model_can_be_registered
+            self.assertIn(name, main)
+        self.assertNotIn('from 2009 on are not supported', main)
+
     def test_every_screenshot_exists(self):
         from app.software_routes import SCREENSHOTS
         for name in [name for name, _, _ in SCREENSHOTS] + ['hardware-plugs', 'hardware-jumper']:
@@ -917,11 +931,23 @@ class ApiTests(SoftwareTestCase):
         lease = self.lease(self.api('/activate', license_))
         self.assertEqual((lease['lease_until'], lease['permanent']), (lease['paid_until'], False))
 
+    def test_every_model_can_be_registered(self):
+        cars = ('ZHWGU22T97LA00001', 'ZHWGE5AU0ALA00001', 'ZHWBU37S19LA00001', 'ZA9BC10U02LA12345',
+                'ZHWUC1ZD5ELA00001', 'ZHWUC1ZF5FLA00001', 'ZHWUA7ZX5NLA00001', 'ZA9DE21A0YLA12345', 'ZA9RU37P7RLA12345',
+                'ZA9EE21A0XLA12345')
+        license_ = self.buy()
+        license_.vin_slots = len(cars)
+        db.session.commit()
+        self.api('/activate', license_)
+        for vin in cars:
+            self.assertIn(vin, self.lease(self.api('/vins', license_, vin=vin))['vins'])
+        self.assertEqual(len(license_.vins), len(cars))
+
     def test_vins(self):
         license_ = self.buy()
         self.api('/activate', license_)
-        for bad in ('', 'ZHWBU16S24LA00001', 'WAUZZZ8E04A000001', VIN[:-1], VIN + '1', 'ZHWGU22T07LA0000O',
-                    'ZHWGU54T09LA00001'):
+        for bad in ('', 'ZPBUA1ZL9KLA00001', 'ZHWDE21A82LA12345', 'ZHWBU16S24LA0000', 'WAUZZZ8E04A000001', VIN[:-1],
+                    VIN + '1', 'ZHWGU22T07LA0000O'):
             self.refused(self.api('/vins', license_, vin=bad), 422, 'bad_vin')
         self.assertEqual(self.lease(self.api('/vins', license_, vin=VIN.lower()))['vins'], [VIN])
         self.assertEqual(self.lease(self.api('/vins', license_, vin=VIN))['vins'], [VIN])
