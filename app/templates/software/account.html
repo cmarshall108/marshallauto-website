@@ -34,10 +34,21 @@
         {% set until = (license.paid_until | to_dealership_time).strftime('%B %d, %Y') %}
         <p class="prose">{{ 'Your license runs until ' ~ until ~ '. Buying it keeps' if license.is_valid else 'It ended on ' ~ until ~ '. Buying it again brings back' }} the same key with {{ license.vins|length }} registered car{{ '' if license.vins|length == 1 else 's' }} and {{ license.vin_slots }} VIN{{ '' if license.vin_slots == 1 else 's' }} in all.</p>
         {% endif %}
-        <p class="sw-amount">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} <small>once, one VIN included</small></p>
+        <p class="sw-amount">{% if deal_until or discount %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} <small>once, one VIN included</small></p>
         {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
+        <form method="POST" action="{{ url_for('software.discount') }}" class="sw-inline mt-3" id="discount">
+            {{ csrf }}
+            {% if discount %}
+            <p class="sw-until">Discount code {{ discount.code }} is applied.{% if discount.ends_at %} It is valid until {{ (discount.ends_at | to_dealership_time).strftime('%B %-d, %Y at %-I:%M %p') }} Eastern.{% endif %}</p>
+            <button class="btn btn-outline-primary btn-sm" name="remove" value="1">Remove</button>
+            {% else %}
+            <div><label class="form-label" for="discount-code">Discount code, if you have one</label><input id="discount-code" name="code" class="form-control" maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" required></div>
+            <button class="btn btn-outline-primary">Apply</button>
+            {% endif %}
+        </form>
         <form method="POST" action="{{ url_for('software.checkout') }}" class="form-section border-0 pt-3 pb-0">
             {{ csrf }}<input type="hidden" name="kind" value="license">
+            {% if discount %}<input type="hidden" name="discount" value="{{ discount.code }}">{% endif %}
             <div class="form-check mb-3">
                 <input class="form-check-input" type="checkbox" id="agree" name="agree" value="1" required>
                 <label class="form-check-label" for="agree">I accept the <a href="{{ url_for('software.terms') }}" target="_blank">license terms</a>. I pay <strong>${{ price }} once</strong>; nothing renews.</label>

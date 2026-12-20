@@ -27,7 +27,9 @@ from flask import g
 from app import create_app, db
 from app import software, software_billing
 from app.models import BlogPost, User, utcnow
-from app.software_models import FOREVER, SoftwareCustomer, SoftwareLicense, SoftwareOrder, SoftwareRelease
+from app.software_models import (
+    FOREVER, SoftwareCustomer, SoftwareDiscountCode, SoftwareLicense, SoftwareOrder, SoftwareRelease,
+)
 from config import TestingConfig
 
 LEASE_SEED, RELEASE_SEED = bytes(range(32)), bytes(range(32, 64))
@@ -894,6 +896,288 @@ class DealTests(SoftwareTestCase):
         self.assertEqual((order.status, order.amount_cents), ('paid', 9900))
 
 
+class DiscountTests(SoftwareTestCase):
+    """Codes from the admin page that lower the price of the license."""
+
+    def setUp(self):
+        super().setUp()
+        boss = User(username='boss', role=User.ROLE_ADMIN, profile_complete=True)
+        boss.set_password('admin-password-long')
+        db.session.add(boss)
+        db.session.commit()
+        self.staff = self.app.test_client()
+        self.staff.post('/admin/login', data={'username': 'boss', 'password': 'admin-password-long'})
+
+    def code(self, staff=None, **data):
+        """Made on the admin page: the newest code, or None, and what the page said."""
+        before = SoftwareDiscountCode.query.count()
+        page = (staff or self.staff).post('/admin/software/discounts', follow_redirects=True, data={
+            'price': '99', 'uses': '1', **data}).get_data(as_text=True)
+        made = SoftwareDiscountCode.query.count() > before
+        return SoftwareDiscountCode.query.order_by(SoftwareDiscountCode.id.desc()).first() if made else None, page
+
+    def enter(self, code, client=None):
+        return self.page((client or self.client).post(
+            '/software/discount', data={'code': code}, follow_redirects=True))
+
+    @staticmethod
+    def page(answer):
+        return BeautifulSoup(answer.get_data(as_text=True), 'html.parser')
+
+    def account(self, client=None):
+        return self.page((client or self.client).get('/software/account'))
+
+    def pay_shown(self, client=None):
+        """Press Continue to payment with exactly what the page has in its form."""
+        form = self.account(client).find('form', action='/software/checkout')
+        fields = {each['name']: each['value'] for each in form.find_all('input')}
+        return self.checkout(client=client, **fields)
+
+    def test_a_customer_who_missed_the_deal_pays_its_price(self):
+        customer = self.sign_up()
+        code, page = self.code(email=' Owner@Example.com ', note='Bank did not process it')
+        self.assertIn(f'Discount code {code.code} is ready. The license costs $99 with it.', page)
+        self.assertNotIn('There is no account', page)
+        self.assertRegex(code.code, r'^[2-9A-HJ-NP-Z]{10}$')
+        self.assertEqual((code.price_cents, code.email, code.max_uses, code.ends_at, code.note),
+                         (9900, 'owner@example.com', 1, None, 'Bank did not process it'))
+
+        account = self.account()
+        self.assertIn('I pay $299 once', account.text)
+        account = self.enter(f' {code.code[:5].lower()}-{code.code[5:]} ')
+        self.assertIn(f'Discount code {code.code} is applied.', account.text)
+        self.assertEqual(account.find(class_='sw-amount').text, 'Usually $299 $99 once, one VIN included')
+        self.assertIn('I pay $99 once', account.text)
+        self.assertNotIn('This price ends', account.text)
+
+        answer, order = self.pay_shown()
+        self.assertEqual(answer.location, 'https://checkout.stripe.com/pay')
+        params = self.stripe.sessions[order.stripe_session_id]['params']
+        self.assertEqual(params['line_items'][0]['price_data']['unit_amount'], 9900)
+        self.assertEqual(params['metadata']['discount'], code.code)
+        self.assertEqual((order.amount_cents, order.discount_code), (9900, code))
+        self.assertIn('I pay $99 once', self.account().text)  # back from Stripe without paying
+
+        self.stripe.pay(order.stripe_session_id)
+        self.webhook('checkout.session.completed', {'id': order.stripe_session_id})
+        db.session.refresh(customer)
+        self.assertTrue(customer.license.is_permanent)
+        self.assertEqual((order.status, order.amount_cents), ('paid', 9900))
+        account = self.account().text
+        self.assertIn('$99.00', account)
+        self.assertNotIn('iscount code', account)
+        row = self.page(self.staff.get('/admin/software')).find(id='discounts').find('tbody').text
+        self.assertIn('1 of 1', row)
+        self.assertIn('owner@example.com, paid', row)
+        self.assertIn(f'code {code.code}', self.staff.get(f'/admin/software/{customer.license.id}').get_data(as_text=True))
+
+    def test_without_a_code_everybody_pays_the_usual_price(self):
+        code, _ = self.code()
+        self.sign_up()
+        _, order = self.pay_shown()
+        self.assertEqual((order.amount_cents, order.discount_code), (29900, None))
+        self.assertNotIn('expires_at', self.stripe.sessions[order.stripe_session_id]['params'])
+        self.enter(code.code)
+        self.client.post('/software/discount', data={'remove': '1'})
+        _, order = self.pay_shown()
+        self.assertEqual((order.amount_cents, order.discount_code), (29900, None))
+        self.assertNotIn(code.code, self.client.get('/software').get_data(as_text=True))
+
+    def test_a_code_that_does_not_count_is_refused_with_the_reason(self):
+        self.sign_up()
+        other, _ = self.code(email='other@example.com')
+        withdrawn, _ = self.code()
+        self.staff.post(f'/admin/software/discounts/{withdrawn.id}')
+        ended, _ = self.code(until='2099-01-01T12:00')
+        ended.ends_at = utcnow() - timedelta(seconds=1)
+        db.session.commit()
+        for code, reason in (('NOSUCHCODE', 'is not known'), ('', 'is not known'), (other.code, 'another email address'),
+                             (withdrawn.code, 'no longer valid'), (ended.code, 'no longer valid')):
+            with self.subTest(reason=reason, code=code):
+                page = self.enter(code).text
+                self.assertIn(reason, page)
+                self.assertIn('I pay $299 once', page)
+                answer, order = self.checkout(discount=code or 'X')
+                self.assertEqual((answer.location, order), ('/software/account', None))
+        self.assertEqual(self.stripe.sessions, {})
+        self.staff.post(f'/admin/software/discounts/{withdrawn.id}')  # offered again
+        self.assertIn('I pay $99 once', self.enter(withdrawn.code).text)
+
+    def test_a_code_that_stops_counting_never_turns_into_the_usual_price(self):
+        self.sign_up()
+        code, _ = self.code()
+        self.enter(code.code)
+        shown = self.account().find('input', attrs={'name': 'discount'})['value']
+        self.staff.post(f'/admin/software/discounts/{code.id}')
+        answer, order = self.checkout(discount=shown)
+        self.assertEqual((answer.location, order, self.stripe.sessions), ('/software/account', None, {}))
+        page = self.account().text
+        self.assertEqual(page.count('no longer valid'), 1)
+        self.assertIn('I pay $299 once', page)
+
+    def test_a_code_counts_as_often_as_it_says(self):
+        code, _ = self.code(uses='2')
+        clients = [self.app.test_client() for _ in range(3)]
+        for number, client in enumerate(clients):
+            self.sign_up(f'{number}@example.com', client)
+        _, first = self.checkout(client=clients[0], discount=code.code)
+        _, second = self.checkout(client=clients[1], discount=code.code)
+        self.checkout(client=clients[1], discount=code.code)  # opening it again takes no further use
+        self.assertIn('has been used', self.enter(code.code, clients[2]).text)
+        self.checkout(client=clients[2], discount=code.code)
+        self.assertEqual(SoftwareOrder.query.count(), 3)
+        SoftwareOrder.query.filter_by(customer_id=second.customer_id).update(
+            {'created_at': utcnow() - timedelta(hours=2)})  # its payment page has closed unused
+        db.session.commit()
+        self.assertIn('I pay $99 once', self.enter(code.code, clients[2]).text)
+
+        self.stripe.pay(first.stripe_session_id)
+        self.webhook('checkout.session.completed', {'id': first.stripe_session_id})
+        self.webhook('charge.refunded', {'refunded': True, 'payment_intent': first.stripe_payment_intent})
+        db.session.refresh(first)
+        self.assertEqual(first.status, 'refunded')
+        self.assertEqual(len(code.used_orders), 1)  # money given back does not give the use back
+
+    def test_the_last_use_goes_to_one_of_two_customers_at_the_same_moment(self):
+        code, _ = self.code()
+        rival = self.sign_up('rival@example.com', self.app.test_client())
+        self.sign_up()
+        open_session = self.stripe.create_session
+
+        def rival_first(params):
+            db.session.add(SoftwareOrder(customer_id=rival.id, kind='license', amount_cents=9900,
+                                         stripe_session_id='cs_rival', discount_code=code))
+            db.session.commit()
+            return open_session(params)
+
+        with patch.object(self.stripe, 'create_session', rival_first):
+            answer, order = self.checkout(discount=code.code)
+        self.assertEqual((answer.location, order.status), ('/software/account', 'expired'))
+        self.assertEqual(self.stripe.sessions[order.stripe_session_id]['status'], 'expired')
+
+    def test_a_failed_bank_payment_gives_the_use_back(self):
+        customer = self.sign_up()
+        code, _ = self.code()
+        self.enter(code.code)
+        _, order = self.pay_shown()
+        session = self.stripe.pay(order.stripe_session_id, money_arrives=False)
+        self.webhook('checkout.session.completed', {'id': session['id']})
+        page = self.account().text
+        self.assertIn('Your bank payment is on its way', page)
+        self.assertNotIn('has been used', page)
+        self.assertEqual(len(code.used_orders), 1)
+        self.webhook('checkout.session.async_payment_failed', {'id': session['id']})
+        self.assertIn('I pay $99 once', self.account().text)
+        _, again = self.pay_shown()
+        self.stripe.pay(again.stripe_session_id)
+        self.webhook('checkout.session.completed', {'id': again.stripe_session_id})
+        db.session.refresh(customer)
+        self.assertTrue(customer.license.is_permanent)
+
+    def test_the_payment_page_closes_after_an_hour_or_with_the_code(self):
+        self.sign_up()
+        code, _ = self.code()
+        now = datetime(2027, 1, 5, 17)  # noon in North Carolina
+        for ends_at, minutes in ((None, 60), (now + timedelta(days=3), 60), (now + timedelta(minutes=45), 45),
+                                 (now + timedelta(minutes=5), 31)):  # Stripe takes no less than 30
+            with self.subTest(ends_at), _At(now):
+                code.ends_at = ends_at
+                db.session.commit()
+                _, order = self.checkout(discount=code.code)
+                closes = self.stripe.sessions[order.stripe_session_id]['params']['expires_at']
+                self.assertEqual(closes, (now + timedelta(minutes=minutes)).replace(tzinfo=timezone.utc).timestamp())
+
+    def test_a_code_counts_until_its_minute(self):
+        self.sign_up()
+        code, page = self.code(until='2027-01-15T17:30')
+        self.assertEqual(code.ends_at, datetime(2027, 1, 15, 22, 30))  # 5:30 PM Eastern
+        self.assertIn('01/15/2027 05:30 PM', page)
+        with _At(datetime(2027, 1, 15, 22, 29, 59)):
+            page = self.enter(code.code).text
+            self.assertIn('It is valid until January 15, 2027 at 5:30 PM Eastern.', page)
+            self.assertIn('I pay $99 once', page)
+        with _At(datetime(2027, 1, 15, 22, 30)):
+            page = self.account().text
+            self.assertIn('no longer valid', page)
+            self.assertIn('I pay $299 once', page)
+            self.assertIn('no longer valid', self.enter(code.code).text)
+        self.assertIsNone(SoftwareOrder.query.first())
+
+    def test_extra_vins_ignore_a_code(self):
+        self.buy()
+        code, _ = self.code(price='1')
+        _, order = self.checkout('vin', quantity='2', discount=code.code)
+        self.assertEqual((order.amount_cents, order.discount_code), (19800, None))
+
+    def test_a_code_is_of_no_use_while_everybody_pays_as_little(self):
+        self.sign_up()
+        same, _ = self.code()
+        lower, _ = self.code(price='49')
+        with patch('app.software_billing.license_price', return_value=(9900, None)):
+            self.assertIn('costs no more without', self.enter(same.code).text)
+            self.assertIn('I pay $49 once', self.enter(lower.code).text)
+
+    def test_a_payment_found_later_keeps_its_code(self):
+        self.sign_up()
+        code, _ = self.code()
+        _, order = self.checkout(discount=code.code)
+        self.stripe.pay(order.stripe_session_id)
+        db.session.delete(order)  # the database was put back to an earlier state
+        db.session.commit()
+        self.assertEqual(software_billing.process_licenses()['found'], 1)
+        found = SoftwareOrder.query.one()
+        self.assertEqual((found.status, found.amount_cents, found.discount_code), ('paid', 9900, code))
+
+    def test_signing_out_forgets_the_code(self):
+        self.sign_up()
+        code, _ = self.code()
+        self.enter(code.code)
+        self.client.post('/software/logout')
+        self.sign_up('next@example.com')
+        self.assertIn('I pay $299 once', self.account().text)
+
+    def test_the_admin_page_checks_what_is_entered(self):
+        for wrong in ({'price': '0'}, {'price': '299'}, {'price': '-5'}, {'price': '99.50'}, {'price': ''},
+                      {'uses': '0'}, {'uses': '1001'}, {'uses': 'many'}, {'code': 'abc'}, {'code': '--- ---'},
+                      {'code': 'A' * 33}, {'email': 'owner'}, {'until': 'soon'}, {'until': '2099-07-01'},
+                      {'until': '2020-01-01T12:00'}, {'until': '9999-12-31T23:59'}):
+            with self.subTest(wrong):
+                code, page = self.code(**wrong)
+                self.assertIsNone(code)
+                self.assertIn('alert-danger', page)
+        code, page = self.code(code='fall-26', uses='1000', email='new@example.com', until='2099-07-01T09:05')
+        self.assertEqual((code.code, code.max_uses), ('FALL26', 1000))
+        self.assertEqual(code.ends_at, datetime(2099, 7, 1, 13, 5))  # summer time
+        self.assertIn('There is no account for new@example.com yet.', page)
+        self.assertIn('07/01/2099 09:05 AM', page)
+        again, page = self.code(code='FALL 26')
+        self.assertIsNone(again)
+        self.assertIn('There is already a discount code FALL26.', page)
+
+    def test_only_an_admin_makes_codes(self):
+        self.sign_up()
+        for client in (self.client, self.app.test_client()):
+            self.assertIsNone(self.code(staff=client)[0])
+        code, _ = self.code()
+        self.assertIn('/admin/login', self.client.post(f'/admin/software/discounts/{code.id}').location)
+        db.session.refresh(code)
+        self.assertFalse(code.withdrawn)
+        self.assertIn('/software/login', self.app.test_client().post('/software/discount', data={'code': 'X'}).location)
+
+    def test_the_forms_need_their_token(self):
+        self.sign_up()
+        code, _ = self.code()
+        self.app.config['WTF_CSRF_ENABLED'] = True
+        self.assertIsNone(self.code()[0])
+        self.client.post('/software/discount', data={'code': code.code})
+        g.pop('csrf_token', None)  # the one of the admin page: see setUp
+        page = self.account()
+        self.assertIn('I pay $299 once', page.text)
+        token = page.find(id='discount').find('input', attrs={'name': 'csrf_token'})['value']
+        self.client.post('/software/discount', data={'code': code.code, 'csrf_token': token})
+        self.assertIn('I pay $99 once', self.account().text)
+
+
 class ApiTests(SoftwareTestCase):
     def test_activation_gives_a_lease_the_app_accepts(self):
         license_ = self.buy()
@@ -1440,13 +1724,15 @@ class MigrationTests(unittest.TestCase):
     def test_the_migration_makes_the_tables_of_the_models(self):
         migration = importlib.import_module('migrations.versions.x8f9a0b1c2d3_add_software_licenses')
         free = importlib.import_module('migrations.versions.b2d3e4f5a6b7_add_free_license_keys')
+        discounts = importlib.import_module('migrations.versions.c3e4f5a6b7d8_add_software_discount_codes')
         engine = sa.create_engine('sqlite://')
         with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
             migration.upgrade()
             free.upgrade()
+            discounts.upgrade()
             inspector = sa.inspect(connection)
             names = [name for name in inspector.get_table_names() if name.startswith('software_')]
-            self.assertEqual(len(names), 6)
+            self.assertEqual(len(names), 7)
             for name in names:
                 model = db.metadata.tables[name]
                 found = {column['name']: column['nullable'] for column in inspector.get_columns(name)
@@ -1455,7 +1741,27 @@ class MigrationTests(unittest.TestCase):
                 wanted = {index.name for index in model.indexes}
                 self.assertEqual({index['name'] for index in inspector.get_indexes(name)}, wanted, name)
             migration.upgrade()  # on a database that create_all() has already filled
+            discounts.upgrade()
+            discounts.downgrade()
             migration.downgrade()
+
+    def test_discount_codes_leave_the_orders_as_they_are(self):
+        tables, discounts = (importlib.import_module(f'migrations.versions.{name}') for name in (
+            'x8f9a0b1c2d3_add_software_licenses', 'c3e4f5a6b7d8_add_software_discount_codes'))
+        engine = sa.create_engine('sqlite://')
+        with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+            tables.upgrade()
+            orders = "SELECT sql FROM sqlite_master WHERE name = 'software_orders'"
+            before = connection.execute(sa.text(orders)).scalar()
+            connection.execute(sa.text(
+                "INSERT INTO software_orders (id, customer_id, kind, amount_cents, status, stripe_session_id, created_at) "
+                "VALUES (4, 1, 'license', 9900, 'paid', 'cs_1', '2026-12-16')"))
+            discounts.upgrade()
+            discounts.upgrade()  # once more changes nothing
+            after = connection.execute(sa.text(orders)).scalar()
+            self.assertEqual(after.replace(', discount_code_id INTEGER', ''), before)  # added to, not copied
+            self.assertEqual(connection.execute(sa.text(
+                'SELECT id, amount_cents, status, discount_code_id FROM software_orders')).all(), [(4, 9900, 'paid', None)])
 
 
 def stripe_with_products(names):

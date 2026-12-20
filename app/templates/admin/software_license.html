@@ -30,6 +30,6 @@
 </div>
 <div class="table-card p-3 p-md-4">
     <h3 class="h5">Payments</h3>
-    <table class="table align-middle"><tbody>{% for order in (customer.orders if customer else []) %}<tr><td>{{ order.created_at.strftime('%m/%d/%Y') }}</td><td>{{ order.kind | title }}{{ ' x ' ~ order.quantity if order.kind == 'vin' }}</td><td>{{ (order.amount_cents / 100) | format_currency }}</td><td>{{ order.status | title }}</td><td class="small text-muted text-break">{{ order.stripe_invoice_id or order.stripe_payment_intent or '' }}</td></tr>{% else %}<tr><td class="text-muted">No payments.</td></tr>{% endfor %}</tbody></table>
+    <table class="table align-middle"><tbody>{% for order in (customer.orders if customer else []) %}<tr><td>{{ order.created_at.strftime('%m/%d/%Y') }}</td><td>{{ order.kind | title }}{{ ' x ' ~ order.quantity if order.kind == 'vin' }}{{ ', code ' ~ order.discount_code.code if order.discount_code }}</td><td>{{ (order.amount_cents / 100) | format_currency }}</td><td>{{ order.status | title }}</td><td class="small text-muted text-break">{{ order.stripe_invoice_id or order.stripe_payment_intent or '' }}</td></tr>{% else %}<tr><td class="text-muted">No payments.</td></tr>{% endfor %}</tbody></table>
 </div>
 {% endblock %}

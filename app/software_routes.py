@@ -22,6 +22,7 @@ from app.utils import (
 software_bp = Blueprint('software', __name__)
 API = '/api/software/v1'
 SESSION_KEY = 'software_customer'
+DISCOUNT_KEY = 'software_discount'
 RESET_SECONDS = 60 * 60
 VERIFY_SECONDS = 7 * 24 * 60 * 60
 
@@ -289,9 +290,9 @@ def _page(template, title, status=200, **values):
     return render_template(f'software/{template}.html', meta_title=f'{title} | Marshall Auto LLC', **values), status
 
 
-def _prices():
+def _prices(discount=None):
     config = current_app.config
-    price, deal_ends = software_billing.license_price()
+    price, deal_ends = (discount.price_cents, None) if discount else software_billing.license_price()
     return {'price': price // 100, 'vin_price': config['SOFTWARE_VIN_PRICE_CENTS'] // 100,
             'usual_price': config['SOFTWARE_PRICE_CENTS'] // 100,
             'deal_until': (deal_ends - timedelta(seconds=1)).date() if deal_ends else None,  # its last day
@@ -427,6 +428,7 @@ def login():
 @software_bp.post('/software/logout')
 def logout():
     session.pop(SESSION_KEY, None)
+    session.pop(DISCOUNT_KEY, None)
     g.pop('software_customer', None)
     return redirect(url_for('software.index'))
 
@@ -492,17 +494,46 @@ def verify_email(token):
 @customer_required
 def account():
     customer = current_customer()
+    discount = _discount(customer)
     paid = [order for order in customer.orders if order.status in (
         SoftwareOrder.PAID, SoftwareOrder.PROCESSING, SoftwareOrder.FAILED, *SoftwareOrder.RETURNED)]
     return _page(
         'account', 'Your LamboDiag Account', customer=customer, license=customer.license, orders=paid,
         processing=any(order.status == SoftwareOrder.PROCESSING for order in paid),
         releases=software.latest_releases() if customer.license and customer.license.is_valid else [],
-        platforms=PLATFORMS, **_prices())
+        platforms=PLATFORMS, discount=discount, **_prices(discount))
+
+
+def _discount(customer):
+    """The discount code entered earlier, while a license can be bought and the code still counts."""
+    entered = session.get(DISCOUNT_KEY)
+    if not entered or software_billing.can_buy_license(customer):
+        return None
+    try:
+        return software_billing.discount_for(customer, entered)
+    except software_billing.DiscountError as exc:
+        session.pop(DISCOUNT_KEY)
+        flash(str(exc), 'warning')
+        return None
 
 
 def _back():
     return redirect(url_for('software.account'))
+
+
+@software_bp.post('/software/discount')
+@customer_required
+def discount():
+    """Enter a discount code, or take it off again. The account page then shows the price with it."""
+    customer = current_customer()
+    if request.form.get('remove'):
+        session.pop(DISCOUNT_KEY, None)
+    elif not _limited(f'discount:{customer.id}', 10, 600):
+        try:
+            session[DISCOUNT_KEY] = software_billing.discount_for(customer, request.form.get('code')).code
+        except software_billing.DiscountError as exc:
+            flash(str(exc), 'danger')
+    return _back()
 
 
 @software_bp.post('/software/verify')
@@ -530,10 +561,13 @@ def checkout():
         return _back()
     try:
         quantity = int(request.form.get('quantity') or 1)
-        return redirect(software_billing.start_checkout(customer, kind, quantity), code=303)
+        return redirect(software_billing.start_checkout(
+            customer, kind, quantity, discount=request.form.get('discount')), code=303)
     except ValueError:
         abort(400)
     except software_billing.BillingError as exc:
+        if isinstance(exc, software_billing.DiscountError):
+            session.pop(DISCOUNT_KEY, None)  # the page shows the usual price again
         flash(str(exc), 'danger')
     except Exception:
         current_app.logger.exception('Software checkout failed for customer %s', customer.id)

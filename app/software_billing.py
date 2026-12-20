@@ -7,16 +7,22 @@ Nothing is believed because a browser or a message says so: every event only nam
 is then read from Stripe again. That makes it harmless if events come twice, late or out of order.
 """
 import calendar
+import re
+import secrets
 from datetime import datetime, timedelta
 
 import click
 from flask import current_app
-from sqlalchemy import update
+from sqlalchemy import and_, or_, update
 
 from app import db
 from app.models import utcnow
-from app.software import create_license, send_license_mail, send_mail, site_link, test_key_refused
-from app.software_models import FOREVER, SoftwareCustomer, SoftwareLicense, SoftwareOrder
+from app.software import (
+    KEY_ALPHABET, create_license, send_license_mail, send_mail, site_link, test_key_refused,
+)
+from app.software_models import (
+    FOREVER, SoftwareCustomer, SoftwareDiscountCode, SoftwareLicense, SoftwareOrder,
+)
 from app.utils import DEALERSHIP_TIMEZONE, to_dealership_time
 
 PRODUCTS = {
@@ -27,11 +33,17 @@ PRODUCTS = {
 DEAL_PRICE_CENTS = 9900
 DEAL_STARTS = datetime(2026, 12, 15, tzinfo=DEALERSHIP_TIMEZONE)
 DEAL_ENDS = datetime(2026, 12, 17, tzinfo=DEALERSHIP_TIMEZONE)  # the first moment at the usual price
+# How long a payment page at a code's price stays open at most, and keeps one use of the code for that customer.
+DISCOUNT_HOLD = timedelta(hours=1)
 LIVE = ('active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused')
 
 
 class BillingError(Exception):
     """Shown to the customer as it is."""
+
+
+class DiscountError(BillingError):
+    """The discount code cannot be used."""
 
 
 def license_price():
@@ -41,6 +53,44 @@ def license_price():
     if DEAL_STARTS <= to_dealership_time(utcnow()) < DEAL_ENDS:
         return DEAL_PRICE_CENTS, DEAL_ENDS
     return current_app.config['SOFTWARE_PRICE_CENTS'], None
+
+
+# ------------------------------ DISCOUNT CODES ------------------------------
+
+def normalize_discount_code(text):
+    """The code as stored, whatever spaces, dashes and case it was typed with."""
+    return re.sub(r'[^A-Z0-9]', '', str(text or '').upper())
+
+
+def new_discount_code():
+    return ''.join(secrets.choice(KEY_ALPHABET) for _ in range(10))
+
+
+def discount_for(customer, typed):
+    """The discount code this customer may use now, or a DiscountError that says why not."""
+    code = SoftwareDiscountCode.query.filter_by(code=normalize_discount_code(typed)).first()
+    if code is None:
+        raise DiscountError('This discount code is not known. Please check it for a typing mistake.')
+    if code.email and code.email != customer.email:
+        raise DiscountError('This discount code was made for an account with another email address.')
+    if code.withdrawn or code.has_ended:
+        raise DiscountError('This discount code is no longer valid.')
+    if _discount_uses(code, besides=customer) >= code.max_uses:
+        raise DiscountError('This discount code has been used, or is in use for a payment right now.')
+    if code.price_cents >= license_price()[0]:
+        raise DiscountError('The license costs no more without this discount code right now.')
+    return code
+
+
+def _discount_uses(code, besides=None):
+    """How often a code is taken, with the payment pages that are open now, except those of one customer."""
+    open_now = [SoftwareOrder.status == SoftwareOrder.PENDING,
+                SoftwareOrder.created_at > utcnow() - DISCOUNT_HOLD - timedelta(minutes=5)]
+    if besides is not None:
+        open_now.append(SoftwareOrder.customer_id != besides.id)
+    return SoftwareOrder.query.filter(
+        SoftwareOrder.discount_code_id == code.id,
+        or_(SoftwareOrder.status.in_(SoftwareOrder.BOUGHT), and_(*open_now))).count()
 
 
 # ------------------------------ STRIPE ------------------------------
@@ -150,16 +200,20 @@ def can_buy_license(customer):
     return ''
 
 
-def start_checkout(customer, kind, quantity=1):
-    """Open Stripe's payment page. Returns its address."""
-    stripe, config, deal_ends = gateway(), current_app.config, None
+def start_checkout(customer, kind, quantity=1, discount=None):
+    """Open Stripe's payment page. Returns its address. A discount code only counts for the license."""
+    stripe, config, closes, code = gateway(), current_app.config, None, None
     if kind == SoftwareOrder.LICENSE:
         if reason := can_buy_license(customer):
             raise BillingError(reason)
         for order in SoftwareOrder.query.filter_by(
                 customer_id=customer.id, kind=SoftwareOrder.LICENSE, status=SoftwareOrder.PROCESSING).all():
             order.status = SoftwareOrder.FAILED  # a bank payment from weeks ago that never arrived
-        quantity, (amount, deal_ends) = 1, license_price()
+        quantity, (amount, closes) = 1, license_price()
+        if discount:  # one that no longer counts stops here: the page showed its price, not the usual one
+            code = discount_for(customer, discount)
+            closes = to_dealership_time(utcnow()) + DISCOUNT_HOLD
+            amount, closes = code.price_cents, min(closes, to_dealership_time(code.ends_at) or closes)
     else:
         if not (customer.license and customer.license.is_valid):
             raise BillingError('Extra VINs are added to a valid license. Buy the license first.')
@@ -174,6 +228,8 @@ def start_checkout(customer, kind, quantity=1):
     stripe.ensure_product(product, name)
     price = {'currency': 'usd', 'unit_amount': amount, 'product': product}
     labels = {'software_customer': str(customer.id), 'kind': kind, 'quantity': str(quantity)}
+    if code:
+        labels['discount'] = code.code
     params = {
         'mode': 'payment',
         'customer': customer.stripe_customer_id,
@@ -184,26 +240,32 @@ def start_checkout(customer, kind, quantity=1):
         'success_url': site_link('software.checkout_done') + '?session_id={CHECKOUT_SESSION_ID}',
         'cancel_url': site_link('software.account'),
     }
-    if deal_ends:
-        params['expires_at'] = _open_until(deal_ends)
+    if closes:
+        params['expires_at'] = _open_until(closes)
     if config['STRIPE_AUTOMATIC_TAX']:
         price['tax_behavior'] = 'exclusive'
         params |= {'automatic_tax': {'enabled': True}, 'customer_update': {'address': 'auto'},
                    'billing_address_collection': 'required'}
     session = stripe.create_session(params)
-    db.session.add(SoftwareOrder(
+    order = SoftwareOrder(
         customer_id=customer.id, kind=kind, quantity=quantity, amount_cents=amount * quantity,
-        stripe_session_id=session['id']))
+        stripe_session_id=session['id'], discount_code=code)
+    db.session.add(order)
     db.session.commit()
+    if code and _discount_uses(code) > code.max_uses:  # someone else took the last use at the same moment
+        stripe.expire_session(session['id'])
+        order.status = SoftwareOrder.EXPIRED
+        db.session.commit()
+        raise DiscountError('This discount code has been used, or is in use for a payment right now.')
     return session['url']
 
 
-def _open_until(deal_ends):
-    """When Stripe closes a checkout at the lower price: with the deal, as far as Stripe allows.
+def _open_until(closes):
+    """When Stripe closes a checkout at a lower price: at this moment, as far as Stripe allows.
 
     It takes 30 minutes to 24 hours from now. We stay a little inside that, as its clock is not ours."""
     now = to_dealership_time(utcnow())
-    return int(min(max(deal_ends, now + timedelta(minutes=31)), now + timedelta(hours=23)).timestamp())
+    return int(min(max(closes, now + timedelta(minutes=31)), now + timedelta(hours=23)).timestamp())
 
 
 def _close_open_sessions(stripe, customer, kind):
@@ -479,7 +541,8 @@ def _restore_order(session, labels):
     customer.stripe_customer_id = stripe_id
     order = SoftwareOrder(
         customer_id=customer.id, kind=labels['kind'], quantity=int(labels.get('quantity') or 1),
-        amount_cents=session.get('amount_total') or 0, stripe_session_id=session['id'])
+        amount_cents=session.get('amount_total') or 0, stripe_session_id=session['id'],
+        discount_code=SoftwareDiscountCode.query.filter_by(code=labels.get('discount') or '').first())
     db.session.add(order)
     db.session.commit()
     return order

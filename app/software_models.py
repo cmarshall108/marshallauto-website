@@ -148,6 +148,7 @@ class SoftwareOrder(db.Model):
     PENDING, PROCESSING, PAID, FAILED, REFUNDED, DISPUTED, EXPIRED = (
         'pending', 'processing', 'paid', 'failed', 'refunded', 'disputed', 'expired')
     RETURNED = (REFUNDED, DISPUTED)
+    BOUGHT = (PROCESSING, PAID, *RETURNED)
 
     id = db.Column(db.Integer, primary_key=True)
     customer_id = db.Column(
@@ -160,10 +161,39 @@ class SoftwareOrder(db.Model):
     stripe_invoice_id = db.Column(db.String(64), unique=True, nullable=True)
     stripe_payment_intent = db.Column(db.String(64), nullable=True, index=True)
     receipt_url = db.Column(db.Text, nullable=True)
+    discount_code_id = db.Column(
+        db.Integer, db.ForeignKey('software_discount_codes.id'), nullable=True, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     paid_at = db.Column(db.DateTime, nullable=True)
 
     customer = db.relationship('SoftwareCustomer', back_populates='orders')
+    discount_code = db.relationship('SoftwareDiscountCode', back_populates='orders')
+
+
+class SoftwareDiscountCode(db.Model):
+    """A lower price for the license, for whoever enters the code on the account page."""
+    __tablename__ = 'software_discount_codes'
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(32), unique=True, nullable=False, index=True)  # only A-Z and 0-9
+    price_cents = db.Column(db.Integer, nullable=False)  # what the license costs with it
+    email = db.Column(db.String(254), nullable=True)  # lower case; only this account may use it
+    max_uses = db.Column(db.Integer, nullable=False, default=1)
+    ends_at = db.Column(db.DateTime, nullable=True)  # the first moment it no longer counts
+    withdrawn = db.Column(db.Boolean, nullable=False, default=False)
+    note = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    orders = db.relationship('SoftwareOrder', back_populates='discount_code', order_by='SoftwareOrder.id')
+
+    @property
+    def has_ended(self):
+        return self.ends_at is not None and utcnow() >= self.ends_at
+
+    @property
+    def used_orders(self):
+        """Those that took a use for good. A bank payment that fails gives its use back."""
+        return [order for order in self.orders if order.status in SoftwareOrder.BOUGHT]
 
 
 class SoftwareRelease(db.Model):

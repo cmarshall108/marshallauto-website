@@ -60,6 +60,31 @@
     </table></div>
     <p class="text-muted small mb-0">To take a key back, open it and choose Withdraw license.</p>
 </div>
+<div class="table-card p-3 p-md-4 mb-4" id="discounts">
+    <h3 class="h5">Discount codes</h3>
+    <p class="text-muted">A code lowers the price of the license, not of extra VINs. The customer signs in, enters it on the account page under Buy LamboDiag and pays the price you set here.</p>
+    <form method="POST" action="{{ url_for('admin.software_discount_create') }}" class="row g-3 align-items-end mb-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-md-3"><label class="form-label" for="discount-price">Price with the code</label><div class="input-group"><span class="input-group-text">$</span><input type="number" id="discount-price" name="price" class="form-control" min="1" max="{{ usual_price - 1 }}" required></div></div>
+        <div class="col-md-6"><label class="form-label" for="discount-email">Only for this account (optional)</label><input type="email" id="discount-email" name="email" class="form-control" maxlength="254" placeholder="Email address of the account"></div>
+        <div class="col-md-3"><label class="form-label" for="discount-uses">Uses (1: one time)</label><input type="number" id="discount-uses" name="uses" class="form-control" min="1" max="1000" value="1" required></div>
+        <div class="col-md-4"><label class="form-label" for="discount-code">Code (optional)</label><input id="discount-code" name="code" class="form-control" maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Empty: we make one"></div>
+        <div class="col-md-8"><label class="form-label" for="discount-until">Valid until, Eastern time (optional)</label><input type="datetime-local" id="discount-until" name="until" class="form-control"></div>
+        <div class="col-md-9"><label class="form-label" for="discount-note">Note (optional)</label><input id="discount-note" name="note" class="form-control" maxlength="255" placeholder="Who or what it is for"></div>
+        <div class="col-md-3"><button class="btn btn-primary w-100">Create code</button></div>
+    </form>
+    <div class="table-responsive"><table class="table align-middle">
+        <thead><tr><th>Code</th><th>Price</th><th>For</th><th>Used</th><th>Valid until</th><th></th></tr></thead>
+        <tbody>{% for code in discount_codes %}{% set used = code.used_orders %}<tr>
+            <td class="font-monospace">{{ code.code }}{% if code.withdrawn or code.has_ended %}<div class="small text-danger">{{ 'Withdrawn' if code.withdrawn else 'Ended' }}</div>{% endif %}</td>
+            <td>{{ (code.price_cents / 100) | format_currency }}</td>
+            <td class="text-break">{{ code.email or 'Anyone' }}{% if code.note %}<div class="small text-muted">{{ code.note }}</div>{% endif %}</td>
+            <td>{{ used|length }} of {{ code.max_uses }}{% for order in used %}<div class="small text-muted text-break">{{ order.customer.email }}, {{ order.status }}</div>{% endfor %}</td>
+            <td>{{ (code.ends_at | to_dealership_time).strftime('%m/%d/%Y %I:%M %p') if code.ends_at else 'No end' }}</td>
+            <td class="text-end"><form method="POST" action="{{ url_for('admin.software_discount_toggle', code_id=code.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ 'Offer again' if code.withdrawn else 'Withdraw' }}</button></form></td>
+        </tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-4">No discount codes yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>
 <div class="table-card p-3 p-md-4 mb-4">
     <h3 class="h5">Give a license without payment</h3>
     <p class="text-muted">For ourselves or as a courtesy. It has no end; open it to set one. The person needs an account on the website first.</p>

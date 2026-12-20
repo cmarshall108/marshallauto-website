@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.admin import admin_bp, admin_role_required
@@ -12,9 +13,12 @@ from app.software import (
     FREE_KEYS_AT_ONCE, PLATFORMS, SoftwareError, create_free_licenses, create_license, register_vin,
     send_license_mail, site_link, software_ready, version_tuple,
 )
+from app.software_billing import new_discount_code, normalize_discount_code
 from app.software_models import (
-    FOREVER, SoftwareCustomer, SoftwareDevice, SoftwareLicense, SoftwareLicenseVin, SoftwareOrder, SoftwareRelease,
+    FOREVER, SoftwareCustomer, SoftwareDevice, SoftwareDiscountCode, SoftwareLicense, SoftwareLicenseVin,
+    SoftwareOrder, SoftwareRelease,
 )
+from app.utils import dealership_local_to_utc
 
 
 def _log(action, license_):
@@ -59,7 +63,9 @@ def software_licenses():
         releases=releases[:24], platforms=PLATFORMS, income=income / 100, valid=len(licenses),
         valid_free=sum(license_.free_batch is not None for license_ in licenses), free_keys=free_keys,
         to_hand_out=[license_ for license_ in licenses if batch and license_.free_batch == batch and not license_.is_used],
-        free_limit=FREE_KEYS_AT_ONCE, signup_link=site_link('software.signup'))
+        free_limit=FREE_KEYS_AT_ONCE, signup_link=site_link('software.signup'),
+        discount_codes=SoftwareDiscountCode.query.order_by(SoftwareDiscountCode.id.desc()).limit(200).all(),
+        usual_price=current_app.config['SOFTWARE_PRICE_CENTS'] // 100)
 
 
 @admin_bp.post('/software/grant')
@@ -97,6 +103,65 @@ def software_free_keys():
         'Software: %s free keys made by %s, batch %s (%s)', count, current_user.username, batch, note or 'no note')
     flash(f"{count} free license key{'' if count == 1 else 's'} created.", 'success')
     return redirect(url_for('admin.software_licenses', batch=batch, _anchor='free-keys'))
+
+
+@admin_bp.post('/software/discounts')
+@admin_role_required
+def software_discount_create():
+    """A code that lowers the price of the license, for one customer or for several."""
+    back = redirect(url_for('admin.software_licenses', _anchor='discounts'))
+    typed = (request.form.get('code') or '').strip()
+    code = normalize_discount_code(typed) if typed else new_discount_code()
+    price, uses = request.form.get('price', type=int) or 0, request.form.get('uses', type=int) or 0
+    email = (request.form.get('email') or '').strip().lower() or None
+    until, ends_at, problem = request.form.get('until'), None, ''
+    usual = current_app.config['SOFTWARE_PRICE_CENTS'] // 100
+    if until:
+        try:  # entered in Eastern time
+            ends_at = dealership_local_to_utc(datetime.strptime(until, '%Y-%m-%dT%H:%M'))
+        except (ValueError, OverflowError):
+            problem = 'Enter a valid date and time for the end, or none.'
+        else:
+            problem = 'The end of the code has to be in the future.' if ends_at <= utcnow() else ''
+    if not 4 <= len(code) <= 32:
+        problem = 'Enter a code of 4 to 32 letters and digits, or leave it empty to have one made.'
+    elif not 1 <= price < usual:
+        problem = f'Enter a price in whole dollars from $1 to ${usual - 1}.'
+    elif not 1 <= uses <= 1000:
+        problem = 'Enter a number of uses from 1 to 1000.'
+    elif email and '@' not in email:
+        problem = 'Enter a valid email address, or none.'
+    if problem:
+        flash(problem, 'danger')
+        return back
+    db.session.add(SoftwareDiscountCode(
+        code=code, price_cents=price * 100, email=email, max_uses=uses, ends_at=ends_at,
+        note=(request.form.get('note') or '').strip()[:255] or None))
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash(f'There is already a discount code {code}.', 'danger')
+        return back
+    current_app.logger.warning('Software discount code %s made by %s: $%s, %s uses, for %s, until %s',
+                               code, current_user.username, price, uses, email or 'anyone', until or 'no end')
+    flash(f'Discount code {code} is ready. The license costs ${price} with it.', 'success')
+    if email and SoftwareCustomer.query.filter_by(email=email).first() is None:
+        flash(f'There is no account for {email} yet. The code only works in an account with exactly this address.',
+              'warning')
+    return back
+
+
+@admin_bp.post('/software/discounts/<int:code_id>')
+@admin_role_required
+def software_discount_toggle(code_id):
+    code = db.session.get(SoftwareDiscountCode, code_id) or abort(404)
+    code.withdrawn = not code.withdrawn
+    db.session.commit()
+    state = 'withdrawn' if code.withdrawn else 'valid again'
+    current_app.logger.warning('Software discount code %s: %s by %s', code.code, state, current_user.username)
+    flash(f'Discount code {code.code} is {state}.', 'success')
+    return redirect(url_for('admin.software_licenses', _anchor='discounts'))
 
 
 @admin_bp.get('/software/<int:license_id>')

@@ -568,6 +568,14 @@ are ordinary licenses without an order, so they never count as income, and `free
 to no account at first, and the app takes it right away. To get the download, the person creates an account and enters
 the key on the account page. The admin page lists every free key and whether it has been used; open one to withdraw it.
 
+**Discount codes.** The admin page makes codes that lower the price of the license to a whole dollar amount, for anyone or
+for the account with one email address, with a number of uses and, if wanted, the date and time it ends (Eastern). The customer
+enters the code on the account page, which then shows that price, and the checkout charges it. A code that stops
+counting in between stops the checkout; nobody is charged another price than the one shown. A payment page opened with a code
+closes after an hour, or when the code ends, and keeps one use until then. Only one opened in the last half hour stays
+open for 31 minutes, because Stripe does not take less than 30.
+A bank payment that fails gives its use back; a refund does not. Codes never change the price of extra VINs.
+
 Until December 14, 2026 the license cost $299 a year. Migration `y9a0b1c2d3e4` gives every license that was valid then no
 end, and the worker cancels its subscription in Stripe, so that nobody is charged again.
 
