@@ -268,6 +268,8 @@ class Config:
     SOFTWARE_LEASE_PRIVATE_KEY = (os.environ.get('SOFTWARE_LEASE_PRIVATE_KEY') or '').strip()
     SOFTWARE_RELEASE_PUBLIC_KEY = (os.environ.get('SOFTWARE_RELEASE_PUBLIC_KEY') or '').strip()
     SOFTWARE_RELEASE_TOKEN = (os.environ.get('SOFTWARE_RELEASE_TOKEN') or '').strip()
+    # The keys that open our own programs in the app: MSHAN101:key, with a comma between two of them.
+    SOFTWARE_PROGRAM_KEYS = (os.environ.get('SOFTWARE_PROGRAM_KEYS') or '').strip()
     # Sends all of the site's emails (resend.com). Without it they go through MAIL_SERVER.
     RESEND_API_KEY = (os.environ.get('RESEND_API_KEY') or '').strip()
     STRIPE_SECRET_KEY = (os.environ.get('STRIPE_SECRET_KEY') or '').strip()

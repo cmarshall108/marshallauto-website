@@ -600,6 +600,16 @@ end, and the worker cancels its subscription in Stripe, so that nobody is charge
 
 The admin page lists whatever is still missing.
 
+### Our own E-Gear program
+
+The app comes with our program MSHAN101 encrypted. The key is not in the app: `/api/software/v1` sends it with the lease,
+as `programs`, to an active computer on a valid license that has a 2003-08 Gallardo among its cars. The app keeps it, so
+that it works without internet afterwards; withdrawing a license does not reach a computer that stays offline.
+
+`SOFTWARE_PROGRAM_KEYS` holds the keys. Copy that line from `keys/program-keys.env` in the app's repository into this
+site's `.env` and restart the site. Never change the key of a program that is out: every installed copy still needs it.
+Without the line licenses work as before, and only this program cannot be flashed.
+
 ### Versions
 
 The app's release workflow sends each build to `/api/software/v1/releases` with `SOFTWARE_RELEASE_TOKEN`. The site

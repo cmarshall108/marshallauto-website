@@ -738,7 +738,8 @@ def _licensed(body, *, lock=False):
 def _lease_answer(license_, device):
     lease = software.make_lease(license_, device)
     db.session.commit()
-    return {'lease': lease, 'account_url': software.site_link('software.account')}
+    return {'lease': lease, 'account_url': software.site_link('software.account'),
+            'programs': software.programs_for(license_)}
 
 
 @software_bp.post(f'{API}/activate')

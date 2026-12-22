@@ -43,6 +43,9 @@ VIN_PATTERN = re.compile('|'.join((
     f'ZA9[DER]{_ANY}{{13}}',  # Diablo
     f'ZHW(?![BG]){_ANY}{{3}}Z[DFX]{_ANY}{{9}}',  # Aventador (ZD), Huracán (ZF, ZX)
 )))
+# The Gallardo of 2003-08, which our own E-Gear programs are for: the tenth place is not an LP's year.
+PROGRAM_VIN_PATTERN = re.compile(f'ZHWG{_ANY}{{5}}[0-8F-HJ-NPR-Z]{_ANY}{{7}}')
+PROGRAM_NAME_PATTERN = re.compile(r'[A-Z0-9]{1,32}')
 MODEL_NAMES = 'Gallardo, Murciélago, Diablo, Aventador and Huracán'
 DEVICE_PATTERN = re.compile(r'[0-9a-f]{64}')
 VERSION_PATTERN = re.compile(r'\d{1,5}\.\d{1,5}\.\d{1,5}')
@@ -254,6 +257,25 @@ def make_lease(license_, device):
     return f'{payload}.{b64u(_lease_key().sign(b"lambodiag-lease-v1." + payload.encode()))}'
 
 
+# ------------------------------ PROGRAMS ------------------------------
+
+def program_keys():
+    """The keys of our own programs by name. One that is not 32 bytes long is left out."""
+    entries = (entry.partition(':') for entry in (current_app.config.get('SOFTWARE_PROGRAM_KEYS') or '').split(','))
+    keys = {name.strip(): key.strip() for name, _, key in entries}
+    return {name: key for name, key in keys.items()
+            if PROGRAM_NAME_PATTERN.fullmatch(name) and len(b64u_decode(key)) == 32}
+
+
+def programs_for(license_):
+    """What opens the programs that come encrypted with the app, for a license with a car they fit.
+
+    The app keeps them with its lease, so that a car can be programmed in a garage without internet.
+    """
+    fits = any(PROGRAM_VIN_PATTERN.fullmatch(vin) for vin in license_.usable_vins)
+    return program_keys() if fits else {}
+
+
 # ------------------------------ RELEASES ------------------------------
 
 def releases_dir():
@@ -440,6 +462,8 @@ def software_ready():
         missing.append('SOFTWARE_RELEASE_PUBLIC_KEY: new versions are refused.')
     if len(config.get('SOFTWARE_RELEASE_TOKEN') or '') < 32:
         missing.append('SOFTWARE_RELEASE_TOKEN: the release workflow cannot send builds.')
+    if not program_keys():
+        missing.append('SOFTWARE_PROGRAM_KEYS: the app cannot open our own E-Gear program.')
     if not mail_ready():
         missing.append('RESEND_API_KEY: no license keys or password resets are emailed.')
     return missing

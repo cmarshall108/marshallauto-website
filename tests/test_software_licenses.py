@@ -1273,6 +1273,43 @@ class ApiTests(SoftwareTestCase):
         with patch('app.software_routes.rate_limit_exceeded', return_value=True):
             self.refused(self.api('/activate', license_), 429, 'rate_limited')
 
+    def test_the_key_to_our_program_goes_to_a_license_with_a_car_it_fits(self):
+        key, lp = software.b64u(b'k' * 32), 'ZHWGU54T49LA00000'
+        self.app.config['SOFTWARE_PROGRAM_KEYS'] = f' MSHAN101:{key} , SHORT:abc,,nonsense'
+        license_ = self.buy()
+        license_.vin_slots = 3
+        db.session.commit()
+        self.assertEqual(self.api('/activate', license_).get_json()['programs'], {})  # no car yet
+        for vin in (lp, 'ZHWBU37S19LA00001'):  # cars it does not fit
+            self.assertEqual(self.api('/vins', license_, vin=vin).get_json()['programs'], {})
+        for answer in (self.api('/vins', license_, vin=VIN), self.api('/refresh', license_),
+                       self.api('/activate', license_)):
+            self.assertEqual(answer.get_json()['programs'], {'MSHAN101': key})
+            self.assertNotIn('programs', self.lease(answer))
+        self.assertNotIn(key, self.client.get('/software/account').get_data(as_text=True))
+
+        self.assertNotIn(key, self.api('/refresh', license_, device='b' * 64).get_data(as_text=True))
+        license_.vin_slots = 2  # the payment for the car was returned
+        db.session.commit()
+        self.assertEqual(self.api('/refresh', license_).get_json()['programs'], {})
+        license_.vin_slots, license_.status = 3, SoftwareLicense.REVOKED
+        db.session.commit()
+        answer = self.api('/refresh', license_)
+        self.refused(answer, 403, 'revoked')
+        self.assertNotIn(key, answer.get_data(as_text=True))
+
+    def test_without_the_programs_key_everything_else_works(self):
+        license_ = self.buy()
+        self.api('/activate', license_)
+        for setting in ('', 'MSHAN101', 'MSHAN101:', 'MSHAN101:abc', ':', '\u00e9:\u00e9'):
+            self.app.config['SOFTWARE_PROGRAM_KEYS'] = setting
+            answer = self.api('/vins', license_, vin=VIN)
+            self.assertEqual(self.lease(answer)['vins'], [VIN])
+            self.assertEqual(answer.get_json()['programs'], {})
+            self.assertTrue(any('SOFTWARE_PROGRAM_KEYS' in line for line in software.software_ready()))
+        self.app.config['SOFTWARE_PROGRAM_KEYS'] = 'MSHAN101:' + software.b64u(b'k' * 32)
+        self.assertFalse(any('SOFTWARE_PROGRAM_KEYS' in line for line in software.software_ready()))
+
     def test_without_a_signing_key_nothing_is_activated(self):
         license_ = self.buy()
         self.app.config['SOFTWARE_LEASE_PRIVATE_KEY'] = ''
