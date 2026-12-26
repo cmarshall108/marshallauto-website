@@ -2,7 +2,7 @@
 {% macro shot(name, alt, sizes, eager=false) %}
 {% set base = 'images/software/' ~ name %}
 <a href="{{ asset_url(base ~ '-1600.webp') }}" target="_blank" rel="noopener" aria-label="{{ alt }}: open the full-size picture">
-    <img src="{{ asset_url(base ~ '-800.webp') }}" srcset="{{ asset_url(base ~ '-800.webp') }} 800w, {{ asset_url(base ~ '-1600.webp') }} 1600w" sizes="{{ sizes }}" width="800" height="{{ 447 if name == 'e-gear' else 431 }}" alt="{{ alt }}"{% if eager %} fetchpriority="high"{% else %} loading="lazy"{% endif %}>
+    <img src="{{ asset_url(base ~ '-800.webp') }}" srcset="{{ asset_url(base ~ '-800.webp') }} 800w, {{ asset_url(base ~ '-1600.webp') }} 1600w" sizes="{{ sizes }}" width="800" height="431" alt="{{ alt }}"{% if eager %} fetchpriority="high"{% else %} loading="lazy" decoding="async"{% endif %}>
 </a>
 {% endmacro %}
 {# A label on a photo: a line from the label to the thing it names. Coordinates are in a 2000 x 1500 photo. #}
@@ -24,14 +24,15 @@
 </div>
 {% endmacro %}
 {% block meta_keywords_block %}
-<meta name="keywords" content="Lamborghini diagnostic software, Gallardo diagnostic software, Gallardo scan tool, Murciélago, Aventador, Huracán, Diablo, e-gear clutch wear, Leonardo diagnostic tool alternative, LaRA diagnostic, LaRA-AS, TEXA, TEXA IDC6, KKL VAG-COM 409.1">
+<meta name="keywords" content="Lamborghini diagnostic software, Gallardo diagnostic software, Gallardo scan tool, Murciélago, Aventador, Huracán, Diablo, e-gear clutch wear, e-gear software, Gallardo engine ECU, Leonardo diagnostic tool alternative, LaRA diagnostic, LaRA-AS, TEXA, TEXA IDC6, KKL VAG-COM 409.1">
 {% endblock %}
 {% block content %}
 <section class="page-head">
     <div class="container sw-hero">
         <div>
             <h1>Diagnostics for your Lamborghini</h1>
-            <p>LamboDiag is made around the 2003&ndash;2008 Gallardo: fault codes, e-gear clutch wear and drive efficiency, live values and service functions, on your own computer. It also covers the Gallardo LP, Murci&eacute;lago, Aventador, Hurac&aacute;n and Diablo. <a href="#models">See what it does on your car</a>.</p>
+            <p>LamboDiag is made around the 2003&ndash;2008 Gallardo: fault codes, E-Gear clutch wear, live values, settings and service functions, on your own computer. New: <a href="#pictures-engine-units">what both engine units do, live</a>, and <a href="#e-gear-programs">our own programs for the E-Gear</a>.</p>
+            <p>It also covers the Gallardo LP, Murci&eacute;lago, Aventador, Hurac&aacute;n and Diablo. <a href="#models">See what it does on your car</a>.</p>
             <p class="sw-price">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} once, one VIN included</p>
             {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
             <div class="page-actions">
@@ -43,7 +44,7 @@
                 {% endif %}
             </div>
         </div>
-        <figure class="sw-shot">{{ shot('main-menu', 'LamboDiag main menu with a Gallardo Spyder', '(max-width: 991px) 100vw, 58vw', true) }}</figure>
+        <figure class="sw-shot">{{ shot(main_menu, 'LamboDiag main menu with a Gallardo Spyder', '(max-width: 991px) 100vw, 58vw', true) }}</figure>
     </div>
 </section>
 
@@ -65,30 +66,83 @@
     </div>
 </section>
 
-<section class="section-padding pt-0" aria-labelledby="sw-tour">
+<section class="section-padding pt-0" id="pictures" aria-labelledby="sw-tour">
     <div class="container">
         <div class="section-head"><div>
             <h2 id="sw-tour" class="section-title">What you see when it is plugged in</h2>
             <p class="section-subtitle">The values in these pictures were read from our own 2007 Spyder. Select one to see it full size.</p>
         </div></div>
-        <div class="sw-shots">
-            {% for name, heading, text in screenshots[1:] %}
-            <figure class="sw-shot">
-                {{ shot(name, heading, '(max-width: 767px) 100vw, 48vw') }}
-                <figcaption><h3>{{ heading }}</h3><p>{{ text }}</p></figcaption>
-            </figure>
+        <nav class="sw-jump" aria-label="Pictures by subject">
+            {% for key, name, about, large, shots in screenshots %}
+            <a class="chip" href="#pictures-{{ key }}">{{ name }}</a>
             {% endfor %}
-        </div>
-        <div class="section-head mt-5" id="features"><div>
+        </nav>
+        {% for key, name, about, large, shots in screenshots %}
+        <section class="sw-group" id="pictures-{{ key }}" aria-labelledby="pictures-{{ key }}-name">
+            <h3 id="pictures-{{ key }}-name">{{ name }}</h3>
+            <p>{{ about }}</p>
+            <div class="sw-shots">
+                {% for file, heading, text in shots[:large] %}
+                <figure class="sw-shot">
+                    {{ shot(file, heading, '(max-width: 767px) 100vw, ' ~ ('62vw' if loop.first and large % 2 else '48vw')) }}
+                    <figcaption><h4>{{ heading }}</h4><p>{{ text }}</p></figcaption>
+                </figure>
+                {% endfor %}
+            </div>
+            {# On a phone these stand beside each other and are swiped. Told as narrower than they are there, so that the small file is taken: at that size nobody reads the letters anyway. #}
+            <ul class="sw-more" aria-label="More pictures: {{ name }}">
+                {% for file, heading, text in shots[large:] %}
+                <li class="sw-shot">
+                    {{ shot(file, heading, '(max-width: 767px) 60vw, (max-width: 1199px) 31vw, 23vw') }}
+                    <h4>{{ heading }}</h4><p>{{ text }}</p>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="section-padding pt-0" id="features" aria-labelledby="sw-features">
+    <div class="container">
+        <div class="section-head"><div>
             <h2 id="sw-features" class="section-title">Everything it does on a 2003&ndash;2008 Gallardo</h2>
+            <p class="section-subtitle">Open a line to see what is in it.</p>
         </div></div>
         <div class="sw-features">
             {% for heading, items in features %}
-            <div>
-                <h3>{{ heading }}</h3>
-                <ul class="fact-list">{% for item in items %}<li><p>{{ item }}</p></li>{% endfor %}</ul>
-            </div>
+            <details class="sw-fold">
+                <summary><h3>{{ heading }}</h3></summary>
+                <ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>
+            </details>
             {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section class="section-padding pt-0" id="e-gear-programs" aria-labelledby="sw-programs">
+    <div class="container">
+        <div class="section-head"><div>
+            <h2 id="sw-programs" class="section-title">Another program for the E-Gear</h2>
+            <p class="section-subtitle">The program in the gearbox unit decides when the clutch takes hold and how the gears change. LamboDiag puts in another one in a few minutes: Lamborghini&rsquo;s own file, which you supply, or one of ours, which come with the app.</p>
+        </div></div>
+        <table class="sw-table sw-programs">
+            <thead><tr><th scope="col">Our program</th><th scope="col">Model years</th><th scope="col">How it drives</th><th scope="col">Where it has run</th></tr></thead>
+            <tbody>
+                {% for name, years, units, drives, ran in programs %}
+                <tr><th scope="row">{{ name }}</th><td>{{ years }}<small>{{ units }}</small></td><td>{{ drives }}</td><td>{{ ran }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="sw-notes">
+            <ul class="fact-list">
+                <li><h3>What fits</h3><p>The app reads the model year from your car&rsquo;s VIN and the number from the gearbox unit, and sends nothing if a program does not fit both. On 2006 and 2007 cars you can change between Lamborghini&rsquo;s soft and harsh programs and ours at any time.</p></li>
+                <li><h3>What you need</h3><p>The KKL cable and a battery charger. Our programs open once your car is on your license and your computer has been online. Keep Lamborghini&rsquo;s file for your unit in the app&rsquo;s flash folder: it is the way back, and it does not come with the app.</p></li>
+            </ul>
+            <ul class="fact-list">
+                <li><h3>What can go wrong</h3><p>If programming is interrupted, start it again and the app goes on with it. In the worst case the unit stays unusable. And if a program of ours does not start in your unit, the app can no longer reach it to put Lamborghini&rsquo;s file back. Leave everything alone until it has finished.</p></li>
+                <li><h3>What is normal</h3><p>With MSHAN107 and MSHAN108 the engine can rev up by itself for a second when you take your foot off at walking pace.</p></li>
+            </ul>
         </div>
     </div>
 </section>
@@ -97,7 +151,7 @@
     <div class="container">
         <div class="section-head"><div>
             <h2 id="sw-hardware" class="section-title">The two parts you need, and where they plug in</h2>
-            <p class="section-subtitle">For a 2003&ndash;2008 Gallardo: an OBD2 break out box and a KKL VAG-COM 409.1 USB cable. Both are sold online under those names. Neither is included. For another model, see <a href="#models">what you plug in</a>.</p>
+            <p class="section-subtitle">For a 2003&ndash;2008 Gallardo: an OBD2 break out box and a KKL VAG-COM 409.1 USB cable. Both are sold online under those names. Neither is included. The pages for the engine units <a href="#engine-lead">need two other parts</a>. For another model, see <a href="#models">what you plug in</a>.</p>
         </div></div>
         <div class="sw-hardware">
             {% call photo('hardware-plugs', 'An OBD2 break out box with two leads. A blue KKL cable is plugged into one lead; the other lead is free for the car.') %}
@@ -119,17 +173,29 @@
             {% endcall %}
             <div>
                 <h3>The jumper wire chooses what is read</h3>
-                <p>A Gallardo spreads its control units over three pins of the socket. The cable listens on pin 7. A jumper wire on the box brings another pin to it. LamboDiag tells you when to move it.</p>
-                <table class="sw-table">
+                <p>A Gallardo spreads its control units over four pins of the socket. The cable listens on pin 7. A jumper wire on the box brings another pin to it. LamboDiag tells you when to move it.</p>
+                <table class="sw-table sw-jumper">
                     <thead><tr><th>To read</th><th>Jumper wire</th></tr></thead>
                     <tbody>
                         <tr><td>Engine, and the car&rsquo;s VIN</td><td>None</td></tr>
-                        <tr><td>ABS, instruments, lights, comfort, steering column, spoiler</td><td>Jack 13 to jack 7</td></tr>
-                        <tr><td>E-gear</td><td>Jack 6 to jack 7</td></tr>
+                        <tr><td>ABS, instruments, lights, comfort, steering column, spoiler, Spyder roof</td><td>Jack 13 to jack 7</td></tr>
+                        <tr><td>E-Gear</td><td>Jack 6 to jack 7</td></tr>
+                        <tr><td>Airbag, only when you ask for it</td><td>Jack 14 to jack 7</td></tr>
                     </tbody>
                 </table>
                 <p class="notice mt-3 mb-0"><strong>Never put the jumper in jack 1 or jack 16.</strong> Both carry 12 volts. Use one jumper wire at a time, and switch the ignition off before you move it.</p>
             </div>
+        </div>
+        <div class="sw-lead" id="engine-lead">
+            <div>
+                <h3>For the engine units: another adapter and a lead</h3>
+                <p>Engine ECU Monitor, Engine ECU Programming and Engine ECU Service are for model years 2004 to 2008. The two engine units have a network of their own, which is not on the OBD2 port. It comes out at service connector 279, a five-way plug under the carpet of the passenger footwell.</p>
+            </div>
+            <ul class="fact-list">
+                <li><h4>A vLinker FS USB</h4><p>It has to run CAN at 1 Mbit/s. The app tests yours with nothing but the USB cable, so try it before you get a lead. A KKL cable does not work here.</p></li>
+                <li><h4>A lead from connector 279 to the adapter</h4><p>Two CAN wires, a 120 ohm resistor, and power and ground for the adapter. Each of the three pages shows how it is wired.</p></li>
+                <li><h4>A battery charger</h4><p>With the ignition on and the engine off the battery empties fast.</p></li>
+            </ul>
         </div>
     </div>
 </section>
@@ -140,16 +206,24 @@
             <h2 id="sw-fits">What you need</h2>
             <ul class="fact-list">
                 <li><h3>The right car</h3><p>A Gallardo, Murci&eacute;lago, Diablo, Aventador or Hurac&aacute;n. <a href="#models">What it does differs a lot by model</a>. The Urus and the Revuelto are not supported.</p></li>
-                <li><h3>A computer</h3><p>Windows 10 or later, macOS on Apple silicon or Intel, or Linux, 64-bit.</p></li>
-                <li><h3>The right adapter</h3><p>For a 2003&ndash;2008 Gallardo the break out box and the KKL cable <a href="#hardware">shown above</a>, with a jumper wire that fits the box. Cars read over CAN need an <a href="#models">ELM-type adapter</a> instead: a KKL cable cannot read them.</p></li>
+                <li><h3>A computer</h3><p>Windows 10 or later, macOS 14 or later on Apple silicon or Intel, or a Linux system from 2022 or later, 64-bit. <strong>On Windows, run LamboDiag as administrator</strong>, or an update cannot install itself.</p></li>
+                <li><h3>The right adapter</h3><p>For a 2003&ndash;2008 Gallardo the break out box and the KKL cable <a href="#hardware">shown above</a>, with a jumper wire that fits the box, and for the engine units a <a href="#engine-lead">vLinker FS USB and a lead</a>. Cars read over CAN need an <a href="#models">ELM-type adapter</a> instead: a KKL cable cannot read them.</p></li>
             </ul>
         </div>
         <div>
             <h2>Know before you buy</h2>
             <ul class="fact-list">
-                <li><h3>Where it has been tested</h3><p>On one car so far, a 2007 Gallardo Spyder with e-gear, and on no other model. There it read the engine, e-gear, ABS/ESP, instruments, lights, steering column, comfort unit, spoiler, roof and airbag, and recorded a drive.</p></li>
-                <li><h3>Values marked as unconfirmed</h3><p>No factory document for the e-gear data is public. The app shows the raw data beside each value, so a doubtful reading can be checked.</p></li>
-                <li><h3>What it does not do</h3><p>It does not program keys or the immobilizer, and it does not change the mileage. Programming the e-gear&rsquo;s software and writing the G.F.A.&rsquo;s VIN are new and have not been run on a car yet.</p></li>
+                <li><h3>Where it has been tested</h3><p>On one car, our own 2007 Gallardo Spyder with E-Gear, and on no other model. There it read the engine, E-Gear, ABS/ESP, instruments, lights, steering column, comfort unit, spoiler, roof and airbag, worked needles, lamps and locks, and taught two remotes. It recorded ten drives of the E-Gear and one of both engine units, saved a backup of both engine units, and programmed the E-Gear with Lamborghini&rsquo;s own file and with our programs MSHAN101 and MSHAN107.</p></li>
+                <li><h3>What has not run on a car yet</h3>
+                    <ul>
+                        <li>Engine ECU Service, and the backup of a G.F.A.</li>
+                        <li>In Engine ECU Monitor the misfires by cylinder, the values of the G.F.A. and the records.</li>
+                        <li>E-Gear Service as it is now, apart from programming. An earlier bleeding ran on our car, and self-learning began there and did not finish.</li>
+                        <li>Our other E-Gear programs.</li>
+                        <li>Settings Backup, Supply Voltages, Driveway Checks, and most of the settings and output tests.</li>
+                    </ul>
+                    <p>The engine and E-Gear functions have run on simulated units. Read what a function says before you start it, and watch closely the first time.</p></li>
+                <li><h3>What it does not do</h3><p>It does not program keys or the immobilizer. It does not write to the engine units of a 2004&ndash;2008 Gallardo yet: that comes with the next version. The climate and tire pressure units of these cars are on a network of their own, which most cables do not reach.</p></li>
             </ul>
         </div>
     </div>
@@ -201,12 +275,66 @@
             </tbody>
         </table></div>
         <h2 class="h3 mt-5 mb-3">Questions about Lamborghini diagnostic tools</h2>
-        <div class="fact-list prose">
+        <div class="prose">
             {% for question, answer in questions %}
-            <div><h3>{{ question }}</h3><p>{{ answer }}</p></div>
+            <details class="sw-fold"><summary><h3>{{ question }}</h3></summary><p>{{ answer }}</p></details>
             {% endfor %}
         </div>
         <p class="fine-print mt-4 mb-0">Leonardo, LaRA and TEXA IDC6 are products and names of their owners. LamboDiag is not made, endorsed or supported by any of them.</p>
     </div>
 </section>
+<dialog class="sw-viewer" id="sw-viewer" aria-labelledby="sw-viewer-name">
+    <img src="data:," alt="" width="1600" height="861">
+    <div class="sw-viewer-bar">
+        <div>
+            <h2 id="sw-viewer-name"></h2>
+            <p></p>
+        </div>
+        <button type="button" class="btn btn-outline-light btn-sm" data-step="-1">Previous</button>
+        <button type="button" class="btn btn-outline-light btn-sm" data-step="1" autofocus>Next</button>
+        <button type="button" class="btn btn-outline-light btn-sm" data-step="0">Close</button>
+    </div>
+</dialog>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+    // Full-size pictures one after the other, with the arrow keys too. Without this each link opens its picture by
+    // itself, and so it stays on a phone, where that is the best way to zoom in.
+    var viewer = document.getElementById('sw-viewer');
+    if (!viewer.showModal || !window.matchMedia) return;
+    var links = Array.prototype.slice.call(document.querySelectorAll('.sw-shot a'));
+    var image = viewer.querySelector('img'), name = viewer.querySelector('h2'), text = viewer.querySelector('p');
+    var at = 0;
+    function show(number) {
+        at = (number + links.length) % links.length;
+        var link = links[at], small = link.querySelector('img'), words = link.parentNode.querySelector('p');
+        var full = new Image();
+        image.src = small.currentSrc || small.src;  // what is there already, until the large one is
+        image.alt = name.textContent = small.alt;
+        text.textContent = words ? words.textContent : '';
+        full.onload = function () { if (links[at] === link) image.src = full.src; };
+        full.src = link.href;
+        new Image().src = links[(at + 1) % links.length].href;
+    }
+    links.forEach(function (link, number) {
+        link.addEventListener('click', function (event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || !window.matchMedia('(min-width: 768px)').matches) return;
+            event.preventDefault();
+            show(number);
+            viewer.showModal();
+        });
+    });
+    viewer.addEventListener('click', function (event) {
+        var button = event.target.closest('button');
+        if (event.target === viewer || (button && button.dataset.step === '0')) viewer.close();
+        else if (button) show(at + Number(button.dataset.step));
+    });
+    viewer.addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowLeft') show(at - 1);
+        if (event.key === 'ArrowRight') show(at + 1);
+    });
+    viewer.addEventListener('close', function () { links[at].focus(); });
+})();
+</script>
 {% endblock %}

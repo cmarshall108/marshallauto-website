@@ -7,9 +7,40 @@
 .public-site .sw-shot a { display: block; border-radius: var(--radius); overflow: hidden; background: #000; border: 1px solid var(--line); }
 .public-site .sw-shot img { display: block; width: 100%; height: auto; }
 .public-site .sw-shot figcaption { margin-top: 0.9rem; max-width: 60ch; }
-.public-site .sw-shot h3 { margin: 0 0 0.25rem; }
+.public-site .sw-shot h4 { font-size: 1.125rem; margin: 0 0 0.25rem; }
 .public-site .sw-shot p { margin: 0; color: var(--text-muted); }
-.public-site .sw-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem clamp(1.5rem, 4vw, 3.5rem); }
+/* The tour: each group has its large pictures and, below them, the others at a third of the size */
+.public-site .sw-jump { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 2.5rem; }
+.public-site .sw-jump .chip { min-height: 44px; padding-inline: 1rem; }
+.public-site .sw-group { scroll-margin-top: 6rem; }
+.public-site .sw-group + .sw-group { margin-top: 3rem; padding-top: 2.5rem; border-top: 1px solid var(--line); }
+.public-site .sw-group > h3 { font-size: clamp(1.35rem, 2.2vw, 1.65rem); margin: 0 0 0.35rem; }
+.public-site .sw-group > p { max-width: 68ch; margin: 0 0 1.5rem; }
+.public-site .sw-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem clamp(1.5rem, 4vw, 3.5rem); }
+.public-site .sw-more { list-style: none; margin: 2.25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.75rem 1.5rem; }
+.public-site .sw-more h4 { font-size: 1rem; margin-top: 0.7rem; }
+.public-site .sw-more p { font-size: 0.94rem; line-height: 1.5; }
+/* An odd number of large ones: the first across the whole width, on a computer with its words beside it */
+.public-site .sw-shots > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 992px) {
+    .public-site .sw-shots > :first-child:nth-last-child(odd) { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: inherit; align-items: center; }
+    .public-site .sw-shots > :first-child:nth-last-child(odd) figcaption { margin: 0; }
+    .public-site .sw-shots > :first-child:nth-last-child(odd) h4 { font-size: 1.4rem; margin-bottom: 0.5rem; }
+}
+@media (max-width: 1199.98px) { .public-site .sw-more { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 767.98px) {
+    .public-site .sw-shots { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+    /* Beside each other, to swipe through. They run to the edge of the screen, so that one sees there is more. */
+    .public-site .sw-more { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(78%, 20rem); gap: 1rem; margin: 1.75rem calc(-0.5 * var(--bs-gutter-x, 1.5rem)) 0; padding: 0 calc(0.5 * var(--bs-gutter-x, 1.5rem)) 0.75rem; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: calc(0.5 * var(--bs-gutter-x, 1.5rem)); overscroll-behavior-x: contain; }
+    .public-site .sw-more > * { scroll-snap-align: start; }
+}
+.public-site .sw-viewer { width: min(96vw, 100rem, calc((100vh - 7.5rem) * 1600 / 861)); max-width: none; max-height: none; padding: 0; border: 0; border-radius: var(--radius); background: var(--ink); color: #fff; }
+.public-site .sw-viewer::backdrop { background: rgba(12, 23, 40, 0.88); }
+.public-site .sw-viewer img { display: block; width: 100%; height: auto; aspect-ratio: 1600 / 861; }
+.public-site .sw-viewer-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.75rem 1rem; }
+.public-site .sw-viewer-bar > div { flex: 1 1 20rem; }
+.public-site .sw-viewer h2 { font-size: 1.1rem; font-stretch: 100%; letter-spacing: 0; line-height: 1.3; color: #fff; margin: 0; }
+.public-site .sw-viewer p { font-size: 0.94rem; line-height: 1.45; margin: 0; color: #d5dde6; }
 .public-site .sw-plans { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; align-items: stretch; }
 .public-site .sw-plan { border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(1.25rem, 3vw, 2rem); background: var(--surface); }
 .public-site .sw-plan-main { border: 2px solid var(--ink); }
@@ -28,6 +59,7 @@
 .public-site .sw-table :is(th, td) { padding: 0.7rem 1rem 0.7rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
 .public-site .sw-table thead th { color: var(--text-muted); font-size: 0.92rem; font-weight: 600; }
 .public-site .sw-table :is(th, td):last-child { text-align: right; padding-right: 0; }
+.public-site .sw-downloads :is(th, td):not(:first-child) { white-space: nowrap; }
 .public-site .sw-hash { display: block; font-size: 0.75rem; color: var(--text-muted); word-break: break-all; }
 .public-site .sw-inline { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
 .public-site .sw-inline .form-control { max-width: 22rem; }
@@ -49,6 +81,7 @@
 .public-site .sw-number-text, .public-site .sw-label-text { font: 700 46px 'Archivo', system-ui, sans-serif; }
 .public-site .sw-number-text { fill: var(--ink); }
 .public-site .sw-label-text { fill: #fff; font-weight: 600; }
+.public-site .sw-jumper :is(th, td):last-child { white-space: nowrap; }
 .public-site .sw-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .public-site .sw-steps li { counter-increment: step; position: relative; padding: 1.1rem 0 1.1rem 3.25rem; border-bottom: 1px solid var(--line); }
 .public-site .sw-steps li::before { content: counter(step); position: absolute; left: 0; top: 1.05rem; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--orange); color: var(--ink); font-weight: 700; display: grid; place-items: center; }
@@ -64,13 +97,21 @@
     .public-site .sw-compare tr { padding: 1rem 0; border-bottom: 1px solid var(--line); }
     .public-site .sw-compare td:last-child { margin-top: 0.35rem; color: var(--text-muted); }
     .public-site .sw-compare td:last-child::before { content: "Suits: "; }
-    .public-site .sw-shots { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
 }
 .public-site .bg-light-brand .notice { background: var(--surface); }
 
-.public-site .sw-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 2rem 3rem; }
-.public-site .sw-features h3 { font-size: 1.125rem; margin: 0 0 0.6rem; }
-.public-site .sw-features .fact-list > * { padding: 0.65rem 0; }
+/* Lists and answers behind their headings, opened one by one */
+.public-site .sw-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
+.public-site .sw-fold { border-bottom: 1px solid var(--line); }
+.public-site .sw-fold > summary { display: flex; align-items: center; gap: 1rem; min-height: 56px; padding-block: 0.75rem; color: var(--ink); cursor: pointer; list-style: none; }
+.public-site .sw-fold > summary::-webkit-details-marker { display: none; }
+.public-site .sw-fold > summary::after { content: "+"; margin-left: auto; font-size: 1.5rem; line-height: 1; }
+.public-site .sw-fold[open] > summary::after { content: "\2212"; }
+.public-site .sw-fold > summary:hover h3 { text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+.public-site .sw-fold h3 { font-size: 1.125rem; margin: 0; }
+.public-site .sw-fold > ul { margin: 0 0 1.25rem; padding-left: 1.1rem; }
+.public-site .sw-fold li { margin-bottom: 0.5rem; }
+.public-site .sw-fold > p { margin: 0 0 1.25rem; }
 .public-site .sw-models :is(th, td) { vertical-align: top; overflow-wrap: normal; }
 .public-site .sw-models :is(th, td):last-child { width: 28%; text-align: left; }
 .public-site .sw-models thead th:first-child { width: 24%; }
@@ -83,4 +124,35 @@
     .public-site .sw-models td { margin-top: 0.5rem; }
     .public-site .sw-models td:last-child { color: var(--text-muted); }
     .public-site .sw-models td:last-child::before { content: "You plug in: "; }
+}
+
+/* Our programs for the E-Gear, and what to know of them */
+.public-site .sw-programs :is(th, td) { vertical-align: top; overflow-wrap: normal; }
+.public-site .sw-programs :is(th, td):last-child { width: 18%; text-align: left; }
+.public-site .sw-programs thead th:first-child { width: 14%; }
+.public-site .sw-programs tbody th { color: var(--ink); font-weight: 700; }
+.public-site .sw-programs td:nth-child(2) { width: 20%; }
+.public-site .sw-programs small { display: block; margin-top: 0.15rem; color: var(--text-muted); }
+.public-site .sw-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(1.5rem, 4vw, 3.5rem); margin-top: 1.75rem; }
+.public-site .sw-notes .fact-list { border-top: 0; }
+.public-site .fact-list li > ul { list-style: disc; margin: 0.35rem 0 0.6rem; padding-left: 1.1rem; }
+/* The lead to the engine units */
+.public-site .sw-lead { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.25rem clamp(1.5rem, 4vw, 3.5rem); margin-top: 3rem; padding-top: 2.5rem; border-top: 1px solid var(--line); scroll-margin-top: 6rem; }
+.public-site .sw-lead h4 { font-size: 1.0625rem; margin: 0 0 0.2rem; }
+/* What nobody may overlook: large and red, and by its sign, its frame and its words as well */
+.public-site .sw-warning { display: flex; gap: 1rem; align-items: flex-start; margin-bottom: 1.75rem; padding: 1.1rem 1.25rem; border: 3px solid #b3190f; border-radius: var(--radius); background: #fff; color: #b3190f; }
+.public-site .sw-warning svg { flex: 0 0 auto; width: 2.75rem; height: 2.75rem; }
+.public-site .sw-warning h3 { color: inherit; font-size: clamp(1.35rem, 3vw, 1.8rem); font-weight: 800; line-height: 1.2; margin: 0 0 0.4rem; }
+.public-site .sw-warning p { font-size: 1.125rem; font-weight: 600; margin: 0; }
+.public-site .sw-warning p + p { color: var(--bs-body-color); font-size: 1rem; font-weight: 400; margin-top: 0.4rem; }
+@media (max-width: 767.98px) {
+    .public-site .sw-programs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .public-site .sw-programs :is(tbody, tr, th, td), .public-site .sw-programs :is(th, td):last-child, .public-site .sw-programs td:nth-child(2) { display: block; width: auto; padding: 0; border: 0; }
+    .public-site .sw-programs tr { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+    .public-site .sw-programs td { margin-top: 0.35rem; }
+    .public-site .sw-programs small { display: inline; margin: 0 0 0 0.35rem; }
+    .public-site .sw-programs td:last-child { font-weight: 600; }
+    .public-site .sw-notes, .public-site .sw-lead { grid-template-columns: minmax(0, 1fr); }
+    .public-site .sw-notes .fact-list:first-child { border-top: 1px solid var(--line); }
+    .public-site .sw-warning { flex-direction: column; gap: 0.6rem; }
 }

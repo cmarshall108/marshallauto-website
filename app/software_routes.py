@@ -26,174 +26,254 @@ DISCOUNT_KEY = 'software_discount'
 RESET_SECONDS = 60 * 60
 VERIFY_SECONDS = 7 * 24 * 60 * 60
 
-# What the app looks like, in the order someone would use it. (file, heading, text)
+# What the app looks like. The main menu stands beside the headline, every other picture in the tour, by group.
+# A group: (its anchor, name, what it is about, how many of its pictures stand large, its pictures). The large ones
+# come first; with an odd number of them the first takes the whole width. A picture: (file, heading, text).
+MAIN_MENU = 'main-menu'
 SCREENSHOTS = (
-    ('main-menu', 'Built around one car',
-     'Choose coupe or Spyder and follow the menu. The layout follows the factory tester.'),
-    ('connect', 'Connects in three steps',
-     'Pick the adapter, pick its type, and see which pins of the diagnostic socket are used.'),
-    ('analysis-mode', 'Every control unit in the car',
-     'Pick any of the units in the list and see its part number, software, coding and what the coding means.'),
-    ('fault-codes', 'Fault codes from every unit that answers',
-     'Each unit\u2019s stored codes and what they mean, with the unit\u2019s own readings at the moment it stored '
-     'the fault where it keeps them.'),
-    ('e-gear', 'E-gear clutch wear in millimeters',
-     'Clutch wear and how much clutch is left, the clutch slip start point against Lamborghini\u2019s table, '
-     'hydraulic pressure and battery voltage on one page.'),
-    ('drive-efficiency', 'How well you drive the e-gear',
-     'How much of the engine\u2019s work got through the clutch on a drive, and whether the rest was lost pulling '
-     'away, creeping or on the move. Each drive goes into a log, so you can see yourself improve.'),
-    ('clutch-report', 'A clutch report for the buyer',
-     'One page to print or send: the wear on a scale, the readings behind it and who prepared it.'),
-    ('e-gear-counters', 'The gearbox\u2019s own history',
-     'Pump starts and running time, learned gear positions, and how often each gear was engaged.'),
-    ('e-gear-service', 'E-Gear Service',
-     'Bleeding, gear engagement, self-learning and the settings after a new clutch, each with what it does, what '
-     'can go wrong and what it needs first.'),
-    ('car-settings', 'Car Settings, picked by name',
-     'Pick a setting by its name. The app shows what the car held before, tries the new value, saves it and '
-     'reads it back.'),
-    ('engine-live', 'Engine live values',
-     'Speed, load, temperatures, timing and fuel trims, with a trace of the last minute. Record and save them.'),
-    ('engine-graphs', 'The same values as graphs',
-     'Fuel trims, bank against bank, oxygen sensors, air and load, and warm-up, each on its own graph with a reading at '
-     'any moment.'),
-    ('readiness', 'Ready for inspection?',
-     'Which emission monitors are complete and which one holds the car back, by California\u2019s Smog Check rule. '
-     'Print the sheet or save it.'),
-    ('oxygen-sensors', 'Air, throttle and oxygen sensors',
-     'Filter by group. The fewer values are watched, the faster they refresh.'),
-    ('unit-values', 'Measured values inside each unit',
-     'Odometer, temperatures, fuel level, wheel speeds, switches and pressures from the body units, next to the bytes '
-     'they came from.'),
-    ('identification', 'Part numbers and codings',
-     'Every unit\u2019s part number, software and coding, saved as a spreadsheet.'),
-    ('service-functions', 'One unit, everything it can do',
-     'Each unit\u2019s functions under the factory tester\u2019s numbers. Here the KOMBI\u2019s needles and warning '
-     'lamps test, with every output it worked.'),
-    ('code-lookup', 'Fault code lookup',
-     'More than 800 documented meanings, searchable by code or by word, without the car.'),
+    ('engine-units', 'The engine units',
+     'New, for model years 2004 to 2008. Three pages talk to both L.I.E. engine units directly, over a lead to a '
+     'service connector in the passenger footwell. The live values are from a drive in our Spyder.', 3, (
+         ('engine-ecu-overview', 'Engine ECU Monitor: what the engine does right now',
+          'Both engine units live, up to five times a second. What is worth a look stands at the top, and what can harm '
+          'the engine turns red.'),
+         ('engine-ecu-maps', 'Where the engine is in its maps',
+          'Up to 168 maps for ignition, fuel, cams, throttle and more, straight from your own units. A dot shows where '
+          'the engine is working at this moment.'),
+         ('engine-ecu-cycle', 'Every spark and every injection',
+          'One engine cycle for all ten cylinders: when each spark comes, and when and how long each injector is open.'),
+         ('engine-ecu-values', 'Up to 335 values, explained',
+          'Spark, fuel, air, torque, lambda, knock, cams and temperatures, both sides of the engine next to each other.'),
+         ('engine-ecu-graphs', 'A whole drive on record',
+          'Up to eight values over time. Go through the drive again later, without the car.'),
+         ('engine-ecu-service', 'Engine ECU Service',
+          'Runs one fan, pump or valve at a time, so you hear whether it works. Resets what the units have learned.'),
+         ('engine-ecu-programming', 'Engine ECU Programming',
+          'Reads a unit and saves it as a backup. Writing comes with the next version.'),
+     )),
+    ('engine', 'The engine at the OBD2 port',
+     'Everything here needs only the usual cable.', 2, (
+         ('engine-faults', 'Every fault of both cylinder banks',
+          'Stored, pending and permanent codes, what each one means and what sets it, the check engine lamp, and the '
+          'engine’s own test results.'),
+         ('engine-live', 'Engine live values',
+          'Speed, load, temperatures, timing and fuel trims, with a trace of the last minute. Record and save them.'),
+         ('engine-graphs', 'The same values as graphs',
+          'Fuel trims, bank against bank, oxygen sensors, air and load, and warm-up, with a reading at any moment.'),
+         ('readiness', 'Ready for inspection?',
+          'Which emission monitors are complete and which one holds the car back, by California’s Smog Check rule.'),
+         ('oxygen-sensors', 'Air, throttle and oxygen sensors',
+          'Choose a group. The fewer values are watched, the faster they refresh.'),
+     )),
+    ('e-gear', 'The E-Gear',
+     'How much clutch is left, how well the hydraulics work, and what you can do about it.', 2, (
+         ('e-gear', 'E-Gear clutch wear in millimeters',
+          'Clutch wear and how much clutch is left, where the clutch starts to grip, hydraulic pressure and battery '
+          'voltage on one page.'),
+         ('drive-efficiency', 'How well you drive the E-Gear',
+          'How much of the engine’s work got through the clutch on a drive, and whether the rest was lost pulling away, '
+          'creeping or on the move.'),
+         ('drive-log', 'Every drive in a log',
+          'Each drive is compared with the ones before. The log names the habit to work on.'),
+         ('clutch-report', 'A clutch report for the buyer',
+          'One page to print or send: the wear on a scale, the readings behind it and who prepared it.'),
+         ('e-gear-software', 'Another program for the gearbox',
+          'Lamborghini’s own file or one of ours. The app offers only what fits your car and says how it drives.'),
+         ('e-gear-tests', 'Tests of pump, clutch and wires',
+          'The pressure second by second, how far the clutch travels, and an open wire found without a meter.'),
+         ('e-gear-service', 'E-Gear Service',
+          'Bleeding, self-learning and the settings after a new clutch. Each says what can go wrong and what it needs.'),
+         ('e-gear-counters', 'The gearbox’s own history',
+          'Pump starts and running time, learned gear positions, and how often each gear was engaged.'),
+     )),
+    ('units', 'Every unit in the car',
+     'Read them all, see what each one holds, change a setting or test a part.', 2, (
+         ('fault-codes', 'Fault codes from every unit that answers',
+          'Each unit’s stored codes and what they mean, with the unit’s own readings at the moment it stored the fault '
+          'where it keeps them.'),
+         ('car-settings', 'Car Settings, picked by name',
+          'Instruments, locks, lights, radio and alarm. The app shows what the car held before, tries the new value, '
+          'saves it and reads it back.'),
+         ('connect', 'Connects in three steps',
+          'Choose the adapter and its type, and see which pins of the diagnostic socket are used.'),
+         ('identification', 'Part numbers and codings',
+          'Part number, software and coding of every unit, saved as a spreadsheet.'),
+         ('supply-voltages', 'Supply Voltages',
+          'The voltage each unit gets, side by side. A weak fuse, plug or ground stands out.'),
+         ('unit-values', 'Measured values inside each unit',
+          'Temperatures, fuel level, wheel speeds, switches and pressures, next to the bytes they came from.'),
+         ('analysis-mode', 'One unit at a time',
+          'Choose a unit and see everything it can do, numbered as on the factory tester.'),
+         ('actuator-tests', 'Test the parts, one by one',
+          'Needles, lamps, locks, windows, horn, speakers and brake valves, one after the other.'),
+         ('service-functions', 'What a test has shown',
+          'Needles and warning lamps of the KOMBI, the instrument cluster, with every output it worked.'),
+         ('learn-remote', 'Learn Remote',
+          'Teaches the car up to four remotes. It saves only once the car hears the one you press.'),
+     )),
+    ('care', 'Repair and care',
+     'What to check, what is due and what comes next. Most of it works at your desk, without the car.', 2, (
+         ('fault-finding', 'What to check for a fault',
+          'The part, its plug and pins, its fuse, and the value that decides. For over 600 faults of the 2003–2008 '
+          'Gallardo.'),
+         ('service-plan', 'Service and Campaigns',
+          'What is due at the next service, and which of Lamborghini’s campaigns were for your VIN. Print both lists '
+          'and tick them off.'),
+         ('component-checks', 'Component Checks',
+          'What a sensor, valve or switch should read on a meter. Type in your reading, and the app says whether it is '
+          'good.'),
+         ('driveway-checks', 'Driveway Checks',
+          'Battery, charging and engine sensors with the car parked. Each check ends in one verdict.'),
+         ('battery-change', 'After a Battery Change',
+          'What to do in which order, such as teaching the windows where they end.'),
+         ('guides', 'Guides',
+          'Short steps for a remote out of step, the rear spoiler, the alarm, and units that do not answer.'),
+         ('code-lookup', 'Fault Code Lookup',
+          'More than 800 meanings for this car and over 2,400 for all models, by code or by word.'),
+     )),
 )
 
 # The cars it covers, the one it was made for first. (name, years and versions, what it does there, what plugs in)
 KKL = 'KKL VAG-COM 409.1 cable and a break out box'
 ELM = 'ELM-type USB adapter with CAN, such as the Vgate vLinker FS'
 MODELS = (
-    ('Gallardo', '2003\u20132008, coupe and Spyder',
-     'Everything on this page.', KKL),
-    ('Gallardo LP', '2009\u20132014: LP 560-4, LP 550-2, LP 570-4 and their Spyders',
-     'Fault codes and live values, e-gear clutch wear and pump check, fuel pressure, tire pressure sensors and '
-     'engine records. The engine\u2019s and the e-gear\u2019s own routines, and settings of the instruments.', ELM),
-    ('Murci\u00e9lago', '2002\u20132010: 6.2, LP 640, LP 650-4, LP 670-4 SuperVeloce and Revent\u00f3n',
-     'Fault codes of the engine, e-gear, ABS, airbag and tire pressure unit, clutch wear and every gearbox value, '
-     'clutch bleeding, self-learning and gear engagement, and what to check for 295 fault codes.',
-     f'2002\u20132008: {KKL}. 2009\u20132010: {ELM}, and a break out box'),
-    ('Aventador', '2011\u20132022, with the Veneno and Centenario',
-     'Reading only: engine fault codes and live values, the part numbers and faults of the units that answer, and '
-     'what Lamborghini\u2019s bulletins and recalls say about your model year.', ELM),
-    ('Hurac\u00e1n', '2014\u20132024: LP 610-4 to Sterrato',
-     'Reading only: engine fault codes and live values, the part numbers and faults of the units that answer, and '
-     'what Lamborghini\u2019s bulletins and recalls say about your model year.', ELM),
-    ('Diablo', '1990\u20132001, first series to VT 6.0',
-     'Guided checks without a cable: warning lamps, blink codes, engine values, sensors and valves with a meter, and '
-     'the damper test. Engine fault codes through the OBD2 port on US cars from 1996. No other unit is read.',
+    ('Gallardo', '2003–2008, coupe and Spyder',
+     'Everything on this page. The three pages for the engine units are for model years 2004 to 2008.',
+     f'{KKL}. For the engine units a vLinker FS USB and a lead'),
+    ('Gallardo LP', '2009–2014: LP 560-4, LP 550-2, LP 570-4 and their Spyders',
+     'Fault codes, and what to check for almost 500 of them. Live values, misfires by cylinder, fuel pressure, and 18 '
+     'engine tests and adaptations. E-Gear clutch wear, pump check, bleeding and learning. Settings picked from a list. '
+     'Programs the E-Gear and the engine units with Lamborghini’s own files, which you supply.',
+     f'{ELM}. For lights, locks and steering column also a KKL cable'),
+    ('Murciélago', '2002–2010: 6.2, LP 640, LP 650-4, LP 670-4 SuperVeloce and Reventón',
+     'Fault codes of the engine, E-Gear, ABS, airbag and tire pressure unit, and what to check for almost 300 of them. '
+     'Clutch wear, bleeding, self-learning and gear engagement. E-Gear programming with Lamborghini’s own file. The '
+     'campaigns for your VIN, and for the LP 640 and LP 670-4 the service plan.',
+     f'2002–2008: {KKL}. 2009–2010: {ELM}, and a break out box'),
+    ('Aventador', '2011–2022, with the Veneno and Centenario',
+     'Engine fault codes and live values, and the part numbers and faults of the units that answer. Checks of gearbox '
+     'hydraulics, battery, generator and tire sensors. Opens the parking brake for new rear pads. Lamborghini’s '
+     'bulletins and recalls for your model year.', ELM),
+    ('Huracán', '2014–2024: LP 610-4 to Sterrato',
+     'Engine fault codes and live values, and the part numbers and faults of the units that answer. Checks of battery, '
+     'generator, gearbox and tire sensors. Three climate functions for after work on the flaps. Lamborghini’s bulletins '
+     'and recalls for your model year.', ELM),
+    ('Diablo', '1990–2001, first series to VT 6.0',
+     'Guided checks without a cable: warning lamps, blink codes, engine values, fuses, sensors and the damper test. The '
+     'service plan up to 1997. Engine fault codes through the OBD2 port on US cars from 1996. No other unit is read.',
      'None for the checks. KKL VAG-COM 409.1 cable for the engine'),
 )
 
-# Everything the app does on the 2003-08 Gallardo, in the order of its menus. (heading, items)
+# Everything the app does on the 2003-08 Gallardo, what an owner asks for most first. (heading, items)
 FEATURES = (
-    ('Reading every unit', (
-        'Identification of every unit that answers: part number, software, coding and workshop number, '
-        'what the coding means, and the E-Gear\u2019s software version. Saved as a spreadsheet.',
-        'Fault codes from every unit, with their status and what they mean: more than 800 documented '
-        'meanings for 661 codes, over 400 of them from Lamborghini\u2019s own lists for the Gallardo, and a '
-        'general meaning for thousands of other codes.',
-        'What a unit kept with a fault: the E-Gear\u2019s speeds, pressure, clutch, sensors and valves at '
-        'that moment and how long ago it was, and the measured values the ABS/ESP and other units keep.',
-        'Erase fault code memory unit by unit, or every unit after one question, and read it back. The '
-        'airbag is left out of the erase of every unit.',
-        'Measured values inside each unit, with normal values where they are known, as a table, graphs or '
-        'bars. Record them, keep your own sets, and let a trigger save the last 30 seconds when a fault comes '
-        'or goes.',
-        'Guided checks for fuel senders, brake switches, the car\u2019s network, remotes, lights and more: '
-        'operate the part and watch what changes.',
-        'Saved jobs: choose units and groups once, then read them all and save the report in one go.',
-        'The stored settings of the KOMBI, ZKE, ILM and SMLS, read without changing anything.',
-        'Address search: wake every address on a pin and list what answers.',
-        'One printable report of everything read, for you or your garage, and two saved scans compared: '
-        'which faults are new, gone or unchanged.',
+    ('The engine units, 2004 to 2008', (
+        'Engine ECU Monitor: up to 335 values and 168 maps, live, and every spark and injection of all ten cylinders. '
+        'It tells you what stands out, and it only reads.',
+        'On 2006 to 2008 cars also which cylinder misses, and every fault since the last erase, even those that have '
+        'healed.',
+        'Records a drive, to go through again later or to open as a spreadsheet.',
+        'Engine ECU Programming: saves a backup of both L.I.E. units and of the G.F.A.',
+        'Engine ECU Service: runs each radiator fan and fuel pump, the intake manifold valve and the exhaust flaps, one '
+        'at a time. If a part does not move, it names the relay, the fuse and the plug.',
+        'Resets what the units have learned, for after a repair: fuel and idle, and knock on 2006 to 2008 cars. The old '
+        'values are saved first and can go back.',
     )),
     ('Engine', (
-        'Stored, pending and permanent fault codes for both cylinder banks, the check engine lamp, and the '
-        'engine\u2019s own test results against their limits.',
-        'Inspection Readiness: which emission monitors are complete, judged by California\u2019s Smog Check '
-        'rule, with a sheet to print. Another state\u2019s rule can differ.',
-        'Freeze frame: what the engine was doing when a fault was stored.',
-        'Live values: speed, load, temperatures, timing, fuel trims, oxygen sensors, air and throttle. '
-        'Pick a group; the fewer values, the faster they refresh.',
-        'The same values as graphs, bank against bank, recorded and saved.',
-        'Timed Runs: acceleration times from the road speed the car reports, each with its tolerance. For a '
-        'closed road only.',
+        'Fault codes of both cylinder banks with their meaning, the check engine lamp, and what the engine was doing '
+        'when a fault was stored.',
+        'Live values and graphs, bank against bank: speed, load, temperatures, timing, fuel trims, oxygen sensors, air '
+        'and throttle. Record and save them.',
+        'Inspection Readiness: which emission monitors are complete by California’s Smog Check rule, and the drive that '
+        'finishes the rest. Another state’s rule can differ.',
+        'Timed Runs: 0 to 60 mph, the quarter mile and more, each with its tolerance. For a closed road only.',
     )),
     ('E-Gear', (
-        'Clutch wear in millimeters and how much clutch is left, against the 5.6 mm and 7.6 mm limits.',
-        'Clutch slip start point (PIS) in millimeters on Lamborghini\u2019s table for the gearbox\u2019s '
-        'software, and whether it is inside the range for those model years.',
-        'Drive efficiency: how much of the engine\u2019s work gets through the clutch, where the rest is lost '
-        'and what to change. The Drive Log keeps each drive with its time, starts and clutch slip, and compares '
-        'it with the ones before.',
-        'Clutch Report: one printable page with the wear, the readings behind it and the stored faults, for a '
-        'buyer.',
-        'Pressure, battery, gear, paddle, switches, sensors, valves and pump, live: pick a group, see it large '
-        'or as graphs, and save it.',
-        'Pump Monitor: how much of the time the hydraulic pump runs, and how fast the pressure falls.',
-        'Learned gear positions, distance and engagements per gear, pump starts and running time, and '
-        'the gearbox\u2019s event counters.',
-        'E-Gear Service: clutch and gear actuator bleeding, hydraulic reset, kit filling, self-learning (it '
-        'checks the battery first), and engaging gears 1 to 6, reverse and neutral.',
-        'After a new clutch: clutch configuration, clutch slip start point (PIS) and wear index reset. Every '
-        'stored value is saved to a file first.',
-        'Requests by local identifier, for those who know the gearbox: reads go out at once, every write '
-        'is confirmed first.',
+        'Clutch wear in millimeters and how much clutch is left, against the Gallardo’s limit of 5.6 mm.',
+        'Where the clutch starts to grip (PIS), and whether that is inside Lamborghini’s range for your gearbox '
+        'software.',
+        'Drive efficiency and Drive Log: how much of the engine’s work was lost in the clutch on a drive, where, and '
+        'which habit to change.',
+        'Clutch Report: one page with the wear, the readings behind it and the stored faults, for a buyer.',
+        'Pressure, battery, gears, paddles, sensors, valves and pump, live, large or as graphs.',
+        'Pump Monitor and Pump Test: how often the pump runs, and how fast the pressure falls and rises. The figures '
+        'are kept, so you see when the pump gets weaker.',
+        'Clutch Valve and Travel Test: how far the clutch opens, and how long that takes.',
+        'Open wires of the valves and the pump relay, found without a meter.',
+        'Stored faults with what the gearbox was doing at that moment, and how often each gear was used.',
     )),
-    ('Car Settings, picked by name', (
-        'KOMBI: market, speedometer scaling, display language, units fitted, display options, fuel '
-        'consumption and fuel gauge corrections, tank size, seat belt warning, transport mode, '
-        'service interval reset, and a car converted from e-gear to a manual gearbox.',
-        'ZKE: locking and alarm options, windows with the key, and remote learning for up to four keys.',
-        'ILM: daytime running lights by market, coming home lights and vehicle data learning. SMLS: '
-        'vehicle data learning.',
-        'Each setting shows what the car held before it changes it.',
+    ('E-Gear service', (
+        'Clutch bleeding, gear actuator bleeding, kit filling and hydraulic reset. The app waits for you at every step '
+        'and tells you when every screw has to be closed.',
+        'Clutch Actuator Exercise, to work the last air out after a bleeding.',
+        'Self-learning, the neutral position check, each gear put in by itself, and the reversing lights.',
+        'After a new clutch: clutch configuration, the grip point (PIS) and the wear index. Every stored value is saved '
+        'to a file first.',
+        'Limit of Fast Starts: how many more launches the E-Gear allows, for a car that is lent or sold with a '
+        'warranty.',
+        'Another program for the gearbox, Lamborghini’s or ours. See below.',
     )),
-    ('Every unit, under the factory tester\u2019s numbers', (
-        'Analysis Mode lists every unit with its functions numbered as on the factory tester: 01 '
-        'identification, 02 faults, 03 output tests, 04 basic settings, 05 erase, 07 parameter coding, '
-        '08 measured values, 10 adaptation, 20 read memory and 29 requests by local identifier.',
-        'Output tests for the KOMBI\u2019s needles and lamps, the ZKE\u2019s locks, windows and horn, the '
-        'ILM\u2019s bulbs, the ABS/ESP\u2019s pump and valves, the climate flaps, radio and navigation '
-        'speakers, the spoiler, SMLS, interior alarm, TV tuner, tire pressure and telephone; stepped '
-        'one output at a time, or in free order where the unit offers it.',
-        'Basic settings of a group you type, and the ABS/ESP steering angle sensor zero: it shows the angle '
-        'while you turn the wheel, and sets the new center only when you press Initiate.',
-        'Airbag: its faults read and erased from their own entry, and on a Spyder the roll-over bar test and '
-        'the unit\u2019s coding, saved to a file first.',
-        'Parameter coding typed in full, short or long, on every unit that takes a coding, checked in '
-        'the unit\u2019s answer afterwards.',
-        'Adaptation of a channel and value you type, on every unit that has adaptation; the unit tries '
-        'the value before it is stored.',
+    ('Every unit in the car', (
+        'Fault codes with more than 800 meanings for this car, over 500 of them from Lamborghini’s own lists, and '
+        'general meanings for thousands of other codes.',
+        'Faults erased unit by unit, or in one go after one question, and read back. The airbag has its own entry.',
+        'Part number, software and coding of every unit, saved as a spreadsheet.',
+        'Settings Backup: the coding and stored settings of every unit in one file. Make it before you change anything.',
+        'Supply Voltages: the voltage each unit gets, side by side, to find a weak fuse, plug or ground.',
+        'Measured values as a table, graphs or bars. A trigger saves the last 30 seconds when a fault comes or goes.',
+        'Guided checks for fuel senders, brake switches, the network, remotes, lights and the Spyder’s roof switches: '
+        'operate the part and watch what changes.',
+        'One report of everything read, for you or your garage, and two scans compared: which faults are new, gone or '
+        'unchanged.',
     )),
-    ('Programming, new and not yet run on a car', (
-        'E-Gear software from Lamborghini\u2019s own file, which you supply. The app checks the file and the '
-        'unit\u2019s part number before it sends anything. Test it on a spare unit first.',
-        'The G.F.A.\u2019s VIN, for a replacement unit.',
+    ('Settings and tests', (
+        'Instruments: market, language, speedometer scaling, display, fuel gauge and consumption corrections, seat belt '
+        'warning and service reset.',
+        'Locking, alarm and windows, coming home and daytime running lights, trip computer buttons, radio, navigation, '
+        'rear view camera and telephone.',
+        'Up to four remotes taught to the car.',
+        'Output tests: needles and lamps, bulbs, locks, windows, horn, speakers, spoiler, the valves and pump of the '
+        'ABS/ESP, and the Spyder’s roll-over bars.',
+        'Steering angle zero for the ABS/ESP, after an alignment or work on the steering.',
+        'Coding, adaptation and basic settings by number, for those who know them. The app reads back what the unit '
+        'holds afterwards.',
     )),
-    ('Tools', (
+    ('Repair and care', (
+        'Fault Finding: the part, plug, pins and fuse to check for over 600 faults, and the value that decides. Workshop '
+        'steps are marked.',
+        'Component Checks: up to 90 checks with a meter or a gauge, over 70 fuses and relays, and almost 300 plug pins.',
+        'Driveway Checks: battery, charging, temperature sensors and intake pressure, with the car parked.',
+        'Service and Campaigns: what is due at the next service by miles and age, and which factory campaigns were for '
+        'your VIN.',
+        'After a Battery Change: the steps in order, and a check of the steering angle and the windows.',
+        'Guides for a remote out of step, the rear spoiler, the alarm, and units that do not answer.',
+    )),
+    ('The app', (
         'Fault code lookup by code or by word, without the car.',
-        'An adapter test that shows what your cable can do.',
+        'Saved Jobs: units and values chosen once, then read and saved in one go.',
         'Saved reports, recordings and logs open again in the app, and print.',
-        'Updates offered in the app when a new version is out.',
-        'Everything above from the command line too.',
+        'Works in a garage without internet, once your computer and your car are registered.',
+        'Tells you when there is a new version, and installs it.',
     )),
+)
+
+# Our own programs for the 2003-08 E-Gear, which come with the app, the one we drive first.
+# (name, model years, the units it goes into, how it drives, where it has run)
+NOT_DRIVEN = 'Not in a car yet'
+PROGRAMS = (
+    ('MSHAN107', '2006–07', 'Units 086927156R and N',
+     'Made for less clutch wear. When you pull away, the clutch takes hold at about 1,100 rpm. In a gear change the '
+     'engine brings the gearbox to the new speed, so downshifts are smoother. In our simulator the clutch wears about a '
+     'third less than with Lamborghini’s harsh program.', 'Driven in our 2007 Spyder'),
+    ('MSHAN108', '2006–07', 'Units 086927156R and N',
+     'Changes gear like Lamborghini’s harsh program and pulls away more gently. In our simulator the clutch wears about '
+     'a quarter less.', NOT_DRIVEN),
+    ('MSHAN103', '2006–07', 'Units 086927156R and N',
+     'Drives like Lamborghini’s harsh program. It replaces MSHAN101, which we have driven, and corrects how the unit '
+     'starts up.', NOT_DRIVEN),
+    ('MSHAR101', '2006–07', 'Units 086927156R and N', 'Drives like Lamborghini’s soft program.', NOT_DRIVEN),
+    ('MSHAH101, MSHAJ101, MSHAM101', '2003–05', 'Units 086927156H, J and M',
+     'Drive like Lamborghini’s program for the same unit.', NOT_DRIVEN),
+    ('MSHAS101', '2008', 'Unit 086927156S', 'Drives like Lamborghini’s program for 2008.', NOT_DRIVEN),
 )
 
 # The other testers people look for when they need one for a Gallardo. (name, what it is, who it suits)
@@ -213,23 +293,31 @@ def _questions(price):
     """Shown on the page and given to search engines in the same words."""
     return (
         ('Is LamboDiag an alternative to Leonardo for a Gallardo?',
-         'For a 2003 to 2008 Gallardo, yes, for the jobs shown on this page: fault codes, live values, e-gear clutch '
-         f'wear and service functions. It runs on your own computer and costs ${price} once. Leonardo also covers other '
-         'makes, so it suits a workshop that needs those.'),
-        ('Does LamboDiag work on a Murci\u00e9lago, Aventador, Hurac\u00e1n, Diablo or Gallardo LP?',
+         'For a 2003 to 2008 Gallardo, yes, for the jobs shown on this page: fault codes, live values, E-Gear clutch '
+         f'wear, settings and service functions. It runs on your own computer and costs ${price} once. Leonardo also '
+         'covers other makes, so it suits a workshop that needs those.'),
+        ('Can LamboDiag show what the engine units do on the road?',
+         'Yes, on a Gallardo of 2004 to 2008. Engine ECU Monitor shows live what both L.I.E. units do, and records the '
+         'drive. It needs a vLinker FS USB and a lead to service connector 279 in the passenger footwell. Let a passenger '
+         'watch the screen, never the driver.'),
+        ('Can LamboDiag program the E-Gear?',
+         'Yes, on a Gallardo of 2003 to 2008, with Lamborghini’s own file, which you supply, or with one of our own '
+         'programs, which come with the app. We have done both in our 2007 Spyder. The app checks the car’s model year '
+         'and the unit’s part number first and sends nothing if the program does not fit.'),
+        ('Does LamboDiag work on a Murciélago, Aventador, Huracán, Diablo or Gallardo LP?',
          'Yes, with less than on the 2003 to 2008 Gallardo. The list of cars on this page says what it does on each and '
          'which adapter it needs. None of these five has been tried on a car yet: what the app does there comes from '
-         'workshop documents and the cars\u2019 own data.'),
+         'workshop documents and the cars’ own data.'),
         ('Is this the LaRA software from Lamborghini?',
          'No. LaRA was Lamborghini’s own tester for its dealers. LamboDiag is our own program for the same cars. It '
          'contains no Lamborghini software and needs no dealer access.'),
-        ('Do I need TEXA IDC6 to read e-gear clutch wear?',
-         'No. LamboDiag reads the clutch wear, the engagement point and the hydraulic pressure from the Gallardo’s '
-         'e-gear control unit through a KKL cable, and estimates how much of the clutch is left.'),
+        ('Do I need TEXA IDC6 to read E-Gear clutch wear?',
+         'No. LamboDiag reads the clutch wear, the point where the clutch starts to grip and the hydraulic pressure from '
+         'the Gallardo’s E-Gear unit through a KKL cable, and estimates how much of the clutch is left.'),
         ('Which Lamborghini diagnostic tool should I choose?',
          'If you look after one Gallardo from 2003 to 2008, LamboDiag is made for exactly that. If you need other makes, '
-         'key programming, airbag work, or a tool already proven on your Aventador or Hurac\u00e1n, choose a workshop '
-         'tester and ask its maker whether your model year is covered.'),
+         'airbag work, or a tool already proven on your Aventador or Huracán, choose a workshop tester and ask its maker '
+         'whether your model year is covered.'),
     )
 
 
@@ -306,18 +394,19 @@ def index():
     prices = _prices()
     until = prices['deal_until']
     questions = _questions(prices['price'])
-    description = ('Diagnostic software for Gallardo, Murci\u00e9lago, Aventador, Hurac\u00e1n and Diablo. An '
-                   f"alternative to Leonardo, LaRA and TEXA IDC6. ${prices['price']} "
-                   f"{until.strftime('through %b %-d') if until else 'once'}.")
+    description = ('Gallardo, Murciélago, Aventador, Huracán, Diablo: fault codes, clutch wear, live engine units. '
+                   'Alternative to Leonardo, LaRA and TEXA IDC6. '
+                   f"${prices['price']} {until.strftime('through %b %-d') if until else 'once'}.")
+    first_picture = SCREENSHOTS[0][-1][0][0]  # of the tour
     return render_template(
-        'software/index.html', screenshots=SCREENSHOTS, features=FEATURES, models=MODELS,
-        other_tools=OTHER_TOOLS, questions=questions, **prices,
+        'software/index.html', main_menu=MAIN_MENU, screenshots=SCREENSHOTS, features=FEATURES, models=MODELS,
+        programs=PROGRAMS, other_tools=OTHER_TOOLS, questions=questions, **prices,
         meta_title='LamboDiag for Lamborghini: Leonardo, LaRA and TEXA Alternative',
         meta_description=description,
         structured_page=structured_data_software(
             'LamboDiag', description, url=software.site_link('software.index'), price=prices['price'],
             price_until=until, systems=PLATFORMS.values(),
-            image=software.site_link('static', filename='images/software/e-gear-1600.webp')),
+            image=software.site_link('static', filename=f'images/software/{first_picture}-1600.webp')),
         structured_faq=structured_data_faq(questions),
         breadcrumbs=structured_data_breadcrumb([
             ('Home', software.site_link('main.index')), ('Diagnostic Software', software.site_link('software.index'))]))

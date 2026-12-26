@@ -96,7 +96,15 @@
     <div class="sw-panel">
         <h2>Download</h2>
         {% if releases %}
-        <div class="table-responsive"><table class="sw-table">
+        <div class="sw-warning" role="note" aria-labelledby="as-administrator">
+            <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="currentColor" d="M24 3 1.5 43.5h45zM21.4 17h5.2l-.9 14.6h-3.4zM24 34.6a2.9 2.9 0 1 1 0 5.8 2.9 2.9 0 0 1 0-5.8z" fill-rule="evenodd"/></svg>
+            <div>
+                <h3 id="as-administrator">Important on Windows: run LamboDiag as administrator, or an update cannot install itself.</h3>
+                <p>Close LamboDiag, right-click its icon, choose Run as administrator, and update then.</p>
+                <p>On a Mac, sign in with an account that is an administrator.</p>
+            </div>
+        </div>
+        <div class="table-responsive"><table class="sw-table sw-downloads">
             <thead><tr><th>System</th><th>Version</th><th></th></tr></thead>
             <tbody>{% for label, release in releases %}
             <tr>

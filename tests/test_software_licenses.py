@@ -21,6 +21,7 @@ from bs4 import BeautifulSoup
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from PIL import Image
 
 from flask import g
 
@@ -244,8 +245,6 @@ class AccountTests(SoftwareTestCase):
         self.assertIn('$299 <small>once', page)
         self.assertNotIn('a year', page)
         self.assertIn('$99', page)
-        self.assertEqual(len(re.findall(r'-800\.webp\?v=\d+ 800w', page)), 20)
-        self.assertLess(page.index('connect-800'), page.index('fault-codes-800'))
         self.assertIn('paid once', self.client.get('/software/terms').get_data(as_text=True))
         self.assertIn('href="/software"', self.client.get('/').get_data(as_text=True))
         self.assertIn('/software<', self.client.get('/sitemap.xml').get_data(as_text=True))
@@ -253,10 +252,9 @@ class AccountTests(SoftwareTestCase):
     def test_the_page_lists_everything_the_app_does(self):
         from app.software_routes import FEATURES
         page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
-        section = page.find(id='features').find_parent('div', class_='container')
-        self.assertEqual([h.get_text() for h in section.select('.sw-features h3')],
-                         [heading for heading, _ in FEATURES])
-        self.assertEqual(len(section.select('.sw-features li')), sum(len(items) for _, items in FEATURES))
+        lists = page.find(id='features').select('.sw-features > details')
+        self.assertEqual([(each.summary.get_text(strip=True), [item.get_text() for item in each.select('li')])
+                          for each in lists], [(heading, list(items)) for heading, items in FEATURES])
 
     def test_the_page_can_be_found_by_the_names_of_other_testers(self):
         page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
@@ -291,11 +289,78 @@ class AccountTests(SoftwareTestCase):
         self.assertNotIn('from 2009 on are not supported', main)
 
     def test_every_screenshot_exists(self):
-        from app.software_routes import SCREENSHOTS
-        for name in [name for name, _, _ in SCREENSHOTS] + ['hardware-plugs', 'hardware-jumper']:
-            for width in (800, 1600):
-                path = os.path.join(self.app.static_folder, 'images', 'software', f'{name}-{width}.webp')
-                self.assertTrue(os.path.isfile(path), path)
+        from app.software_routes import MAIN_MENU, SCREENSHOTS
+        names = [MAIN_MENU, *(name for *_, shots in SCREENSHOTS for name, _, _ in shots)]
+        self.assertEqual(len(names), len(set(names)))
+        # The page gives the browser these sizes before a picture is there, so that nothing jumps.
+        for name, sizes in [(name, ((800, 431), (1600, 861))) for name in names] + [
+                (name, ((800, 600), (1600, 1200))) for name in ('hardware-plugs', 'hardware-jumper')]:
+            for size in sizes:
+                path = os.path.join(self.app.static_folder, 'images', 'software', f'{name}-{size[0]}.webp')
+                with self.subTest(f'{name}-{size[0]}'):
+                    self.assertTrue(os.path.isfile(path), path)
+                    with Image.open(path) as picture:
+                        self.assertEqual(picture.size, size)
+
+    def test_the_pictures_come_by_group_with_the_engine_units_first(self):
+        from app.software_routes import MAIN_MENU, SCREENSHOTS
+        page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
+        tour = page.find(id='pictures')
+        groups = tour.select('.sw-group')
+        self.assertEqual(groups[0]['id'], 'pictures-engine-units')
+        self.assertEqual([link['href'] for link in tour.select('.sw-jump a')], [f"#{group['id']}" for group in groups])
+        for group, (key, name, about, large, shots) in zip(groups, SCREENSHOTS, strict=True):
+            with self.subTest(key):
+                self.assertEqual((group['id'], group.h3.get_text()), (f'pictures-{key}', name))
+                self.assertTrue(0 < large < len(shots))  # none of the two rows stays empty
+                self.assertEqual(len(group.select('.sw-shots .sw-shot')), large)
+                shown = [(each.a['href'].split('/')[-1].split('-1600.webp?v=')[0], each.h4.get_text(), each.p.get_text())
+                         for each in group.select('.sw-shot')]
+                self.assertEqual(shown, list(shots))
+        # Only what is on the first screen is loaded at once.
+        eager = [image['src'] for image in page.main.find_all('img') if image.get('loading') != 'lazy']
+        self.assertEqual([MAIN_MENU in src for src in eager], [True, False])
+        self.assertEqual(eager[1], 'data:,')  # the frame for the full-size pictures, empty until one is opened
+
+    def test_links_within_the_page_lead_somewhere(self):
+        page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
+        targets = {link['href'][1:] for link in page.main.select('a[href^="#"]')}
+        self.assertLessEqual({'models', 'hardware', 'engine-lead'}, targets)
+        for target in targets | {'sw-fits'}:  # the account page points to the last one
+            self.assertIsNotNone(page.main.find(id=target), target)
+
+    def test_the_page_says_where_our_e_gear_programs_have_run(self):
+        from app.software_routes import PROGRAMS
+        page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
+        rows = [[cell.get_text(' ', strip=True) for cell in row.find_all(['th', 'td'])]
+                for row in page.find(id='e-gear-programs').select('tbody tr')]
+        self.assertEqual(rows, [[name, f'{years} {units}', drives, ran] for name, years, units, drives, ran in PROGRAMS])
+        self.assertEqual({ran for *_, ran in PROGRAMS}, {'Driven in our 2007 Spyder', 'Not in a car yet'})
+
+    def test_the_page_says_what_the_app_does_not_do(self):
+        text = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser').main.get_text(' ')
+        self.assertIn('It does not program keys or the immobilizer.', text)
+        self.assertEqual(text.lower().count('immobilizer'), 1)
+        self.assertNotIn('mileage', text.lower())
+
+    def test_windows_users_are_told_to_run_it_as_administrator(self):
+        self.assertIn('run LamboDiag as administrator', self.client.get('/software').get_data(as_text=True))
+        self.buy()
+        page = self.client.get('/software/account').get_data(as_text=True)
+        self.assertNotIn('as-administrator', page)  # nothing to download yet
+        release = SoftwareRelease(
+            version='0.7.0', platform='windows-x64', filename='x.zip', size=1, sha256='0' * 64, manifest='{}',
+            signature='', notes='')
+        db.session.add(release)
+        db.session.commit()
+        software.release_path(release).write_bytes(b'x')
+        page = BeautifulSoup(self.client.get('/software/account').get_data(as_text=True), 'html.parser')
+        note = page.find(id='as-administrator').find_parent(class_='sw-warning')
+        self.assertEqual((note['role'], note['aria-labelledby']), ('note', 'as-administrator'))
+        for words in ('Important on Windows', 'cannot install itself', 'choose Run as administrator'):
+            self.assertIn(words, note.get_text(' ', strip=True))
+        self.assertEqual(note.svg['aria-hidden'], 'true')  # the words say it all
+        self.assertIsNotNone(note.find_next('a', href=f'/software/download/{release.id}'))
 
     def test_account_pages_need_a_customer(self):
         for path in ('/software/account', '/software/download/1', '/software/checkout/done'):
