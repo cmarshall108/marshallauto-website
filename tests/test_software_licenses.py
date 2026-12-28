@@ -1964,10 +1964,9 @@ class ProductNameRefusedTests(SoftwareTestCase):
 
 
 
-class DealEmailTests(SoftwareTestCase):
-    """The one email on December 16, 2026, the last day of the $99 price, to accounts that have no license."""
-    deal = True
-    LAST_DAY = (2026, 12, 16, 12)
+class OfferEmailTests(SoftwareTestCase):
+    """The one email with a $199 code, to accounts that have no license. The regular price stays $299."""
+    NOW = (2026, 12, 28, 12)  # a Monday
 
     def setUp(self):
         super().setUp()
@@ -1993,7 +1992,7 @@ class DealEmailTests(SoftwareTestCase):
         self.sent.append(message)
 
     def at(self, eastern):
-        """The site and this email both see this moment in North Carolina."""
+        """The site, this email and its codes all see this moment in North Carolina."""
         moment = DealTests.at(eastern)
         moment.patches.append(patch('app.software_mailing.utcnow', return_value=moment.patches[0].kwargs['return_value']))
         return moment
@@ -2008,8 +2007,19 @@ class DealEmailTests(SoftwareTestCase):
         db.session.commit()
         return customer
 
+    def open(self):
+        return self.staff.get('/admin/software/offer-email').get_data(as_text=True)
+
     def press(self):
-        return self.staff.post('/admin/software/deal-email', follow_redirects=True).get_data(as_text=True)
+        return self.staff.post('/admin/software/offer-email', follow_redirects=True).get_data(as_text=True)
+
+    def code(self, email):
+        return SoftwareDiscountCode.query.filter_by(email=email).one()
+
+    def test_the_button_is_on_the_licenses_page(self):
+        page = BeautifulSoup(self.staff.get('/admin/software').get_data(as_text=True), 'html.parser')
+        button = page.select_one('a.btn[href="/admin/software/offer-email"]')
+        self.assertEqual(button.text, 'Email a $199 code to accounts without a license')
 
     def test_it_goes_once_to_each_account_without_a_license(self):
         from app.models import OutreachContact
@@ -2018,49 +2028,82 @@ class DealEmailTests(SoftwareTestCase):
         self.account('buyer@example.com', licensed=True)
         self.account('Quiet@Example.com')
         self.account('second@example.com')
-        db.session.add(OutreachContact(name='Quiet', email='quiet@example.com', email_opted_out_at=utcnow(),
-                                       unsubscribe_token='t' * 32))
+        paying = self.account('paying@example.com')
+        db.session.add_all([
+            OutreachContact(name='Quiet', email='quiet@example.com', email_opted_out_at=utcnow(),
+                            unsubscribe_token='t' * 32),
+            SoftwareOrder(customer_id=paying.id, kind=SoftwareOrder.LICENSE, status=SoftwareOrder.PROCESSING)])
         db.session.commit()
-        with self.at(self.LAST_DAY):
-            page = self.staff.get('/admin/software/deal-email').get_data(as_text=True)
-            self.assertIn('2 accounts still to get it', page)
-            self.assertNotIn('buyer@example.com', page)
-            self.assertIn('Sent to 2 accounts. Everyone has it now.', self.press())
-            self.assertEqual([each['To'] for each in self.sent], ['first@example.com', 'second@example.com'])
-            self.press()
-            self.assertEqual(len(self.sent), 2)
-        message = self.sent[0]
-        text = message.get_content()
-        self.assertEqual(message['Subject'], 'Last day for LamboDiag at $99')
-        self.assertEqual(message['Reply-To'], self.app.config['BUSINESS_EMAIL'])
-        for words in ('Hello First,', 'Today, December 16, is the last day LamboDiag costs $99 instead of $299.',
-                      'midnight Eastern tonight', 'https://cars.example/software\n', 'reply "unsubscribe"',
-                      '360 Wilson Rd, Sanford, NC 27332', 'Marshall Auto, LLC'):
-            self.assertIn(words, text)
+        page = self.open()
+        self.assertIn('2 accounts still to get it', page)
+        self.assertIn('Send to all 2', page)
+        self.assertNotIn('buyer@example.com', page)
+        self.assertEqual(SoftwareDiscountCode.query.count(), 0)  # looking makes no codes
+        self.assertIn('Sent to 2 accounts. Everyone has it now.', self.press())
+        self.press()
+        self.assertEqual([each['To'] for each in self.sent], ['first@example.com', 'second@example.com'])
+        self.assertEqual(SoftwareDiscountCode.query.count(), 2)
+        self.account('later@example.com')
+        self.assertIn('Sent to 1 account. Everyone has it now.', self.press())
 
-    def test_it_goes_only_on_the_last_day(self):
+    def test_the_email_says_what_the_code_does(self):
         self.account('first@example.com')
-        for eastern in ((2026, 12, 15, 12), (2026, 12, 17), (2026, 12, 20, 9)):
-            with self.subTest(eastern), self.at(eastern):
-                self.assertIn('it can only go out on December 16, 2026', self.press())
-                self.assertIn(' disabled>Send', self.staff.get('/admin/software/deal-email').get_data(as_text=True))
-        self.assertEqual(self.sent, [])
+        with self.at(self.NOW):
+            self.press()
+        message, code = self.sent[0], self.code('first@example.com')
+        text = message.get_content()
+        self.assertEqual((code.price_cents, code.max_uses), (19900, 1))
+        self.assertEqual(code.ends_at, datetime(2027, 1, 1, 4, 59))  # 11:59 PM on December 31 in North Carolina
+        self.assertEqual(message['Subject'], 'Your $199 LamboDiag code expires Thursday night')
+        self.assertEqual(message['Reply-To'], self.app.config['BUSINESS_EMAIL'])
+        for words in ('Hello First,', "We're taking $100 off", 'LamboDiag for $199 instead of $299\n',
+                      f'Your code: {code.code}\n', 'Expires: Thursday, December 31 at 11:59 PM Eastern\n',
+                      'https://cars.example/software/account\n', 'https://cars.example/software#sw-models\n',
+                      'reply "unsubscribe"', '360 Wilson Rd, Sanford, NC 27332', 'Marshall Auto, LLC'):
+            self.assertIn(words, text)
+        self.assertIn('id="sw-models"', self.client.get('/software').get_data(as_text=True))
+
+    def test_the_code_works_in_that_account_until_the_minute_in_the_email(self):
+        with self.at(self.NOW):
+            customer, other = self.account('first@example.com'), self.account('other@example.com')
+            self.press()
+            code = self.code('first@example.com').code
+            self.assertEqual(software_billing.discount_for(customer, code).price_cents, 19900)
+            self.assertEqual(software_billing.license_price(), (29900, None))
+            with self.assertRaisesRegex(software_billing.DiscountError, 'another email address'):
+                software_billing.discount_for(other, code)
+        with self.at((2026, 12, 31, 23, 58, 59)):
+            software_billing.discount_for(customer, code)
+        with self.at((2026, 12, 31, 23, 59)):
+            with self.assertRaisesRegex(software_billing.DiscountError, 'no longer valid'):
+                software_billing.discount_for(customer, code)
+
+    def test_nothing_goes_while_the_license_costs_no_more_than_the_code(self):
+        self.account('first@example.com')
+        self.app.config['SOFTWARE_PRICE_CENTS'] = 19900
+        self.assertIn('would save nobody anything', self.press())
+        self.assertIn(' disabled>Send', self.open())
+        self.assertEqual((self.sent, SoftwareDiscountCode.query.count()), ([], 0))
 
     def test_a_refused_address_is_tried_again_and_batches_follow_each_other(self):
         for name in ('a', 'b', 'c'):
             self.account(f'{name}@example.com')
         self.refuse = {'a@example.com'}
-        with patch('app.software_mailing.BATCH', 2), self.at(self.LAST_DAY):
-            self.assertIn('Sent to 1 account. Not accepted for a@example.com. 2 still to go', self.press())
+        with patch('app.software_mailing.BATCH', 2):
+            with self.at(self.NOW):
+                self.assertIn('Sent to 1 account. Not accepted for a@example.com. 2 still to go', self.press())
+            first = self.code('a@example.com').code
             self.refuse = set()
-            self.press()
+            with self.at((2026, 12, 29, 12)):
+                self.press()
         self.assertEqual(sorted(each['To'] for each in self.sent), ['a@example.com', 'b@example.com', 'c@example.com'])
         self.assertEqual(self.mailing.sent_ids(), {each.id for each in SoftwareCustomer.query})
+        again = self.code('a@example.com')  # the same code, with the end its email gives
+        self.assertEqual((again.code, again.ends_at), (first, datetime(2027, 1, 2, 4, 59)))
 
     def test_only_staff_can_send_it(self):
         self.account('first@example.com')
-        with self.at(self.LAST_DAY):
-            answer = self.app.test_client().post('/admin/software/deal-email')
+        answer = self.app.test_client().post('/admin/software/offer-email')
         self.assertIn('/admin/login', answer.location)
         self.assertEqual(self.sent, [])
 

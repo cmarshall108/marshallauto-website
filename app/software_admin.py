@@ -18,7 +18,7 @@ from app.software_models import (
     FOREVER, SoftwareCustomer, SoftwareDevice, SoftwareDiscountCode, SoftwareLicense, SoftwareLicenseVin,
     SoftwareOrder, SoftwareRelease,
 )
-from app.utils import dealership_local_to_utc
+from app.utils import dealership_local_to_utc, to_dealership_time
 
 
 def _log(action, license_):
@@ -228,33 +228,35 @@ def software_release_toggle(release_id):
     return redirect(url_for('admin.software_licenses'))
 
 
-@admin_bp.get('/software/deal-email')
+@admin_bp.get('/software/offer-email')
 @admin_role_required
-def software_deal_email():
-    """The one email on the last day of the $99 price, to accounts that have no license yet."""
+def software_offer_email():
+    """The one email with a discount code, to accounts that have no license yet."""
     from app import software_mailing as mailing
 
-    waiting = mailing.recipients()
+    ends_at = mailing.offer_ends()
     return render_template(
-        'admin/software_deal_email.html', waiting=waiting, sent=len(mailing.sent_ids()),
-        why_not=mailing.can_send(), subject=mailing.SUBJECT, body=mailing.body('(their name)'),
+        'admin/software_offer_email.html', waiting=mailing.recipients(), sent=len(mailing.sent_ids()),
+        why_not=mailing.can_send(), subject=mailing.subject(ends_at),
+        body=mailing.body('(their name)', '(their code)', ends_at), ends=to_dealership_time(ends_at),
+        price=mailing.OFFER_PRICE_CENTS // 100, usual_price=current_app.config['SOFTWARE_PRICE_CENTS'] // 100,
         batch=mailing.BATCH)
 
 
-@admin_bp.post('/software/deal-email')
+@admin_bp.post('/software/offer-email')
 @admin_role_required
-def software_deal_email_send():
+def software_offer_email_send():
     from app import software_mailing as mailing
 
     try:
         sent, failed, left = mailing.send_batch()
     except mailing.MailingError as exc:
         flash(str(exc), 'danger')
-        return redirect(url_for('admin.software_deal_email'))
-    current_app.logger.warning('Software deal email: %s sent by %s, %s failed, %s left',
+        return redirect(url_for('admin.software_offer_email'))
+    current_app.logger.warning('Software offer email: %s sent by %s, %s failed, %s left',
                                sent, current_user.username, len(failed), left)
     flash(f"Sent to {sent} account{'' if sent == 1 else 's'}."
           + (f" Not accepted for {', '.join(failed)}." if failed else '')
           + (f' {left} still to go: press Send again.' if left else ' Everyone has it now.'),
           'warning' if failed else 'success')
-    return redirect(url_for('admin.software_deal_email'))
+    return redirect(url_for('admin.software_offer_email'))

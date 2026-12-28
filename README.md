@@ -576,6 +576,13 @@ closes after an hour, or when the code ends, and keeps one use until then. Only 
 open for 31 minutes, because Stripe does not take less than 30.
 A bank payment that fails gives its use back; a refund does not. Codes never change the price of extra VINs.
 
+**Offer by email.** The button at the top of the admin page opens a page that emails a $199 code to every account with a
+confirmed address and no license, except people on the outreach list who asked for no more email. It shows the email and
+who gets it before anything goes. Each account gets the email once, with a code of its own that works once, until 11:59 PM
+Eastern three days later. One press sends up to 25. `app/software_mailing.py` holds the price, the days and the words.
+Replies, "unsubscribe" among them, come to `BUSINESS_EMAIL`. Someone on the outreach list is opted out by hand under
+**Admin → Outreach**. A software account that is not on that list gets no other marketing email from this site.
+
 Until December 14, 2026 the license cost $299 a year. Migration `y9a0b1c2d3e4` gives every license that was valid then no
 end, and the worker cancels its subscription in Stripe, so that nobody is charged again.
 

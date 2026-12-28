@@ -1,7 +1,8 @@
-"""One email to LamboDiag accounts that have no license yet: December 16, 2026 is the last day of the $99 price.
+"""One email to LamboDiag accounts that have no license yet: a discount code that expires in a few days.
 
-It goes out from an admin page, a batch at a time, and only once to each account. The accounts it has gone to are
-kept in a site setting, so a second press sends nothing twice. This file and its page can go once the day is over.
+It goes out from an admin page, a batch at a time, and only once to each account. Every account gets a code of its
+own, which works once and only there. The accounts it has gone to are kept in a site setting, so a second press sends
+nothing twice; accounts made later show up on the page as they come.
 """
 import json
 import smtplib
@@ -15,13 +16,14 @@ from sqlalchemy import or_
 from app import db
 from app.models import OutreachContact, SiteSetting, utcnow
 from app.software import site_link
-from app.software_billing import DEAL_ENDS, DEAL_PRICE_CENTS, license_price
-from app.software_models import SoftwareCustomer
-from app.utils import deliver_email, mail_ready, mail_sender, to_dealership_time
+from app.software_billing import can_buy_license, license_price, new_discount_code
+from app.software_models import SoftwareCustomer, SoftwareDiscountCode
+from app.utils import dealership_local_to_utc, deliver_email, mail_ready, mail_sender, to_dealership_time
 
-SENT_KEY = 'software_mail_deal_2026_12_16'
-LAST_DAY = (DEAL_ENDS - timedelta(days=1)).date()
-SUBJECT = 'Last day for LamboDiag at $99'
+SENT_KEY = 'software_mail_offer_199'
+OFFER_PRICE_CENTS = 19900
+OFFER_DAYS = 3  # a code sent today still works until the evening of this many days from now
+CODE_NOTE = 'Email offer to accounts without a license'
 BATCH = 25  # each press sends at most this many, well inside a request's time
 PAUSE = 0.6  # seconds between two messages, inside the mail service's rate
 
@@ -48,8 +50,8 @@ def _mark_sent(customer_id):
 
 
 def recipients():
-    """Accounts with a confirmed address and no license of any kind, that have not had this email and are not on
-    the dealership's list of people who asked for no more email."""
+    """Accounts with a confirmed address and no license of any kind, that have not had this email, have no bank
+    payment for one on its way, and are not on the dealership's list of people who asked for no more email."""
     opted_out = {
         email.strip().lower() for (email,) in db.session.query(OutreachContact.email).filter(
             OutreachContact.email.is_not(None),
@@ -59,47 +61,96 @@ def recipients():
         SoftwareCustomer.email_verified_at.is_not(None), ~SoftwareCustomer.license.has()
     ).order_by(SoftwareCustomer.id).all()
     return [customer for customer in customers
-            if customer.id not in done and customer.email.strip().lower() not in opted_out]
+            if customer.id not in done and customer.email.strip().lower() not in opted_out
+            and not can_buy_license(customer)]
 
 
 def can_send():
-    """None when the email may go now, else why not. It says "today", so it goes only on the last day of the price."""
+    """None when the email may go now, else why not."""
     if not mail_ready():
         return 'Email is not set up on this site, so nothing can be sent.'
-    if to_dealership_time(utcnow()).date() != LAST_DAY or license_price()[0] != DEAL_PRICE_CENTS:
-        return (f'This email says today is the last day of the $99 price, so it can only go out on '
-                f'{LAST_DAY.strftime("%B %-d, %Y")}, Eastern time.')
+    if license_price()[0] <= OFFER_PRICE_CENTS:
+        return (f'The license costs ${license_price()[0] // 100} right now, so a code for '
+                f'${OFFER_PRICE_CENTS // 100} would save nobody anything.')
     return None
 
 
-def body(name):
+def offer_ends():
+    """When a code sent now stops working: 11:59 PM Eastern, as the email says."""
+    last_day = to_dealership_time(utcnow()).replace(tzinfo=None) + timedelta(days=OFFER_DAYS)
+    return dealership_local_to_utc(last_day.replace(hour=23, minute=59, second=0, microsecond=0))
+
+
+def _code_for(customer):
+    """This account's own code. One whose email was not accepted earlier is used again, with a new end."""
+    code = SoftwareDiscountCode.query.filter_by(email=customer.email, note=CODE_NOTE, withdrawn=False).first()
+    if code is None:
+        code = SoftwareDiscountCode(code=new_discount_code(), email=customer.email, note=CODE_NOTE)
+        db.session.add(code)
+    code.price_cents, code.ends_at = OFFER_PRICE_CENTS, offer_ends()
+    db.session.commit()  # before the email goes, so that nobody ever gets a code that does not exist
+    return code
+
+
+def subject(ends_at):
+    return f'Your ${OFFER_PRICE_CENTS // 100} LamboDiag code expires {to_dealership_time(ends_at):%A} night'
+
+
+def body(name, code, ends_at):
+    """Every deadline and limit in here is one the site keeps: the code ends then, works once and only for them."""
     config = current_app.config
-    usual = config['SOFTWARE_PRICE_CENTS'] // 100
+    usual, price = license_price()[0] // 100, OFFER_PRICE_CENTS // 100
+    ends = to_dealership_time(ends_at)
     address = (f"{config['BUSINESS_ADDRESS']}, {config['BUSINESS_CITY']}, {config['BUSINESS_STATE']} "
                f"{config['BUSINESS_ZIP']}")
     return f'''Hello {name},
 
-You made a LamboDiag account on our website but haven't bought a license yet. Today, {LAST_DAY.strftime("%B %-d")}, is the last day LamboDiag costs ${DEAL_PRICE_CENTS // 100} instead of ${usual}. The price goes back to ${usual} at midnight Eastern tonight.
+You made a LamboDiag account but never got your license. We're taking ${usual - price} off to change that, and you only have until {ends:%A} night.
 
-The license covers one car, with no end date. You can buy it here:
-{site_link('software.index')}
+LamboDiag for ${price} instead of ${usual}
+Your code: {code}
+Expires: {ends:%A, %B %-d} at {ends:%-I:%M %p} Eastern
 
-If you'd rather not get emails like this from us, reply "unsubscribe" and we won't send any more. Our address is {address}.
+This code was made for your account alone. It works once, and when it expires it's gone: LamboDiag costs you ${usual} again.
+
+Don't wait for the next warning light to wish you had it. On a 2003-2008 Gallardo, you'll be able to:
+
+- See your E-Gear clutch wear in millimeters, and how much clutch is left
+- Read the fault codes from every unit that answers, and what each one means
+- Look up what to check for over 600 faults, before you pay someone to guess
+- Watch the engine live, and test pumps, lamps, locks and more one by one
+
+You pay once. No subscription, no renewals, updates included, on up to {config['SOFTWARE_DEVICE_LIMIT']} of your computers.
+
+Claim your ${usual - price} off now:
+
+1. Sign in: {site_link('software.account')}
+2. Enter {code} under "Buy LamboDiag" and press Apply
+3. Check out at ${price}, and we'll email you your license key
+
+After {ends:%A} at {ends:%-I:%M %p}, the code stops working. If you want LamboDiag for ${price}, get it today.
+
+Good to know: the license covers one car, and the cable isn't included. We've tested LamboDiag on a 2003-2008 Gallardo only. If you have another model, see what it does on yours first: {site_link('software.index')}#sw-models
+
+Questions? Reply to this email or call {config['BUSINESS_PHONE']}.
 
 {config['BUSINESS_NAME']}
+{address}
 {config['SITE_URL']}
+
+If you'd rather not get emails like this from us, reply "unsubscribe" and we won't send any more.
 '''
 
 
-def message(customer):
+def message(customer, code):
     config = current_app.config
     mail = EmailMessage()
-    mail['Subject'] = SUBJECT
+    mail['Subject'] = subject(code.ends_at)
     mail['From'] = mail_sender()
     mail['To'] = customer.email
     # Replies, an "unsubscribe" among them, go to a mailbox we read.
     mail['Reply-To'] = config.get('BUSINESS_EMAIL') or mail_sender()
-    mail.set_content(body(customer.name))
+    mail.set_content(body(customer.name, code.code, code.ends_at))
     return mail
 
 
@@ -111,9 +162,9 @@ def send_batch():
     sent, failed = 0, []
     for customer in recipients()[:BATCH]:
         try:
-            deliver_email(message(customer))
+            deliver_email(message(customer, _code_for(customer)))
         except (OSError, smtplib.SMTPException) as exc:
-            current_app.logger.error('Software deal email to account %s failed: %s', customer.id, exc)
+            current_app.logger.error('Software offer email to account %s failed: %s', customer.id, exc)
             failed.append(customer.email)
             continue
         _mark_sent(customer.id)
