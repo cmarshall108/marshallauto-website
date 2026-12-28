@@ -30,7 +30,7 @@
             <td>{{ license.vins|length }} of {{ license.vin_slots }}</td>
             <td>{{ license.active_devices|length }}</td>
             <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.software_license', license_id=license.id) }}">Open</a></td>
-            {% else %}<td colspan="5" class="text-muted">No license</td>{% endif %}
+            {% else %}<td colspan="5" class="text-muted">No license{{ ', wants no offers by email' if customer.email_opted_out_at }}</td>{% endif %}
         </tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-4">No software accounts{{ ' match' if search }}.</td></tr>{% endfor %}</tbody>
     </table></div>
 </div>

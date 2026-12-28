@@ -25,6 +25,7 @@ class SoftwareCustomer(db.Model):
     # Changes with the password, which ends every other session and reset link.
     auth_version = db.Column(db.String(32), nullable=False, default=lambda: secrets.token_hex(16))
     email_verified_at = db.Column(db.DateTime, nullable=True)
+    email_opted_out_at = db.Column(db.DateTime, nullable=True)  # no more offers; keys and resets still go
     failed_login_attempts = db.Column(db.Integer, nullable=False, default=0)
     locked_until = db.Column(db.DateTime, nullable=True)
     last_login_at = db.Column(db.DateTime, nullable=True)

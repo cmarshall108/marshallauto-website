@@ -27,7 +27,7 @@ from flask import g
 
 from app import create_app, db
 from app import software, software_billing
-from app.models import BlogPost, User, utcnow
+from app.models import BlogPost, SiteSetting, User, utcnow
 from app.software_models import (
     FOREVER, SoftwareCustomer, SoftwareDiscountCode, SoftwareLicense, SoftwareOrder, SoftwareRelease,
 )
@@ -1827,11 +1827,13 @@ class MigrationTests(unittest.TestCase):
         migration = importlib.import_module('migrations.versions.x8f9a0b1c2d3_add_software_licenses')
         free = importlib.import_module('migrations.versions.b2d3e4f5a6b7_add_free_license_keys')
         discounts = importlib.import_module('migrations.versions.c3e4f5a6b7d8_add_software_discount_codes')
+        opt_out = importlib.import_module('migrations.versions.f7a8b9c0d1e3_add_software_email_opt_out')
         engine = sa.create_engine('sqlite://')
         with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
             migration.upgrade()
             free.upgrade()
             discounts.upgrade()
+            opt_out.upgrade()
             inspector = sa.inspect(connection)
             names = [name for name in inspector.get_table_names() if name.startswith('software_')]
             self.assertEqual(len(names), 7)
@@ -1844,6 +1846,8 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual({index['name'] for index in inspector.get_indexes(name)}, wanted, name)
             migration.upgrade()  # on a database that create_all() has already filled
             discounts.upgrade()
+            opt_out.upgrade()
+            opt_out.downgrade()
             discounts.downgrade()
             migration.downgrade()
 
@@ -2059,7 +2063,7 @@ class OfferEmailTests(SoftwareTestCase):
         for words in ('Hello First,', "We're taking $100 off", 'LamboDiag for $199 instead of $299\n',
                       f'Your code: {code.code}\n', 'Expires: Thursday, December 31 at 11:59 PM Eastern\n',
                       'https://cars.example/software/account\n', 'https://cars.example/software#sw-models\n',
-                      'reply "unsubscribe"', '360 Wilson Rd, Sanford, NC 27332', 'Marshall Auto, LLC'):
+                      'Unsubscribe here: https://cars.example/software/unsubscribe/', '360 Wilson Rd, Sanford, NC 27332', 'Marshall Auto, LLC'):
             self.assertIn(words, text)
         self.assertIn('id="sw-models"', self.client.get('/software').get_data(as_text=True))
 
@@ -2077,6 +2081,44 @@ class OfferEmailTests(SoftwareTestCase):
         with self.at((2026, 12, 31, 23, 59)):
             with self.assertRaisesRegex(software_billing.DiscountError, 'no longer valid'):
                 software_billing.discount_for(customer, code)
+
+    def test_the_link_stops_offers_but_not_what_the_account_needs(self):
+        from app.models import OutreachContact
+        customer, other = self.account('first@example.com'), self.account('other@example.com')
+        contact = OutreachContact(name='First', email='First@Example.com', unsubscribe_token='t' * 32)
+        db.session.add(contact)
+        db.session.commit()
+        self.press()
+        message = self.sent[0]
+        link = re.search(r'Unsubscribe here: (\S+)', message.get_content()).group(1)
+        self.assertEqual(message['List-Unsubscribe'], f'<{link}>')
+        customer.set_password('another password 2')  # the link outlives it
+        db.session.commit()
+        page = self.client.get(urlsplit(link).path)
+        self.assertEqual(page.headers['Referrer-Policy'], 'same-origin')
+        self.assertIn('noindex', page.headers['X-Robots-Tag'])
+        self.assertIn('>Unsubscribe</button>', page.get_data(as_text=True))
+        self.assertIsNone(customer.email_opted_out_at)  # opening it alone changes nothing
+        page = self.client.post(urlsplit(link).path, follow_redirects=True).get_data(as_text=True)
+        self.assertIn('You are unsubscribed', page)
+        db.session.expire_all()
+        self.assertIsNotNone(customer.email_opted_out_at)
+        self.assertFalse(contact.email_opt_in)
+        self.assertTrue(contact.sms_opt_in)
+        self.assertIsNone(other.email_opted_out_at)
+        SiteSetting.query.delete()  # as if a new offer went out
+        db.session.commit()
+        self.assertEqual([each.email for each in self.mailing.recipients()], ['other@example.com'])
+        self.assertIn('No license, wants no offers by email', self.staff.get('/admin/software').get_data(as_text=True))
+        self.client.post('/software/forgot', data={'email': 'first@example.com'})
+        self.assertEqual(self.mails[-1][0], 'first@example.com')
+
+    def test_a_made_up_link_stops_nothing(self):
+        customer = self.account('first@example.com')
+        for token in ('1', software.make_token('download', customer.id), software.make_token('unsubscribe', 999)):
+            page = self.client.post(f'/software/unsubscribe/{token}', follow_redirects=True).get_data(as_text=True)
+            self.assertIn('This link is not valid', page)
+        self.assertIsNone(customer.email_opted_out_at)
 
     def test_nothing_goes_while_the_license_costs_no_more_than_the_code(self):
         self.account('first@example.com')

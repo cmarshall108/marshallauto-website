@@ -1,0 +1,15 @@
+{% extends "software/_form_page.html" %}
+{% block crumb %}{{ 'You are unsubscribed' if customer.email_opted_out_at else 'Stop offers by email' }}{% endblock %}
+{% block intro %}{{ customer.email }}{% endblock %}
+{% block form %}
+{% if customer.email_opted_out_at %}
+<p>We won&rsquo;t send any more offers to this address.</p>
+<p class="mb-0">You still get what your account needs, such as a license key you buy or a link to reset your password.</p>
+{% else %}
+<p>Press the button and we won&rsquo;t send any more offers from Marshall Auto to this address. You still get what your account needs, such as a license key you buy or a link to reset your password.</p>
+<form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-primary btn-lg">Unsubscribe</button>
+</form>
+{% endif %}
+{% endblock %}

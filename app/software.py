@@ -384,6 +384,11 @@ def read_token(purpose, token, max_age):
         return None
 
 
+def unsubscribe_link(customer):
+    """Has no end and outlives a new password: whoever finds the email years later can still stop the next one."""
+    return site_link('software.unsubscribe', token=make_token('unsubscribe', customer.id))
+
+
 def customer_token(purpose, customer):
     return make_token(purpose, [customer.id, customer.auth_version, customer.email])
 

@@ -238,7 +238,7 @@ def software_offer_email():
     return render_template(
         'admin/software_offer_email.html', waiting=mailing.recipients(), sent=len(mailing.sent_ids()),
         why_not=mailing.can_send(), subject=mailing.subject(ends_at),
-        body=mailing.body('(their name)', '(their code)', ends_at), ends=to_dealership_time(ends_at),
+        body=mailing.body('(their name)', '(their code)', ends_at, '(their link)'), ends=to_dealership_time(ends_at),
         price=mailing.OFFER_PRICE_CENTS // 100, usual_price=current_app.config['SOFTWARE_PRICE_CENTS'] // 100,
         batch=mailing.BATCH)
 

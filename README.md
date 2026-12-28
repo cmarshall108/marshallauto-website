@@ -580,8 +580,9 @@ A bank payment that fails gives its use back; a refund does not. Codes never cha
 confirmed address and no license, except people on the outreach list who asked for no more email. It shows the email and
 who gets it before anything goes. Each account gets the email once, with a code of its own that works once, until 11:59 PM
 Eastern three days later. One press sends up to 25. `app/software_mailing.py` holds the price, the days and the words.
-Replies, "unsubscribe" among them, come to `BUSINESS_EMAIL`. Someone on the outreach list is opted out by hand under
-**Admin → Outreach**. A software account that is not on that list gets no other marketing email from this site.
+Every email has a link to stop offers. It has no end, and the page behind it asks for one press of a button, since mail
+scanners open links by themselves. That sets `email_opted_out_at` on the account and opts the same address out of email
+on the outreach list. License keys and password resets still go. Replies come to `BUSINESS_EMAIL`.
 
 Until December 14, 2026 the license cost $299 a year. Migration `y9a0b1c2d3e4` gives every license that was valid then no
 end, and the worker cancels its subscription in Stripe, so that nobody is charged again.

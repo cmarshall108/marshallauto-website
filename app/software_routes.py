@@ -7,12 +7,14 @@ from email_validator import EmailNotValidError, validate_email
 from flask import (
     Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for,
 )
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 
 from app import csrf, db
 from app import software, software_billing
-from app.models import utcnow
+from app.models import OutreachContact, utcnow
+from app.outreach import opt_out_email
 from app.software import PLATFORMS, SoftwareError
 from app.software_models import SoftwareCustomer, SoftwareDevice, SoftwareOrder, SoftwareRelease
 from app.utils import (
@@ -362,7 +364,8 @@ def _private(response):
         response.headers['Cache-Control'] = 'private, no-store'
         if request.endpoint != 'software.terms':
             response.headers['X-Robots-Tag'] = 'noindex, nofollow'
-    if request.endpoint in ('software.reset_password', 'software.verify_email', 'software.checkout_done'):
+    if request.endpoint in ('software.reset_password', 'software.verify_email', 'software.checkout_done',
+                            'software.unsubscribe'):
         response.headers['Referrer-Policy'] = 'same-origin'  # the address holds a token
     return response
 
@@ -575,6 +578,22 @@ def verify_email(token):
         db.session.commit()
         flash('Thank you, your email address is confirmed.', 'success')
     return redirect(url_for('software.account'))
+
+
+@software_bp.route('/software/unsubscribe/<token>', methods=['GET', 'POST'])
+def unsubscribe(token):
+    """No more offers by email. Needs a press of the button: mail scanners open every link by themselves."""
+    customer = db.session.get(SoftwareCustomer, software.read_token('unsubscribe', token, None) or 0)
+    if customer is None:
+        flash(f"This link is not valid. Email {current_app.config['BUSINESS_EMAIL']} and we will take you off.", 'warning')
+        return redirect(url_for('software.index'))
+    if request.method == 'POST':
+        customer.email_opted_out_at = customer.email_opted_out_at or utcnow()
+        for contact in OutreachContact.query.filter(func.lower(OutreachContact.email) == customer.email.lower()):
+            opt_out_email(contact, reason='software_unsubscribe')  # the dealership's new-car emails as well
+        db.session.commit()
+        return redirect(url_for('software.unsubscribe', token=token))
+    return _page('unsubscribe', 'Stop Offers by Email', customer=customer)
 
 
 # ------------------------------ ACCOUNT ------------------------------

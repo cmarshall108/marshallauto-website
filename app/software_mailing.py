@@ -15,7 +15,7 @@ from sqlalchemy import or_
 
 from app import db
 from app.models import OutreachContact, SiteSetting, utcnow
-from app.software import site_link
+from app.software import site_link, unsubscribe_link
 from app.software_billing import can_buy_license, license_price, new_discount_code
 from app.software_models import SoftwareCustomer, SoftwareDiscountCode
 from app.utils import dealership_local_to_utc, deliver_email, mail_ready, mail_sender, to_dealership_time
@@ -51,14 +51,15 @@ def _mark_sent(customer_id):
 
 def recipients():
     """Accounts with a confirmed address and no license of any kind, that have not had this email, have no bank
-    payment for one on its way, and are not on the dealership's list of people who asked for no more email."""
+    payment for one on its way, and did not ask for no more email, here or on the dealership's outreach list."""
     opted_out = {
         email.strip().lower() for (email,) in db.session.query(OutreachContact.email).filter(
             OutreachContact.email.is_not(None),
             or_(OutreachContact.email_opted_out_at.is_not(None), OutreachContact.email_opt_in.is_(False)))}
     done = sent_ids()
     customers = SoftwareCustomer.query.filter(
-        SoftwareCustomer.email_verified_at.is_not(None), ~SoftwareCustomer.license.has()
+        SoftwareCustomer.email_verified_at.is_not(None), SoftwareCustomer.email_opted_out_at.is_(None),
+        ~SoftwareCustomer.license.has()
     ).order_by(SoftwareCustomer.id).all()
     return [customer for customer in customers
             if customer.id not in done and customer.email.strip().lower() not in opted_out
@@ -96,7 +97,7 @@ def subject(ends_at):
     return f'Your ${OFFER_PRICE_CENTS // 100} LamboDiag code expires {to_dealership_time(ends_at):%A} night'
 
 
-def body(name, code, ends_at):
+def body(name, code, ends_at, stop_link):
     """Every deadline and limit in here is one the site keeps: the code ends then, works once and only for them."""
     config = current_app.config
     usual, price = license_price()[0] // 100, OFFER_PRICE_CENTS // 100
@@ -138,19 +139,19 @@ Questions? Reply to this email or call {config['BUSINESS_PHONE']}.
 {address}
 {config['SITE_URL']}
 
-If you'd rather not get emails like this from us, reply "unsubscribe" and we won't send any more.
+Don't want offers like this from us? Unsubscribe here: {stop_link}
 '''
 
 
 def message(customer, code):
-    config = current_app.config
+    config, stop_link = current_app.config, unsubscribe_link(customer)
     mail = EmailMessage()
     mail['Subject'] = subject(code.ends_at)
     mail['From'] = mail_sender()
     mail['To'] = customer.email
-    # Replies, an "unsubscribe" among them, go to a mailbox we read.
-    mail['Reply-To'] = config.get('BUSINESS_EMAIL') or mail_sender()
-    mail.set_content(body(customer.name, code.code, code.ends_at))
+    mail['Reply-To'] = config.get('BUSINESS_EMAIL') or mail_sender()  # a mailbox we read
+    mail['List-Unsubscribe'] = f'<{stop_link}>'  # mail programs show their own button for it
+    mail.set_content(body(customer.name, code.code, code.ends_at, stop_link))
     return mail
 
 
