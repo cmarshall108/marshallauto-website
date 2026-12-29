@@ -1,0 +1,38 @@
+{% extends "admin/base.html" %}
+{% block title %}Update Email{% endblock %}
+{% block content %}
+{% set next = [waiting | length, batch] | min %}
+<p><a href="{{ url_for('admin.software_licenses') }}">Software Licenses</a></p>
+<h2 class="fw-bold mb-1">Update email: version {{ version }}</h2>
+<p class="text-muted">One email to each account with a confirmed address whose license was bought and still counts, except people who unsubscribed or asked the dealership for no more email. {{ sent }} sent so far. Left out: {{ free }} account{{ '' if free == 1 else 's' }} with a free key or a license given without payment, and {{ quiet }} buyer{{ '' if quiet == 1 else 's' }} who want{{ 's' if quiet == 1 }} no email.</p>
+<div class="table-card p-3 p-md-4 mb-4">
+    <h3 class="h5">First to ourselves</h3>
+    <p class="text-muted">The same email, to read it once in a mail program and on a phone. It can go at any time and as often as you like. Its link to unsubscribe belongs to nobody.</p>
+    <form method="POST" onsubmit="var button = this.querySelector('button'); button.disabled = true; button.textContent = 'Sending, please wait…';">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-outline-secondary"{{ ' disabled' if not mail_ready }}>Send it to {{ config['BUSINESS_EMAIL'] }}</button>
+        <input type="hidden" name="to" value="us">
+    </form>
+</div>
+<div class="table-card p-3 p-md-4 mb-4">
+    <h3 class="h5">Then to the buyers</h3>
+    {% if why_not %}<div class="alert alert-warning mb-3">{{ why_not }}</div>{% endif %}
+    <p class="fw-bold mb-2">{{ waiting | length }} buyer{{ '' if waiting | length == 1 else 's' }} still to get it</p>
+    {% if waiting %}
+    <form method="POST" class="mb-3" onsubmit="if (!confirm('Send this email to {{ next }} buyer{{ '' if next == 1 else 's' }} now?')) return false; var button = this.querySelector('button'); button.disabled = true; button.textContent = 'Sending, please wait…';">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="to" value="buyers">
+        <button class="btn btn-primary"{{ ' disabled' if why_not }}>{{ 'Send to all ' ~ next if next == waiting | length else 'Send to the next ' ~ next }}</button>
+    </form>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>{% for customer in waiting %}<tr><td>{{ customer.name }}</td><td class="text-break">{{ customer.email }}</td><td class="text-muted">{{ (customer.created_at | to_dealership_time).strftime('%m/%d/%Y') }}</td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
+</div>
+<div class="table-card p-3 p-md-4 mb-4">
+    <h3 class="h5">The email</h3>
+    <p class="mb-2"><strong>Subject:</strong> {{ subject }}</p>
+    <iframe title="The email as it looks" sandbox srcdoc="{{ html }}" style="width: 100%; height: 75vh; min-height: 480px; border: 1px solid var(--line);"></iframe>
+    <details class="mt-3"><summary>The same as plain text, for mail programs that show no HTML</summary>
+        <pre class="mt-3 mb-0" style="white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit;">{{ text }}</pre>
+    </details>
+</div>
+{% endblock %}

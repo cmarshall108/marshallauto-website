@@ -63,6 +63,12 @@ class EmailTests(unittest.TestCase):
             'text': 'Grüße — ' + 'long line ' * 120 + '\n'}])
         self.smtp.assert_not_called()
 
+    def test_resend_gets_the_html_beside_the_text(self):
+        message = self.message()
+        message.add_alternative('<p>Grüße</p>', subtype='html')
+        deliver_email(message)
+        self.assertEqual((self.sent()[0]['text'][:7], self.sent()[0]['html']), ('Grüße —', '<p>Grüße</p>\n'))
+
     def test_mail_server_without_a_resend_key(self):
         self.app.config['RESEND_API_KEY'] = ''
         deliver_email(self.message())

@@ -928,7 +928,8 @@ def mail_ready():
 
 
 def deliver_email(message):
-    """Send one plain text message through Resend, or through the mail server if there is no Resend key.
+    """Send one message through Resend, or through the mail server if there is no Resend key: plain text, or plain text
+    with the same as HTML beside it.
 
     Raises OSError or smtplib.SMTPException if it was not accepted.
     """
@@ -944,7 +945,10 @@ def _deliver_with_resend(message):
     if '<' not in sender and config.get('BUSINESS_NAME'):
         sender = f'{config["BUSINESS_NAME"].replace(",", "")} <{sender}>'
     body = {'from': sender, 'to': [str(message['To'])], 'subject': str(message['Subject']),
-            'text': message.get_content()}
+            'text': message.get_body(('plain',)).get_content()}
+    html = message.get_body(('html',))
+    if html is not None:
+        body['html'] = html.get_content()
     if message['List-Unsubscribe']:
         body['headers'] = {'List-Unsubscribe': str(message['List-Unsubscribe'])}
     for wait in (1, 2, None):

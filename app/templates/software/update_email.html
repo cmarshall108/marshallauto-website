@@ -1,0 +1,49 @@
+{# An email, not a page: tables and inline styles, because mail programs drop everything else. One column that gets as narrow as a phone. #}
+{% set font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;" %}
+{% macro points(kind, items) %}
+{% set tag = 'ol' if kind == 'steps' else 'ul' %}
+<{{ tag }} style="margin:0 0 18px;padding:0 0 0 22px;">
+{% for first, rest in items %}
+<li style="margin:0 0 {{ '0' if loop.last else '10px' }};padding:0 0 0 4px;">{% if first %}<strong style="color:#142238;">{{ first }}</strong> {% endif %}{{ linked(rest) }}</li>
+{% endfor %}
+</{{ tag }}>
+{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#eef2f6;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef2f6;"><tr><td align="center" style="padding:20px 10px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#ffffff;text-align:left;">
+<tr><td style="background:#142238;border-bottom:4px solid #ff6b00;padding:18px 24px;{{ font }}font-size:22px;font-weight:800;color:#ffffff;">LamboDiag</td></tr>
+<tr><td style="padding:26px 24px 8px;{{ font }}font-size:16px;line-height:1.55;color:#2b3950;">
+{% for kind, words in words %}
+{% if kind == 'text' %}
+<p style="margin:0 0 18px;">{{ linked(words) }}</p>
+{% elif kind == 'heading' %}
+<h2 style="margin:28px 0 10px;{{ font }}font-size:21px;line-height:1.3;color:#142238;">{{ words }}</h2>
+{% elif kind == 'warning' %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 10px;"><tr><td style="background:#fff6ee;border-left:4px solid #ff6b00;padding:16px 18px 0;{{ font }}font-size:16px;line-height:1.55;color:#2b3950;">
+<h2 style="margin:0 0 10px;{{ font }}font-size:21px;line-height:1.3;color:#142238;">{{ words }}</h2>
+{% elif kind == 'warnings' %}
+{{ points(kind, words) }}
+</td></tr></table>
+{% else %}
+{{ points(kind, words) }}
+{% endif %}
+{% endfor %}
+</td></tr>
+<tr><td style="border-top:1px solid #d5dde6;padding:16px 24px 22px;{{ font }}font-size:14px;line-height:1.5;color:#566377;">
+<strong style="color:#142238;">{{ config['BUSINESS_NAME'] }}</strong><br>
+{{ address }}<br>
+<a href="{{ config['SITE_URL'] }}" style="color:#142238;">{{ config['SITE_URL'] }}</a>
+<p style="margin:14px 0 0;">Don&rsquo;t want emails like this from us? <a href="{{ stop_link }}" style="color:#142238;">Unsubscribe here</a></p>
+</td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>

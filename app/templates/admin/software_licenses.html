@@ -6,7 +6,10 @@
         <h2 class="fw-bold mb-1">Software Licenses</h2>
         <p class="text-muted mb-0">{{ valid }} valid{{ ', ' ~ valid_free ~ ' of them free keys' if valid_free }}, {{ income | format_currency }} paid in the last 12 months before fees and refunds.</p>
     </div>
-    <a class="btn btn-primary" href="{{ url_for('admin.software_offer_email') }}">Email a $199 code to accounts without a license</a>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="{{ url_for('admin.software_update_email') }}">Update email</a>
+        <a class="btn btn-primary" href="{{ url_for('admin.software_offer_email') }}">Email a $199 code to accounts without a license</a>
+    </div>
 </div>
 {% if missing %}
 <div class="alert alert-warning">

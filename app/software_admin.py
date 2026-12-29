@@ -260,3 +260,44 @@ def software_offer_email_send():
           + (f' {left} still to go: press Send again.' if left else ' Everyone has it now.'),
           'warning' if failed else 'success')
     return redirect(url_for('admin.software_offer_email'))
+
+
+@admin_bp.get('/software/update-email')
+@admin_role_required
+def software_update_email():
+    """The one email to the buyers about a new version."""
+    from app import software_update_mailing as mailing
+
+    free, quiet = mailing.left_out()
+    return render_template(
+        'admin/software_update_email.html', version=mailing.VERSION, waiting=mailing.recipients(),
+        sent=len(mailing.sent_ids(mailing.SENT_KEY)), free=free, quiet=quiet, why_not=mailing.can_send(),
+        mail_ready=mailing.mail_ready(), subject=mailing.SUBJECT, html=mailing.html_body('#'),
+        text=mailing.text_body('(their link)'), batch=mailing.BATCH)
+
+
+@admin_bp.post('/software/update-email')
+@admin_role_required
+def software_update_email_send():
+    from app import software_update_mailing as mailing
+
+    back = redirect(url_for('admin.software_update_email'))
+    to = request.form.get('to')
+    try:
+        if to == 'us':
+            flash(f'Sent to {mailing.send_to_us()}. Read it there before it goes to the buyers.', 'success')
+            return back
+        if to != 'buyers':
+            abort(400)
+        sent, failed, unsure, left = mailing.send_batch()
+    except mailing.MailingError as exc:
+        flash(str(exc), 'danger')
+        return back
+    current_app.logger.warning('Software update email: %s sent by %s, %s failed, %s left',
+                               sent, current_user.username, len(failed), left)
+    flash(f"Sent to {sent} buyer{'' if sent == 1 else 's'}."
+          + (f" Not accepted for {', '.join(failed)}." if failed else '')
+          + (f" No answer for {', '.join(unsure)}: it may have gone, so it is not sent again." if unsure else '')
+          + (f' {left} still to go: press Send again.' if left else '' if unsure else ' Everyone has it now.'),
+          'warning' if failed or unsure else 'success')
+    return back

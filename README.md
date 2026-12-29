@@ -584,6 +584,12 @@ Every email has a link to stop offers. It has no end, and the page behind it ask
 scanners open links by themselves. That sets `email_opted_out_at` on the account and opts the same address out of email
 on the outreach list. License keys and password resets still go. Replies come to `BUSINESS_EMAIL`.
 
+**Email to the buyers.** The button **Update email** opens a page with one email about version 0.8.0 for every account with
+a confirmed address whose license was bought and is neither refunded nor withdrawn. Holders of free keys and people who
+want no more email do not get it, and the page says how many they are. It sends the email to `BUSINESS_EMAIL` first, as
+often as you like, and then to the buyers, up to 25 with each press and once to each. That button stays off until the site
+has the version for every system in `PLATFORMS`. `app/software_update_mailing.py` holds the version and the words.
+
 Until December 14, 2026 the license cost $299 a year. Migration `y9a0b1c2d3e4` gives every license that was valid then no
 end, and the worker cancels its subscription in Stripe, so that nobody is charged again.
 

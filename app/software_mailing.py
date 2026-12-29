@@ -32,31 +32,35 @@ class MailingError(Exception):
     """Shown to the admin as it is."""
 
 
-def sent_ids():
+def sent_ids(key=SENT_KEY):
     """The accounts this email has gone to. Read from the table, never from the settings cache of this process."""
-    row = SiteSetting.query.filter_by(key=SENT_KEY).first()
+    row = SiteSetting.query.filter_by(key=key).first()
     return set(json.loads(row.value)) if row and row.value else set()
 
 
-def _mark_sent(customer_id):
-    row = SiteSetting.query.filter_by(key=SENT_KEY).first()
+def mark_sent(customer_id, key=SENT_KEY, sent=True):
+    row = SiteSetting.query.filter_by(key=key).with_for_update().first()
     if row is None:
-        row = SiteSetting(key=SENT_KEY, value='[]')
+        row = SiteSetting(key=key, value='[]')
         db.session.add(row)
-    done = set(json.loads(row.value or '[]')) | {customer_id}
-    row.value = json.dumps(sorted(done))
+    done = set(json.loads(row.value or '[]'))
+    row.value = json.dumps(sorted(done | {customer_id} if sent else done - {customer_id}))
     db.session.commit()
     SiteSetting.invalidate_cache()
+
+
+def outreach_opt_outs():
+    """Who asked for no more email on the dealership's outreach list, in lower case."""
+    return {
+        email.strip().lower() for (email,) in db.session.query(OutreachContact.email).filter(
+            OutreachContact.email.is_not(None),
+            or_(OutreachContact.email_opted_out_at.is_not(None), OutreachContact.email_opt_in.is_(False)))}
 
 
 def recipients():
     """Accounts with a confirmed address and no license of any kind, that have not had this email, have no bank
     payment for one on its way, and did not ask for no more email, here or on the dealership's outreach list."""
-    opted_out = {
-        email.strip().lower() for (email,) in db.session.query(OutreachContact.email).filter(
-            OutreachContact.email.is_not(None),
-            or_(OutreachContact.email_opted_out_at.is_not(None), OutreachContact.email_opt_in.is_(False)))}
-    done = sent_ids()
+    opted_out, done = outreach_opt_outs(), sent_ids()
     customers = SoftwareCustomer.query.filter(
         SoftwareCustomer.email_verified_at.is_not(None), SoftwareCustomer.email_opted_out_at.is_(None),
         ~SoftwareCustomer.license.has()
@@ -102,8 +106,6 @@ def body(name, code, ends_at, stop_link):
     config = current_app.config
     usual, price = license_price()[0] // 100, OFFER_PRICE_CENTS // 100
     ends = to_dealership_time(ends_at)
-    address = (f"{config['BUSINESS_ADDRESS']}, {config['BUSINESS_CITY']}, {config['BUSINESS_STATE']} "
-               f"{config['BUSINESS_ZIP']}")
     return f'''Hello {name},
 
 You made a LamboDiag account but never got your license. We're taking ${usual - price} off to change that, and you only have until {ends:%A} night.
@@ -136,21 +138,33 @@ Good to know: the license covers one car, and the cable isn't included. We've te
 Questions? Reply to this email or call {config['BUSINESS_PHONE']}.
 
 {config['BUSINESS_NAME']}
-{address}
+{postal_address()}
 {config['SITE_URL']}
 
 Don't want offers like this from us? Unsubscribe here: {stop_link}
 '''
 
 
-def message(customer, code):
-    config, stop_link = current_app.config, unsubscribe_link(customer)
+def postal_address():
+    config = current_app.config
+    return (f"{config['BUSINESS_ADDRESS']}, {config['BUSINESS_CITY']}, {config['BUSINESS_STATE']} "
+            f"{config['BUSINESS_ZIP']}")
+
+
+def new_mail(to, subject_line, stop_link):
+    """An email to a LamboDiag account, still without its words."""
     mail = EmailMessage()
-    mail['Subject'] = subject(code.ends_at)
+    mail['Subject'] = subject_line
     mail['From'] = mail_sender()
-    mail['To'] = customer.email
-    mail['Reply-To'] = config.get('BUSINESS_EMAIL') or mail_sender()  # a mailbox we read
+    mail['To'] = to
+    mail['Reply-To'] = current_app.config.get('BUSINESS_EMAIL') or mail_sender()  # a mailbox we read
     mail['List-Unsubscribe'] = f'<{stop_link}>'  # mail programs show their own button for it
+    return mail
+
+
+def message(customer, code):
+    stop_link = unsubscribe_link(customer)
+    mail = new_mail(customer.email, subject(code.ends_at), stop_link)
     mail.set_content(body(customer.name, code.code, code.ends_at, stop_link))
     return mail
 
@@ -168,7 +182,7 @@ def send_batch():
             current_app.logger.error('Software offer email to account %s failed: %s', customer.id, exc)
             failed.append(customer.email)
             continue
-        _mark_sent(customer.id)
+        mark_sent(customer.id)
         sent += 1
         time.sleep(PAUSE)
     return sent, failed, len(recipients())

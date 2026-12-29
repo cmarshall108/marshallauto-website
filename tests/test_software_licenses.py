@@ -16,6 +16,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+import requests
 import sqlalchemy as sa
 from bs4 import BeautifulSoup
 from alembic.migration import MigrationContext
@@ -1985,9 +1986,9 @@ class ProductNameRefusedTests(SoftwareTestCase):
 
 
 
-class OfferEmailTests(SoftwareTestCase):
-    """The one email with a $199 code, to accounts that have no license. The regular price stays $299."""
-    NOW = (2026, 12, 28, 12)  # a Monday
+class AccountMailTestCase(SoftwareTestCase):
+    """An email that staff send to LamboDiag accounts from an admin page. None of them leaves the test."""
+    MODULE = PAGE = ''
 
     def setUp(self):
         super().setUp()
@@ -1997,13 +1998,12 @@ class OfferEmailTests(SoftwareTestCase):
         db.session.commit()
         self.staff = self.app.test_client()
         self.staff.post('/admin/login', data={'username': 'boss', 'password': 'admin-password-long'})
-        from app import software_mailing
-        self.mailing = software_mailing
+        self.mailing = importlib.import_module(self.MODULE)
         self.sent = []
         self.refuse = set()
-        for each in (patch('app.software_mailing.deliver_email', side_effect=self._deliver),
-                     patch('app.software_mailing.mail_ready', return_value=True),
-                     patch('app.software_mailing.PAUSE', 0)):
+        for each in (patch(f'{self.MODULE}.deliver_email', side_effect=self._deliver),
+                     patch(f'{self.MODULE}.mail_ready', return_value=True),
+                     patch(f'{self.MODULE}.PAUSE', 0)):
             each.start()
             self.addCleanup(each.stop)
 
@@ -2011,12 +2011,6 @@ class OfferEmailTests(SoftwareTestCase):
         if message['To'] in self.refuse:
             raise OSError('refused')
         self.sent.append(message)
-
-    def at(self, eastern):
-        """The site, this email and its codes all see this moment in North Carolina."""
-        moment = DealTests.at(eastern)
-        moment.patches.append(patch('app.software_mailing.utcnow', return_value=moment.patches[0].kwargs['return_value']))
-        return moment
 
     def account(self, email, verified=True, licensed=False):
         customer = SoftwareCustomer(email=email, name=email.split('@')[0].title())
@@ -2029,10 +2023,22 @@ class OfferEmailTests(SoftwareTestCase):
         return customer
 
     def open(self):
-        return self.staff.get('/admin/software/offer-email').get_data(as_text=True)
+        return self.staff.get(self.PAGE).get_data(as_text=True)
 
-    def press(self):
-        return self.staff.post('/admin/software/offer-email', follow_redirects=True).get_data(as_text=True)
+    def press(self, **data):
+        return self.staff.post(self.PAGE, data=data, follow_redirects=True).get_data(as_text=True)
+
+
+class OfferEmailTests(AccountMailTestCase):
+    """The one email with a $199 code, to accounts that have no license. The regular price stays $299."""
+    MODULE, PAGE = 'app.software_mailing', '/admin/software/offer-email'
+    NOW = (2026, 12, 28, 12)  # a Monday
+
+    def at(self, eastern):
+        """The site, this email and its codes all see this moment in North Carolina."""
+        moment = DealTests.at(eastern)
+        moment.patches.append(patch('app.software_mailing.utcnow', return_value=moment.patches[0].kwargs['return_value']))
+        return moment
 
     def code(self, email):
         return SoftwareDiscountCode.query.filter_by(email=email).one()
@@ -2164,6 +2170,174 @@ class OfferEmailTests(SoftwareTestCase):
         self.account('first@example.com')
         answer = self.app.test_client().post('/admin/software/offer-email')
         self.assertIn('/admin/login', answer.location)
+        self.assertEqual(self.sent, [])
+
+
+class UpdateEmailTests(AccountMailTestCase):
+    """The one email to everyone who has bought LamboDiag: version 0.8.0 is out."""
+    MODULE, PAGE = 'app.software_update_mailing', '/admin/software/update-email'
+
+    def buyer(self, email, status=SoftwareOrder.PAID, **more):
+        customer = self.account(email, licensed=True, **more)
+        db.session.add(SoftwareOrder(customer_id=customer.id, kind=SoftwareOrder.LICENSE, status=status))
+        db.session.commit()
+        return customer
+
+    def release(self, *platforms, version='0.8.0'):
+        for platform in platforms or software.PLATFORMS:
+            release = SoftwareRelease(
+                version=version, platform=platform, filename='x.zip', size=1,
+                sha256=hashlib.sha256(f'{version} {platform}'.encode()).hexdigest(), manifest='{}', signature='', notes='')
+            db.session.add(release)
+            db.session.commit()
+            software.release_path(release).write_bytes(b'x')
+
+    def test_the_button_is_on_the_licenses_page(self):
+        page = BeautifulSoup(self.staff.get('/admin/software').get_data(as_text=True), 'html.parser')
+        self.assertEqual(page.select_one('a.btn[href="/admin/software/update-email"]').text, 'Update email')
+
+    def test_it_goes_once_to_each_buyer_and_to_nobody_else(self):
+        from app.models import OutreachContact
+        self.release()
+        self.buyer('first@example.com')
+        self.buyer('second@example.com')
+        back = self.buyer('bought-again@example.com', status=SoftwareOrder.REFUNDED)
+        db.session.add(SoftwareOrder(customer_id=back.id, kind=SoftwareOrder.LICENSE, status=SoftwareOrder.PAID))
+        for email, status in (('refunded@example.com', SoftwareOrder.REFUNDED), ('disputed@example.com', SoftwareOrder.DISPUTED),
+                              ('bank@example.com', SoftwareOrder.PROCESSING)):
+            self.buyer(email, status=status)
+        self.buyer('withdrawn@example.com').license.status = SoftwareLicense.REVOKED
+        self.buyer('over@example.com').license.paid_until = utcnow() - timedelta(days=1)
+        self.buyer('unconfirmed@example.com', verified=False)
+        self.buyer('quiet@example.com').email_opted_out_at = utcnow()
+        self.buyer('List@Example.com')
+        db.session.add(OutreachContact(name='List', email='list@example.com', email_opted_out_at=utcnow(),
+                                       unsubscribe_token='t' * 32))
+        self.account('no-license@example.com')
+        courtesy = self.account('courtesy@example.com', licensed=True)  # and one who bought only another VIN for it
+        db.session.add(SoftwareOrder(customer_id=courtesy.id, kind=SoftwareOrder.VIN, status=SoftwareOrder.PAID))
+        free = self.account('free@example.com')
+        software.claim_license(free, software.create_free_licenses(2)[0].key)
+        db.session.commit()
+        page = self.open()
+        self.assertIn('3 buyers still to get it', page)
+        self.assertIn('Send to all 3', page)
+        # Free: the key in an account, the courtesy, and the three whose license stayed without a payment that counts.
+        self.assertIn('Left out: 5 accounts with a free key or a license given without payment, and 2 buyers who want no email.', page)
+        self.assertIn('Sent to 3 buyers. Everyone has it now.', self.press(to='buyers'))
+        self.press(to='buyers')
+        self.assertEqual([each['To'] for each in self.sent],
+                         ['first@example.com', 'second@example.com', 'bought-again@example.com'])
+        self.buyer('later@example.com')
+        self.assertIn('Sent to 1 buyer. Everyone has it now.', self.press(to='buyers'))
+
+    def test_it_says_the_same_as_text_and_as_html(self):
+        self.release()
+        self.buyer('first@example.com')
+        self.press(to='buyers')
+        message = self.sent[0]
+        text, html = (message.get_body((kind,)).get_content() for kind in ('plain', 'html'))
+        page = BeautifulSoup(html, 'html.parser')
+        link = re.search(r'Unsubscribe here: (\S+)', text).group(1)
+        self.assertEqual(message['List-Unsubscribe'], f'<{link}>')
+        self.assertIn(link, [each['href'] for each in page.find_all('a')])
+        self.assertEqual(message['Subject'], 'LamboDiag 0.8.0 is here: ECU tuning for the 2004–2008 Gallardo')
+        self.assertEqual((message['Reply-To'], message['To']), (self.app.config['BUSINESS_EMAIL'], 'first@example.com'))
+
+        def words(written):  # without addresses, the numbers of the steps and how the two set their marks
+            written = re.sub(r'^\d\. ', '', re.sub(r'\(https://\S+\)', '', written.replace(link, '')), flags=re.M)
+            return re.findall(r"\w+(?:['.–-]\w+)*", written.replace('’', "'"))
+
+        self.assertEqual(words(page.body.get_text(' ', strip=True)[len('LamboDiag '):]), words(text))
+        for said in ('Hello,\n', 'Live Tuning\n-----------\n\nChange the maps', '\n- Maps. Ignition, fuel',
+                     '1. Open LamboDiag with the computer online.', '3. Open License and press Check again once.',
+                     'account page (https://cars.example/software/account).\n', 'A wrong map can destroy an engine within seconds.',
+                     '360 Wilson Rd, Sanford, NC 27332', 'Marshall Auto, LLC'):
+            self.assertIn(said, text)
+        self.assertNotRegex(text + page.get_text(), r'\]\(|\{|\}')
+        places = {urlsplit(each['href']).path + '#' + urlsplit(each['href']).fragment for each in page.find_all('a')}
+        self.assertLessEqual({'/software/account#', '/software#pictures-live-tuning'}, places)
+        self.assertIn('id="pictures-live-tuning"', self.client.get('/software').get_data(as_text=True))
+
+    def test_it_waits_for_the_version_on_every_system(self):
+        self.buyer('first@example.com')
+        self.release(version='0.7.2')
+        self.release('windows-x64', 'macos-arm64', 'macos-x64')
+        page = self.open()
+        self.assertIn('does not have it yet for Linux (64-bit).', page)
+        self.assertIn('class="btn btn-primary" disabled>Send to all 1<', page)
+        self.assertIn('does not have it yet for Linux', self.press(to='buyers'))
+        self.assertEqual(self.sent, [])
+        self.release('linux-x64')
+        self.assertIn('class="btn btn-primary">Send to all 1<', self.open())
+        last = SoftwareRelease.query.filter_by(version='0.8.0', platform='windows-x64').one()
+        last.withdrawn = True
+        db.session.commit()
+        self.assertIn('does not have it yet for Windows (64-bit).', self.press(to='buyers'))
+        last.withdrawn = False
+        db.session.commit()
+        software.release_path(last).unlink()
+        self.assertIn('does not have it yet for Windows (64-bit).', self.press(to='buyers'))
+        self.assertEqual(self.sent, [])
+
+    def test_it_goes_to_ourselves_first_and_counts_for_nobody(self):
+        self.buyer('first@example.com')
+        page = self.press(to='us')  # before the version is out
+        self.assertIn(f"Sent to {self.app.config['BUSINESS_EMAIL']}.", page)
+        self.assertIn('1 buyer still to get it', page)
+        self.assertEqual([each['To'] for each in self.sent], [self.app.config['BUSINESS_EMAIL']])
+        link = re.search(r'Unsubscribe here: (\S+)', self.sent[0].get_body(('plain',)).get_content()).group(1)
+        answer = self.client.post(urlsplit(link).path, follow_redirects=True).get_data(as_text=True)
+        self.assertIn('This link is not valid', answer)
+        self.refuse = {self.app.config['BUSINESS_EMAIL']}
+        self.assertIn('was not accepted: refused', self.press(to='us'))
+        self.assertEqual(self.staff.post(self.PAGE, data={'to': 'everyone'}).status_code, 400)
+
+    def test_a_run_that_breaks_off_goes_on_and_nobody_gets_it_twice(self):
+        self.release()
+        for name in ('a', 'b', 'c', 'd'):
+            self.buyer(f'{name}@example.com')
+        self.refuse = {'a@example.com'}
+        with patch(f'{self.MODULE}.BATCH', 2):
+            self.assertIn('Sent to 1 buyer. Not accepted for a@example.com. 3 still to go', self.press(to='buyers'))
+        self.refuse = set()
+
+        def stops(message):  # the process ends right after an email has gone
+            self.sent.append(message)
+            raise SystemExit
+
+        with self.app.test_request_context(), patch(f'{self.MODULE}.deliver_email', side_effect=stops):
+            with self.assertRaises(SystemExit):
+                self.mailing.send_batch()
+        self.assertIn('Sent to 2 buyers. Everyone has it now.', self.press(to='buyers'))
+        self.assertEqual(sorted(each['To'] for each in self.sent), [f'{name}@example.com' for name in 'abcd'])
+
+    def test_without_an_answer_it_may_have_gone_and_is_not_sent_again(self):
+        self.release()
+        self.buyer('first@example.com')
+        for silence in (requests.ReadTimeout('no answer'), TimeoutError('no answer')):
+            with self.subTest(silence), patch(f'{self.MODULE}.deliver_email', side_effect=silence) as deliver:
+                SiteSetting.query.delete()
+                db.session.commit()
+                self.assertIn('Sent to 0 buyers. No answer for first@example.com: it may have gone, so it is not sent again.',
+                              self.press(to='buyers'))
+                self.press(to='buyers')
+                self.assertEqual(deliver.call_count, 1)
+
+    def test_the_page_shows_the_finished_email(self):
+        page = BeautifulSoup(self.open(), 'html.parser')
+        frame = page.find('iframe')
+        self.assertTrue(frame.has_attr('sandbox') and not frame['sandbox'])  # its links lead nowhere there
+        shown = BeautifulSoup(frame['srcdoc'], 'html.parser')
+        self.assertIn('Live Tuning', [each.text for each in shown.find_all('h2')])
+        self.assertIn('Unsubscribe here: (their link)', page.find('pre').text)
+        self.assertIn('0 buyers still to get it', page.get_text())
+
+    def test_only_staff_can_send_it(self):
+        self.release()
+        self.buyer('first@example.com')
+        for to in ('us', 'buyers'):
+            self.assertIn('/admin/login', self.app.test_client().post(self.PAGE, data={'to': to}).location)
         self.assertEqual(self.sent, [])
 
 
