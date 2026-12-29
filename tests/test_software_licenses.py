@@ -302,12 +302,12 @@ class AccountTests(SoftwareTestCase):
                     with Image.open(path) as picture:
                         self.assertEqual(picture.size, size)
 
-    def test_the_pictures_come_by_group_with_the_engine_units_first(self):
+    def test_the_pictures_come_by_group_with_live_tuning_first(self):
         from app.software_routes import MAIN_MENU, SCREENSHOTS
         page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
         tour = page.find(id='pictures')
         groups = tour.select('.sw-group')
-        self.assertEqual(groups[0]['id'], 'pictures-engine-units')
+        self.assertEqual([group['id'] for group in groups[:2]], ['pictures-live-tuning', 'pictures-engine-units'])
         self.assertEqual([link['href'] for link in tour.select('.sw-jump a')], [f"#{group['id']}" for group in groups])
         for group, (key, name, about, large, shots) in zip(groups, SCREENSHOTS, strict=True):
             with self.subTest(key):
@@ -336,6 +336,23 @@ class AccountTests(SoftwareTestCase):
                 for row in page.find(id='e-gear-programs').select('tbody tr')]
         self.assertEqual(rows, [[name, f'{years} {units}', drives, ran] for name, years, units, drives, ran in PROGRAMS])
         self.assertEqual({ran for *_, ran in PROGRAMS}, {'Driven in our 2007 Spyder', 'Not in a car yet'})
+
+    def test_the_page_says_where_our_engine_programs_have_run(self):
+        from app.software_routes import ENGINE_PROGRAMS
+        page = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser')
+        rows = [[cell.get_text(' ', strip=True) for cell in row.find_all(['th', 'td'])]
+                for row in page.find(id='engine-programs').select('tbody tr')]
+        self.assertEqual(rows, [[name, f'{years} {units}', does, ran] for name, years, units, does, ran in ENGINE_PROGRAMS])
+        self.assertIn('Not in a car yet', {ran for *_, ran in ENGINE_PROGRAMS})
+
+    def test_the_page_says_what_live_tuning_can_do_to_an_engine(self):
+        main = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser').main
+        self.assertIn('can destroy an engine', main.find(id='pictures-live-tuning').get_text(' ', strip=True))
+        text = main.get_text(' ', strip=True)
+        for words in ('Live Tuning can destroy an engine', 'our program in both units', '(CVN)', 'the car does not start until'):
+            self.assertIn(words, text)
+        for gone in ('comes with the next version', 'comes with a later version', 'three pages for the engine units'):
+            self.assertNotIn(gone, text)
 
     def test_the_page_says_what_the_app_does_not_do(self):
         text = BeautifulSoup(self.client.get('/software').get_data(as_text=True), 'html.parser').main.get_text(' ')

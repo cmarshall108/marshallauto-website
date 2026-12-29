@@ -33,12 +33,40 @@ VERIFY_SECONDS = 7 * 24 * 60 * 60
 # come first; with an odd number of them the first takes the whole width. A picture: (file, heading, text).
 MAIN_MENU = 'main-menu'
 SCREENSHOTS = (
+    ('live-tuning', 'Live Tuning',
+     'New, for model years 2004 to 2008. Change the maps of both L.I.E. engine units while the engine runs, on a dyno or '
+     'a closed road. It needs our program in both units, which comes with the app. What you change is gone when the '
+     'ignition goes off, unless you put your tune in for good. The pictures are from the first evening we drove our '
+     'Spyder with it. A wrong map can destroy an engine within seconds, so have somebody beside you who has tuned before.',
+     3, (
+         ('live-tuning-maps', 'Type a number, and the engine has it',
+          'In both units within a third of a second, with undo for every step. A dot shows where the engine is in the '
+          'map. One key brings the original maps back.'),
+         ('live-tuning-dash', 'A dash with your limits',
+          'Speed, lambda against its target, spark, and knock for each cylinder. A number turns yellow, then red, on its '
+          'way to a limit. It can fill the whole screen.'),
+         ('live-tuning-self-tune', 'Self-Tune: the fuel comes right by itself',
+          'An option. While somebody drives, it corrects the fuel map in small steps from what the lambda sensors '
+          'measure, no further than you allow. It never advances the spark.'),
+         ('live-tuning-log', 'Every drive on record',
+          'One pull from 2,300 to 7,000 rpm: lambda, spark and knock at any moment. Each drive is kept by itself.'),
+         ('live-tuning-auto-tune', 'Auto-Tune from a whole drive',
+          'Works out the fuel map from a log, at your desk. Nothing changes before you press Apply.'),
+         ('live-tuning-trims', 'Limits that the units watch',
+          'Lean mixture, knock, temperatures, oil pressure and more. Past a limit the fuel is cut or the original maps '
+          'come back, even if the computer hangs.'),
+         ('live-tuning-setup', 'Three steps to begin',
+          'Connect the lead, see that our program is in both units, and press Start.'),
+     )),
     ('engine-units', 'The engine units',
-     'New, for model years 2004 to 2008. Three pages talk to both L.I.E. engine units directly, over a lead to a '
-     'service connector in the passenger footwell. The live values are from a drive in our Spyder.', 3, (
+     'For model years 2004 to 2008. These pages talk to both L.I.E. engine units directly, over the same lead as Live '
+     'Tuning, to a service connector in the passenger footwell. The live values are from a drive in our Spyder.', 3, (
          ('engine-ecu-overview', 'Engine ECU Monitor: what the engine does right now',
           'Both engine units live, up to five times a second. What is worth a look stands at the top, and what can harm '
           'the engine turns red.'),
+         ('engine-ecu-programming', 'Engine ECU Programming',
+          'New: it writes the units too. A flash file, your backup or one of our own programs. It saves a fresh backup '
+          'first, tells you what to do step by step, and compares every byte at the end.'),
          ('engine-ecu-maps', 'Where the engine is in its maps',
           'Up to 168 maps for ignition, fuel, cams, throttle and more, straight from your own units. A dot shows where '
           'the engine is working at this moment.'),
@@ -50,8 +78,6 @@ SCREENSHOTS = (
           'Up to eight values over time. Go through the drive again later, without the car.'),
          ('engine-ecu-service', 'Engine ECU Service',
           'Runs one fan, pump or valve at a time, so you hear whether it works. Resets what the units have learned.'),
-         ('engine-ecu-programming', 'Engine ECU Programming',
-          'Reads a unit and saves it as a backup. Writing comes with the next version.'),
      )),
     ('engine', 'The engine at the OBD2 port',
      'Everything here needs only the usual cable.', 2, (
@@ -140,7 +166,7 @@ KKL = 'KKL VAG-COM 409.1 cable and a break out box'
 ELM = 'ELM-type USB adapter with CAN, such as the Vgate vLinker FS'
 MODELS = (
     ('Gallardo', '2003–2008, coupe and Spyder',
-     'Everything on this page. The three pages for the engine units are for model years 2004 to 2008.',
+     'Everything on this page. Live Tuning and the other pages for the engine units are for model years 2004 to 2008.',
      f'{KKL}. For the engine units a vLinker FS USB and a lead'),
     ('Gallardo LP', '2009–2014: LP 560-4, LP 550-2, LP 570-4 and their Spyders',
      'Fault codes, and what to check for almost 500 of them. Live values, misfires by cylinder, fuel pressure, and 18 '
@@ -168,13 +194,34 @@ MODELS = (
 
 # Everything the app does on the 2003-08 Gallardo, what an owner asks for most first. (heading, items)
 FEATURES = (
+    ('Live Tuning, 2004 to 2008', (
+        'Changes the maps of both L.I.E. units while the engine runs, on a dyno or a closed road: ignition, fuel, '
+        'lambda, cams, throttle, idle and limits. It needs our program in both units.',
+        'Edits a single cell or a whole region, for both banks or for one, with undo for every step. You see where the '
+        'engine is, where it has been, and what differs from the original.',
+        'Self-Tune, an option: puts the fuel right by itself while somebody drives, by 5, 10 or 15 % at most. From 2006 '
+        'on it also takes spark back where a cylinder knocks. It never advances the spark, and it stops when the cause '
+        'cannot be the map, such as an air leak.',
+        'Auto-Tune: works out the fuel map from lambda and the spark map from knock, and you decide what goes in.',
+        'Dyno: power and torque of every pull, from rollers, from a flat closed road, from the file of a dyno’s own '
+        'program or live from a Dynojet, corrected by SAE, DIN and others.',
+        'Trims for each bank and each cylinder, and tests in steps for spark, fuel, lambda and cams.',
+        'Limits that the units watch by themselves: lean mixture, knock, coolant and oil temperature, oil pressure, '
+        'engine speed and more. One key brings the original maps back.',
+        'A dash, a log of every drive, and your tunes as files on your computer.',
+        'Puts your tune into both units for good when you want that. From 2006 on this changes the check number (CVN) '
+        'that a scan tool shows, so an exhaust test that compares it can fail.',
+        '2004 and 2005: the units do not listen for knock, and their front lambda sensors only tell rich from lean. For '
+        'full load you need a wideband lambda sensor of your own.',
+    )),
     ('The engine units, 2004 to 2008', (
         'Engine ECU Monitor: up to 335 values and 168 maps, live, and every spark and injection of all ten cylinders. '
         'It tells you what stands out, and it only reads.',
         'On 2006 to 2008 cars also which cylinder misses, and every fault since the last erase, even those that have '
         'healed.',
         'Records a drive, to go through again later or to open as a spreadsheet.',
-        'Engine ECU Programming: saves a backup of both L.I.E. units and of the G.F.A.',
+        'Engine ECU Programming: saves a backup of both L.I.E. units and of the G.F.A., and writes them, the G.F.A. on '
+        '2006 to 2008 cars: a flash file from Lamborghini or a tuner, a backup, or one of our own programs. See below.',
         'Engine ECU Service: runs each radiator fan and fuel pump, the intake manifold valve and the exhaust flaps, one '
         'at a time. If a part does not move, it names the relay, the fuse and the plug.',
         'Resets what the units have learned, for after a repair: fuel and idle, and knock on 2006 to 2008 cars. The old '
@@ -278,6 +325,19 @@ PROGRAMS = (
     ('MSHAS101', '2008', 'Unit 086927156S', 'Drives like Lamborghini’s program for 2008.', NOT_DRIVEN),
 )
 
+# And those for the engine units of 2004 to 2008: (name, model years, the units they go into, what they do, where they have run)
+ENGINE_PROGRAMS = (
+    ('L.I.E. v1.3.0', '2004 to 2008', 'Both engine units, one program for each year',
+     'Does the work of Lamborghini’s program with mistakes of it put right, and takes new maps while the engine runs: '
+     'Live Tuning needs it. The units keep their own maps.',
+     '2007: driven in our Spyder for one evening, without the last correction. The other years: not in a car yet'),
+    ('G.F.A. v1.1.0', '2006 to 2008', 'Units 400 959433AN and BC',
+     'Does the work of Lamborghini’s program with mistakes of it put right. The unit keeps its own map, its stored data '
+     'and the VIN.', NOT_DRIVEN),
+    ('G.F.A. v1.1.1', '2004 to 2006', 'Unit 400 959433BC',
+     'Lets a G.F.A. made for 2007 work in a car of 2004, 2005 or 2006.', NOT_DRIVEN),
+)
+
 # The other testers people look for when they need one for a Gallardo. (name, what it is, who it suits)
 OTHER_TOOLS = (
     ('Leonardo', 'A tablet tester made for supercars of several makes, sold with its own hardware. '
@@ -298,14 +358,26 @@ def _questions(price):
          'For a 2003 to 2008 Gallardo, yes, for the jobs shown on this page: fault codes, live values, E-Gear clutch '
          f'wear, settings and service functions. It runs on your own computer and costs ${price} once. Leonardo also '
          'covers other makes, so it suits a workshop that needs those.'),
+        ('Can LamboDiag tune the engine of a Gallardo?',
+         'Yes, on a Gallardo of 2004 to 2008. Live Tuning changes the maps of both L.I.E. engine units while the engine '
+         'runs, on a dyno or a closed road, and Self-Tune can put the fuel right while somebody drives. It needs our '
+         'program in both units, which comes with the app. We have driven our own 2007 Spyder with it for one evening. '
+         'We have not tried it on a dyno or in another car yet. Leave it to somebody who has tuned before: a wrong map '
+         'can destroy an engine within seconds.'),
+        ('Can LamboDiag flash the engine ECUs of a Gallardo?',
+         'Yes. Engine ECU Programming writes both L.I.E. units of a 2004 to 2008 Gallardo and the G.F.A. of a 2006 to '
+         '2008 one: a flash file, a backup or one of our own programs. We have written both L.I.E. units of our 2007 '
+         'Spyder, and no G.F.A. in a car yet. It needs a vLinker FS USB, a lead to service connector 279 with a switch in '
+         'it, and a battery charger.'),
         ('Can LamboDiag show what the engine units do on the road?',
          'Yes, on a Gallardo of 2004 to 2008. Engine ECU Monitor shows live what both L.I.E. units do, and records the '
          'drive. It needs a vLinker FS USB and a lead to service connector 279 in the passenger footwell. Let a passenger '
          'watch the screen, never the driver.'),
         ('Can LamboDiag program the E-Gear?',
-         'Yes, on a Gallardo of 2003 to 2008, with Lamborghini’s own file, which you supply, or with one of our own '
-         'programs, which come with the app. We have done both in our 2007 Spyder. The app checks the car’s model year '
-         'and the unit’s part number first and sends nothing if the program does not fit.'),
+         'Yes, on a Gallardo of 2003 to 2008, with a file that you supply, Lamborghini’s own or one made like it, or '
+         'with one of our own programs, which come with the app. We have put Lamborghini’s file and two of our programs '
+         'into our 2007 Spyder. The app checks the car’s model year and the unit’s part number first and sends nothing if '
+         'the program does not fit.'),
         ('Does LamboDiag work on a Murciélago, Aventador, Huracán, Diablo or Gallardo LP?',
          'Yes, with less than on the 2003 to 2008 Gallardo. The list of cars on this page says what it does on each and '
          'which adapter it needs. None of these five has been tried on a car yet: what the app does there comes from '
@@ -397,13 +469,13 @@ def index():
     prices = _prices()
     until = prices['deal_until']
     questions = _questions(prices['price'])
-    description = ('Gallardo, Murciélago, Aventador, Huracán, Diablo: fault codes, clutch wear, live engine units. '
+    description = ('Gallardo, Murciélago, Aventador, Huracán, Diablo: fault codes, clutch wear, live tuning. '
                    'Alternative to Leonardo, LaRA and TEXA IDC6. '
                    f"${prices['price']} {until.strftime('through %b %-d') if until else 'once'}.")
     first_picture = SCREENSHOTS[0][-1][0][0]  # of the tour
     return render_template(
         'software/index.html', main_menu=MAIN_MENU, screenshots=SCREENSHOTS, features=FEATURES, models=MODELS,
-        programs=PROGRAMS, other_tools=OTHER_TOOLS, questions=questions, **prices,
+        programs=PROGRAMS, engine_programs=ENGINE_PROGRAMS, other_tools=OTHER_TOOLS, questions=questions, **prices,
         meta_title='LamboDiag for Lamborghini: Leonardo, LaRA and TEXA Alternative',
         meta_description=description,
         structured_page=structured_data_software(

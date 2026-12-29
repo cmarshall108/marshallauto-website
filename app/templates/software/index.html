@@ -24,14 +24,14 @@
 </div>
 {% endmacro %}
 {% block meta_keywords_block %}
-<meta name="keywords" content="Lamborghini diagnostic software, Gallardo diagnostic software, Gallardo scan tool, Murciélago, Aventador, Huracán, Diablo, e-gear clutch wear, e-gear software, Gallardo engine ECU, Leonardo diagnostic tool alternative, LaRA diagnostic, LaRA-AS, TEXA, TEXA IDC6, KKL VAG-COM 409.1">
+<meta name="keywords" content="Lamborghini diagnostic software, Gallardo diagnostic software, Gallardo scan tool, Murciélago, Aventador, Huracán, Diablo, e-gear clutch wear, e-gear software, Gallardo engine ECU, Gallardo ECU flash, Gallardo tuning, live tuning, Leonardo diagnostic tool alternative, LaRA diagnostic, LaRA-AS, TEXA, TEXA IDC6, KKL VAG-COM 409.1">
 {% endblock %}
 {% block content %}
 <section class="page-head">
     <div class="container sw-hero">
         <div>
             <h1>Diagnostics for your Lamborghini</h1>
-            <p>LamboDiag is made around the 2003&ndash;2008 Gallardo: fault codes, E-Gear clutch wear, live values, settings and service functions, on your own computer. New: <a href="#pictures-engine-units">what both engine units do, live</a>, and <a href="#e-gear-programs">our own programs for the E-Gear</a>.</p>
+            <p>LamboDiag is made around the 2003&ndash;2008 Gallardo: fault codes, E-Gear clutch wear, live values, settings and service functions, on your own computer. New for 2004 to 2008: <a href="#pictures-live-tuning">change the maps while the engine runs</a>, and <a href="#engine-programs">write the engine units</a>.</p>
             <p>It also covers the Gallardo LP, Murci&eacute;lago, Aventador, Hurac&aacute;n and Diablo. <a href="#models">See what it does on your car</a>.</p>
             <p class="sw-price">{% if deal_until %}<s><span class="visually-hidden">Usually </span>${{ usual_price }}</s> {% endif %}${{ price }} once, one VIN included</p>
             {% if deal_until %}<p class="sw-until">This price ends {{ deal_until.strftime('%B %-d, %Y') }} at midnight Eastern.</p>{% endif %}
@@ -120,11 +120,38 @@
     </div>
 </section>
 
+<section class="section-padding pt-0" id="engine-programs" aria-labelledby="sw-engine-programs">
+    <div class="container">
+        <div class="section-head"><div>
+            <h2 id="sw-engine-programs" class="section-title">Another program for the engine units</h2>
+            <p class="section-subtitle">For model years 2004 to 2008. LamboDiag writes both L.I.E. engine units and, on 2006 to 2008 cars, the G.F.A., the unit that joins them to the rest of the car: a flash file from Lamborghini or a tuner, which you supply, your own backup, or one of our programs, which come with the app.</p>
+        </div></div>
+        <table class="sw-table sw-programs">
+            <thead><tr><th scope="col">Our program</th><th scope="col">Model years</th><th scope="col">What it does</th><th scope="col">Where it has run</th></tr></thead>
+            <tbody>
+                {% for name, years, units, does, ran in engine_programs %}
+                <tr><th scope="row">{{ name }}</th><td>{{ years }}<small>{{ units }}</small></td><td>{{ does }}</td><td>{{ ran }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="sw-notes">
+            <ul class="fact-list">
+                <li><h3>What we put right</h3><p>On 2006 to 2008 cars the engine no longer revs up by itself when you lift and the car rolls. If the gearbox or brake unit falls silent in the middle of a request, the throttle no longer stays open. An oil pressure sensor that loses its supply no longer stops the engine.</p></li>
+                <li><h3>What you need</h3><p>The <a href="#engine-lead">lead to connector 279</a> with a switch in its service line, a vLinker FS USB that has passed the app&rsquo;s own test, and a battery charger. The OBD2 socket on the driver&rsquo;s side stays empty during a write. Our programs open once your car is on your license and your computer has been online.</p></li>
+            </ul>
+            <ul class="fact-list">
+                <li><h3>What can go wrong</h3><p>If a write breaks off, the unit has no whole program until you finish it, on the same page, today or next week. The app never writes the boot program, so that stays possible. Save a backup of all three units first, and keep it: it is the way back.</p></li>
+                <li><h3>Look at the oil pressure</h3><p>With 0.5 bar or less for two seconds above 2,000 rpm, our program cuts the fuel, also while you drive. Lamborghini&rsquo;s does that only at 0 bar. Look at the pressure with hot oil in Engine ECU Monitor before a longer drive.</p></li>
+            </ul>
+        </div>
+    </div>
+</section>
+
 <section class="section-padding pt-0" id="e-gear-programs" aria-labelledby="sw-programs">
     <div class="container">
         <div class="section-head"><div>
             <h2 id="sw-programs" class="section-title">Another program for the E-Gear</h2>
-            <p class="section-subtitle">The program in the gearbox unit decides when the clutch takes hold and how the gears change. LamboDiag puts in another one in a few minutes: Lamborghini&rsquo;s own file, which you supply, or one of ours, which come with the app.</p>
+            <p class="section-subtitle">The program in the gearbox unit decides when the clutch takes hold and how the gears change. LamboDiag puts in another one in a few minutes: Lamborghini&rsquo;s own file or one made like it, which you supply, or one of ours, which come with the app.</p>
         </div></div>
         <table class="sw-table sw-programs">
             <thead><tr><th scope="col">Our program</th><th scope="col">Model years</th><th scope="col">How it drives</th><th scope="col">Where it has run</th></tr></thead>
@@ -140,7 +167,7 @@
                 <li><h3>What you need</h3><p>The KKL cable and a battery charger. Our programs open once your car is on your license and your computer has been online. Keep Lamborghini&rsquo;s file for your unit in the app&rsquo;s flash folder: it is the way back, and it does not come with the app.</p></li>
             </ul>
             <ul class="fact-list">
-                <li><h3>What can go wrong</h3><p>If programming is interrupted, start it again and the app goes on with it. In the worst case the unit stays unusable. And if a program of ours does not start in your unit, the app can no longer reach it to put Lamborghini&rsquo;s file back. Leave everything alone until it has finished.</p></li>
+                <li><h3>What can go wrong</h3><p>If programming is interrupted, start it again and the app goes on with it. In the worst case the unit stays unusable. And if a program that is not Lamborghini&rsquo;s does not start in your unit, the app can no longer reach it to put Lamborghini&rsquo;s file back. So use only files from somebody you trust. Leave everything alone until it has finished.</p></li>
                 <li><h3>What is normal</h3><p>With MSHAN107 and MSHAN108 the engine can rev up by itself for a second when you take your foot off at walking pace.</p></li>
             </ul>
         </div>
@@ -189,12 +216,12 @@
         <div class="sw-lead" id="engine-lead">
             <div>
                 <h3>For the engine units: another adapter and a lead</h3>
-                <p>Engine ECU Monitor, Engine ECU Programming and Engine ECU Service are for model years 2004 to 2008. The two engine units have a network of their own, which is not on the OBD2 port. It comes out at service connector 279, a five-way plug under the carpet of the passenger footwell.</p>
+                <p>Live Tuning, Engine ECU Monitor, Engine ECU Programming and Engine ECU Service are for model years 2004 to 2008. The two engine units have a network of their own, which is not on the OBD2 port. It comes out at service connector 279, a five-way plug under the carpet of the passenger footwell.</p>
             </div>
             <ul class="fact-list">
-                <li><h4>A vLinker FS USB</h4><p>It has to run CAN at 1 Mbit/s. The app tests yours with nothing but the USB cable, so try it before you get a lead. A KKL cable does not work here.</p></li>
-                <li><h4>A lead from connector 279 to the adapter</h4><p>Two CAN wires, a 120 ohm resistor, and power and ground for the adapter. Each of the three pages shows how it is wired.</p></li>
-                <li><h4>A battery charger</h4><p>With the ignition on and the engine off the battery empties fast.</p></li>
+                <li><h4>A vLinker FS USB</h4><p>It has to run CAN at 1 Mbit/s. The app tests yours with nothing but the USB cable, so try it before you get a lead. It writes only with one that has passed. A KKL cable does not work here.</p></li>
+                <li><h4>A lead from connector 279 to the adapter</h4><p>Two CAN wires, a 120 ohm resistor, and power and ground for the adapter. To write a unit it also needs a switch that puts the service line to ground. Engine ECU Programming shows how it is wired.</p></li>
+                <li><h4>A battery charger</h4><p>With the ignition on and the engine off the battery empties fast. Never write a unit without one.</p></li>
             </ul>
         </div>
     </div>
@@ -213,17 +240,21 @@
         <div>
             <h2>Know before you buy</h2>
             <ul class="fact-list">
-                <li><h3>Where it has been tested</h3><p>On one car, our own 2007 Gallardo Spyder with E-Gear, and on no other model. There it read the engine, E-Gear, ABS/ESP, instruments, lights, steering column, comfort unit, spoiler, roof and airbag, worked needles, lamps and locks, and taught two remotes. It recorded ten drives of the E-Gear and one of both engine units, saved a backup of both engine units, and programmed the E-Gear with Lamborghini&rsquo;s own file and with our programs MSHAN101 and MSHAN107.</p></li>
+                <li><h3>Where it has been tested</h3><p>On one car, our own 2007 Gallardo Spyder with E-Gear, and on no other model. There it read the engine, E-Gear, ABS/ESP, instruments, lights, steering column, comfort unit, spoiler, roof and airbag, worked needles, lamps and locks, and taught two remotes. It recorded ten drives of the E-Gear, showed both engine units live on the road, and programmed the E-Gear with Lamborghini&rsquo;s own file and with our programs MSHAN101 and MSHAN107. It has saved and written both L.I.E. engine units, and we have driven for one evening with our program in both, with Live Tuning and Self-Tune at work.</p></li>
                 <li><h3>What has not run on a car yet</h3>
                     <ul>
-                        <li>Engine ECU Service, and the backup of a G.F.A.</li>
+                        <li>Our engine programs for 2004, 2005, 2006 and 2008, and the last correction in the one for 2007.</li>
+                        <li>Reading and writing a G.F.A. If a write goes wrong there, the car does not start until it is finished.</li>
+                        <li>In Live Tuning the dyno part, the tests in steps, and a tune put in for good.</li>
                         <li>In Engine ECU Monitor the misfires by cylinder, the values of the G.F.A. and the records.</li>
+                        <li>Most of Engine ECU Service.</li>
                         <li>E-Gear Service as it is now, apart from programming. An earlier bleeding ran on our car, and self-learning began there and did not finish.</li>
                         <li>Our other E-Gear programs.</li>
                         <li>Settings Backup, Supply Voltages, Driveway Checks, and most of the settings and output tests.</li>
                     </ul>
                     <p>The engine and E-Gear functions have run on simulated units. Read what a function says before you start it, and watch closely the first time.</p></li>
-                <li><h3>What it does not do</h3><p>It does not program keys or the immobilizer. It does not write to the engine units of a 2004&ndash;2008 Gallardo yet: that comes with the next version. The climate and tire pressure units of these cars are on a network of their own, which most cables do not reach.</p></li>
+                <li><h3>Live Tuning can destroy an engine</h3><p>Too little fuel, or spark that comes too early, does it within seconds. The limits catch much of that, but not everything. Make small steps, wait for warm oil before full load, and have somebody beside you who has tuned before.</p></li>
+                <li><h3>What it does not do</h3><p>It does not program keys or the immobilizer. Live Tuning does not switch off the monitoring of the catalysts or sensors, and it does not say how much power a map would give. The pages for the engine units are not for 2003 cars. The climate and tire pressure units of these cars are on a network of their own, which most cables do not reach.</p></li>
             </ul>
         </div>
     </div>
