@@ -309,10 +309,11 @@ FEATURES = (
 # (name, model years, the units it goes into, how it drives, where it has run)
 NOT_DRIVEN = 'Not in a car yet'
 PROGRAMS = (
-    ('MSHAN107', '2006–07', 'Units 086927156R and N',
+    ('MSHAN110', '2006–07', 'Units 086927156R and N',
      'Made for less clutch wear. When you pull away, the clutch takes hold at about 1,100 rpm. In a gear change the '
-     'engine brings the gearbox to the new speed, so downshifts are smoother. In our simulator the clutch wears about a '
-     'third less than with Lamborghini’s harsh program.', 'Driven in our 2007 Spyder'),
+     'engine brings the gearbox to the new speed, so downshifts are smoother. In our simulator the clutch wears about '
+     '40 percent less than with Lamborghini’s harsh program. It replaces MSHAN107, which could jerk in a downshift with '
+     'your foot on the gas.', 'Driven in our 2007 Spyder'),
     ('MSHAN108', '2006–07', 'Units 086927156R and N',
      'Changes gear like Lamborghini’s harsh program and pulls away more gently. In our simulator the clutch wears about '
      'a quarter less.', NOT_DRIVEN),
